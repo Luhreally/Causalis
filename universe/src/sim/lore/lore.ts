@@ -184,11 +184,49 @@ export class LoreStore implements StateStore {
   private lastKnown: Map<string, Known> | undefined = undefined;
 
   get(cell: number, id: string): Known | undefined {
+    // (By its number where it is a principle: one map asked, the same for every land, and the land's list read.)
+    const i = PRINCIPLE_INDEX.get(id);
+    if (i !== undefined) {
+      if (cell !== this.lastAtCell) {
+        this.lastAt = this.byIndex.get(cell);
+        this.lastAtCell = cell;
+      }
+      return this.lastAt?.[i];
+    }
     if (cell !== this.lastCell) {
       this.lastKnown = this.known.get(cell);
       this.lastCell = cell;
     }
     return this.lastKnown?.get(id);
+  }
+
+  /**
+   * What a land knows by principle number (PRINCIPLE_INDEX; `principleAt`): the same entries `known` holds, a list a land, for
+   * the readers asked of every land a month or a year (`get` by name is a land's map asked; this, its list read).
+   */
+  private readonly byIndex = new Map<number, (Known | undefined)[]>();
+  private lastAtCell = NaN;
+  private lastAt: (Known | undefined)[] | undefined = undefined;
+  at(cell: number, i: number): Known | undefined {
+    if (cell !== this.lastAtCell) {
+      this.lastAt = this.byIndex.get(cell);
+      this.lastAtCell = cell;
+    }
+    return this.lastAt?.[i];
+  }
+  private putAt(cell: number, id: string, k: Known | undefined): void {
+    const i = PRINCIPLE_INDEX.get(id);
+    if (i === undefined) return;
+    let list = this.byIndex.get(cell);
+    if (!list) {
+      if (!k) return;
+      this.byIndex.set(
+        cell,
+        (list = new Array<Known | undefined>(PRINCIPLES.length).fill(undefined)),
+      );
+      this.lastAtCell = NaN;
+    }
+    list[i] = k;
   }
 
   /** What a land knows, in the order it came to know it (roots excluded). */
@@ -259,6 +297,7 @@ export class LoreStore implements StateStore {
     }
     if (!m.has(id)) this.lands.set(id, (this.lands.get(id) ?? 0) + 1);
     m.set(id, k);
+    this.putAt(cell, id, k);
     this.digest = new Hasher().string(this.digest).int(cell).string(id).value(k).hex();
     this.count++;
     const t = this.totals.get(cell) ?? new Float64Array(EFFECTS.length);
@@ -275,11 +314,14 @@ export class LoreStore implements StateStore {
     const m = this.known.get(cell);
     if (!m?.delete(id)) return;
     this.lastCell = NaN;
+    this.putAt(cell, id, undefined);
     this.lands.set(id, (this.lands.get(id) ?? 1) - 1);
     this.digest = new Hasher().string(this.digest).int(cell).string("-").string(id).hex();
     this.count++;
     if (!m.size) {
       this.known.delete(cell);
+      this.byIndex.delete(cell);
+      this.lastAtCell = NaN;
       this.totals.delete(cell);
       this.lastTotalsCell = NaN;
       return;
@@ -372,6 +414,8 @@ export class LoreStore implements StateStore {
   load(state: unknown): void {
     this.known.clear();
     this.lastCell = NaN;
+    this.byIndex.clear();
+    this.lastAtCell = NaN;
     this.totals.clear();
     this.lastTotalsCell = NaN;
     this.lands.clear();
@@ -406,6 +450,18 @@ export function loreOf(world: World): LoreStore {
 const INQUIRES: ((world: World, cell: number) => number)[] = [];
 export function inquiresMore(f: (world: World, cell: number) => number): void {
   if (!INQUIRES.includes(f)) INQUIRES.push(f);
+}
+
+/** A principle's number (PRINCIPLE_INDEX), for `LoreStore.at` and `knowsAt`: one not among PRINCIPLES is an error where it is named. */
+export function principleAt(id: string): number {
+  const i = PRINCIPLE_INDEX.get(id);
+  if (i === undefined) throw new Error(`no principle ${id}`);
+  return i;
+}
+
+/** As `knows`, of a principle by its number (never a root: those are asked by name). */
+export function knowsAt(ctx: PopulationContext, cell: number, i: number): boolean {
+  return !!loreOf(ctx.world).at(cell, i);
 }
 
 export function knows(ctx: PopulationContext, cell: number, id: string): boolean {
