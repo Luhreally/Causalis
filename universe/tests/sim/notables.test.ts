@@ -5,6 +5,7 @@ import { YEAR, type SimTime } from "../../src/kernel/index.ts";
 import {
   ACTS,
   DOMAIN,
+  HOLD,
   DOMAINS,
   NOTE,
   arisesChance,
@@ -19,9 +20,13 @@ import {
   NOTABLE_EVENTS,
   commandAfter,
   commandIn,
+  coupKindOf,
   courtOf,
   favourNotable,
   firstField,
+  holdsOf,
+  housesRead,
+  interestsOf,
   notableCommands,
   notableRef,
   notableTargets,
@@ -159,15 +164,27 @@ test("a host has a commander when it fights; the day moves their standing; one w
 
 test("a general who commands a host and then seizes the seat is one person, kept once", () => {
   // (Each occasion made them anew: first light at year 1,500 kept Eai Giaigeamere, born 1461, as 99260 and 99337.)
-  const p = politiesOf(world)
-    .living()
-    .find(
-      (r) =>
-        !store.holder("command", r.ref) &&
-        courtOf(world)
+  // (A realm whose soldier is free to lead and whose coup would crown the general: where a great house outweighs the army at
+  // court, the house's head takes the seat (a palace coup: sim/strife/strife.ts coupKindOf), and the general seizes nothing.)
+  const now = world.now as SimTime,
+    p = politiesOf(world)
+      .living()
+      .find((r) => {
+        const soldier = courtOf(world)
           ?.of(r.ref)
-          ?.figures.some((f) => f.seat === "the army"),
-    );
+          ?.figures.find((f) => f.seat === "the army");
+        return (
+          !store.holder("command", r.ref) &&
+          !!soldier &&
+          !store.all().some((n) => n.held && n.as === `court:${soldier.id}`) &&
+          coupKindOf(
+            interestsOf(ctx, r, now),
+            holdsOf(world, r.ref)[HOLD.force]!,
+            housesRead(world, r.ref)?.rival ?? 0,
+            false,
+          ) !== "palace"
+        );
+      });
   assert.ok(p, "a realm whose court keeps a soldier");
   const t = world.now as SimTime,
     led = commandIn(ctx, p, t)!,
