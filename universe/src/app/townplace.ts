@@ -431,8 +431,10 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
   const marked = (): void => {
     if (chosen === null) return;
     const p = personPoint(chosen),
-      foot = p ? d.village.screenOf(p.x, p.z, 0) : null,
-      head = p ? d.village.screenOf(p.x, p.z, TAG_HIGH) : null;
+      // (On the ground drawn under them, as their figure stands: render/folk.ts.)
+      under = p ? d.village.surfaceAt(p.x, p.z) : 0,
+      foot = p ? d.village.screenOf(p.x, p.z, under) : null,
+      head = p ? d.village.screenOf(p.x, p.z, under + TAG_HIGH) : null;
     if (!foot || !head) {
       if (!ring.hidden) ring.hidden = tag.hidden = true;
       return;
@@ -760,8 +762,9 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       const tall: number[] = [];
       for (const q of d.plan()?.people ?? []) {
         const at = d.village.personAt(q.ref),
-          foot = at ? d.village.screenOf(at.x, at.z, 0) : null,
-          head = at ? d.village.screenOf(at.x, at.z, 1.7) : null;
+          under = at ? d.village.surfaceAt(at.x, at.z) : 0,
+          foot = at ? d.village.screenOf(at.x, at.z, under) : null,
+          head = at ? d.village.screenOf(at.x, at.z, under + 1.7) : null;
         if (foot && head && foot.x > 0 && foot.x < innerWidth && foot.y > 0 && foot.y < innerHeight)
           tall.push(foot.y - head.y);
       }
