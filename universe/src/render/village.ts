@@ -73,6 +73,7 @@ import {
   armorPanels,
   armorColor,
   type FigurePart,
+  apartMemory,
   keepApart,
   partExtent,
   present,
@@ -81,6 +82,15 @@ import {
   type Bodies,
   ringTurn,
   keepOut,
+  clearAt,
+  feetTally,
+  GroundTops,
+  Spread,
+  restBody,
+  lyingLift,
+  type LaidPiece,
+  type FeetTally,
+  type FootedFigure,
   villageSolids,
   villageGround,
   daysAhead,
@@ -214,6 +224,24 @@ import { laidGround, shoreWaterSteps, villageShore, type ShoreWater } from "../v
 import { flatMaterial, type Rgb, type Stage } from "./stage.ts";
 
 const M = 0.1; // units per metre
+/** Whether the drawn figures are kept out of one another and out of what rises from the ground (render/village.ts spreadDrawn). */
+const SPREAD_ON = true;
+/** How many frames apart they are kept out of what stands about them, and twice as many out of one another (spreadDrawn). */
+const SPREAD_EVERY = 6;
+/** How far one standing still may have drifted (metres) before what stands about them is looked at again. */
+const CLEAR_AGAIN = 0.05;
+/** How many are looked at for what stands about them each time they are kept apart (render/village.ts spreadDrawn). */
+const LOOKS_EACH = 24;
+/** How far one stepped aside is looked at for walls at once, not in turn (metres; render/village.ts spreadDrawn). */
+const STEP_LOOK = 0.03;
+/** How long one kept apart takes to step aside (seconds, an easing's time: two thirds of the way in it). */
+const SPREAD_EASE = 0.06;
+/** The fastest one steps aside (metres a second, over their walk: a step aside, not a jump). */
+const SPREAD_PACE = 1;
+/** How much of what one was set aside by is let go each time they are kept apart (render/village.ts spreadDrawn). */
+const SPREAD_LET = 0.1;
+/** How far the clock taken on in a frame is a stride, not a run (seconds of the world's: an hour a second's frame and more). */
+const JUMP_STEP = 60;
 /** One out of sight (of another people's figure than the one being posed), and no one's wounds' gear. */
 const UNSEEN: Moment = {
     x: 0,
@@ -520,6 +548,89 @@ export class VillageScene {
   private figure: Figure = figureOf(null);
   private moments: Moment[] = [];
   /**
+   * What its own ground lays that one stands on (metres from its square: its plain discs, its pasture, its square, its fields)
+   * and its tops (view/footing.ts), laid as it is built: what each one's ground is read off as they are posed (render/folk.ts),
+   * so every figure stands on what is drawn under it (2026-11-26).
+   */
+  private laid: LaidPiece[] = [];
+  private ownTops: GroundTops | null = null;
+  private ownLaid = 0;
+  /** The tops the ground is read off (its own and its town's): a new list when either is laid anew. */
+  private feetOn: readonly unknown[] = [];
+  /** The drawn figures' separation (view/footing.ts Spread) and what it is fed, kept between frames. */
+  private readonly spreader = new Spread();
+  private spreadX = new Float64Array(0);
+  private spreadZ = new Float64Array(0);
+  private spreadR = new Float32Array(0);
+  private spreadLive = new Uint8Array(0);
+  /** Of those gathered, who is held where they stand (pushed back off a wall when last looked at), and who of the people is. */
+  private spreadHeld = new Uint8Array(0);
+  private heldBy = new Uint8Array(0);
+  /** Where each one standing still was last kept out of what stands about them (metres; NaN: not yet). */
+  private clearX = new Float64Array(0);
+  /**
+   * How far each is drawn set aside from where they are carried (metres), how far they were last found wanting, and who is
+   * set aside or wanting at all: eased between, never a jump (render/village.ts easeApart).
+   */
+  private offX = new Float32Array(0);
+  private offZ = new Float32Array(0);
+  private wantX = new Float32Array(0);
+  private wantZ = new Float32Array(0);
+  /** Where each set aside was carried last frame (metres; NaN: not yet): how fast they go, which they step aside as fast as. */
+  private carriedX = new Float64Array(0);
+  private carriedZ = new Float64Array(0);
+  /** Whether the clock was taken on at a stride this frame (render/village.ts update). */
+  private jumped = false;
+  private strode = false;
+  private owing = new Int32Array(0);
+  private owingIn = new Uint8Array(0);
+  private owingN = 0;
+  /** Who has been stepped aside and not yet looked at for what stands about them. */
+  private spreadOwe = new Uint8Array(0);
+  /** Where the next frame's look at those standing still begins, among those gathered. */
+  private stillFrom = 0;
+  private clearZ = new Float64Array(0);
+  /** Whose each of those gathered is (their place in the plan's people). */
+  private spreadAt = new Int32Array(0);
+  /** The town, its others and its count each one's reach (spreadR) was read for. */
+  private spreadOf: VillagePlan | null = null;
+  private spreadOthers: unknown = null;
+  private spreadN = -1;
+  /** Each one's body at their own size: its middle from where they stand, facing ahead, and its round (metres; three numbers). */
+  private spreadBase = new Float32Array(0);
+  /** Each gathered one's body's middle from where they stand, turned as they face (metres). */
+  private spreadOX = new Float32Array(0);
+  private spreadOZ = new Float32Array(0);
+  /** The ground under each soldier of the war about the town this frame (units), by the soldier. */
+  private readonly troopFeet = new Map<object, number>();
+  /** How high a figure lies on its back and on its front so its lowest point is on the ground (its own units), by its parts. */
+  private lieKept: { parts: readonly FigurePart[]; back: number; front: number } | null = null;
+  private lieOf(parts: readonly FigurePart[]): { back: number; front: number } {
+    if (this.lieKept?.parts !== parts)
+      this.lieKept = { parts, back: lyingLift(parts, 1), front: lyingLift(parts, 1, -1) };
+    return this.lieKept;
+  }
+  /**
+   * What standing on the ground and out of one another cost (ms, summed over `frames`): the ground read under each one, the
+   * separation, and the posing of the folk with it (render/folk.ts); for the look tools (tools/feet-check.ts), read and
+   * begun again by footCost().
+   */
+  private costs = { feet: 0, spread: 0, pose: 0, frames: 0, gather: 0, core: 0, apart: 0 };
+  /**
+   * The look tools' switch (tools: frame cost with and without): none set on the ground drawn under them nor kept out of one
+   * another as drawn, as before 2026-11-26.
+   */
+  feetOff = false;
+  /** How far each was stepped aside where their day has them stand the last frame (view/village.ts keepApart). */
+  private readonly apartMem = apartMemory();
+  /** The look tools' switch: kept apart afresh each frame, as before 2026-11-27 (tools: its cost with and without). */
+  apartCold = false;
+  footCost(): { feet: number; spread: number; pose: number; frames: number } {
+    const c = this.costs;
+    this.costs = { feet: 0, spread: 0, pose: 0, frames: 0, gather: 0, core: 0, apart: 0 };
+    return c;
+  }
+  /**
    * The other peoples of a town entered (town mode: `plan.peoples`), each drawn in their own people's figure: its
    * parts' batches for each group and each hair, as the town's own are; its people posed by themselves (their limbs
    * their own figure's), and the moments they are posed by (everyone else out of sight). None where a town is of one
@@ -577,6 +688,369 @@ export class VillageScene {
     others: unknown;
     bodies: Bodies;
   } | null = null;
+  /**
+   * The surface one stands on at a point (metres from the square, metres up): the highest top drawn there that is stepped
+   * onto — its colony's rock, its land's ground mesh, its plain discs and pasture and fields, its town's streets, square,
+   * yards and worn ways (view/footing.ts GroundTops) — or the plain ground's.
+   */
+  surfaceAt(x: number, z: number): number {
+    let top = this.ownTops?.topAt(x, z) ?? -Infinity;
+    const flora = this.townFlora.heightAt(x, z);
+    if (flora !== null && flora > top) top = flora;
+    if (this.plan?.colony) {
+      const rock = this.colony.heightAt(x * M, z * M);
+      if (rock !== null && rock / M > top) top = rock / M;
+    }
+    const town = this.topsNow()?.topAt(x, z) ?? -Infinity;
+    if (town > top) top = town;
+    return Number.isFinite(top) ? top : 0;
+  }
+
+  /**
+   * The ground under a point as surfaceAt reads it, kept by the quarter metre it falls in until the ground is laid anew: for
+   * what is read every frame wherever it goes, a cart, a beast, a soldier (a person's is read where they stand: folk.ts).
+   */
+  private surfaceNear(x: number, z: number): number {
+    const cx = Math.round(x * 4),
+      cz = Math.round(z * 4);
+    if (cx <= -16_384 || cx >= 16_384 || cz <= -16_384 || cz >= 16_384) return this.surfaceAt(x, z);
+    // (Its colony's rock is read where it stands each time: it is laid as the colony is.)
+    if (this.plan?.colony) return this.surfaceAt(x, z);
+    const of = this.groundNow();
+    if (of !== this.nearOf || this.nearKept.size > 50_000) {
+      this.nearKept.clear();
+      this.nearOf = of;
+    }
+    const key = (cx + 16_384) * 32_768 + (cz + 16_384);
+    let y = this.nearKept.get(key);
+    if (y === undefined) {
+      const t0 = performance.now();
+      y = this.surfaceAt(cx / 4, cz / 4);
+      this.nearKept.set(key, y);
+      this.costs.feet += performance.now() - t0;
+    }
+    return y;
+  }
+  private readonly nearKept = new Map<number, number>();
+  private nearOf: unknown = null;
+
+  /** Its town's ground as laid (view/footing.ts GroundTops), as read this frame; between frames, read again. */
+  private topsNow(): GroundTops | null {
+    if (this.topsFrame !== this.frameNo) {
+      this.frameTops = this.town.groundTops();
+      this.topsFrame = this.frameNo;
+    }
+    return this.frameTops;
+  }
+  private frameTops: GroundTops | null = null;
+  private frameNo = 0;
+  private topsFrame = -1;
+
+  /**
+   * What each one's ground is read off now (render/folk.ts FolkFrame.ground): its own laid and its graveyard's, read again as
+   * either lays more (a town's build goes on over frames), and its town's; a new key when any is laid anew.
+   */
+  private groundNow(): unknown {
+    const laidNow = this.laid.length + this.graveyard.laid.length;
+    if (!this.ownTops || this.ownLaid !== laidNow) {
+      this.ownTops = new GroundTops([...this.laid, ...this.graveyard.laid]);
+      this.ownLaid = laidNow;
+    }
+    const town = this.topsNow(),
+      rise = this.townFlora.groundOf,
+      rock = this.plan?.colony ? this.colony : null;
+    if (
+      this.feetOn[0] !== this.ownTops ||
+      this.feetOn[1] !== town ||
+      this.feetOn[2] !== rise ||
+      this.feetOn[3] !== rock
+    )
+      this.feetOn = [this.ownTops, town, rise, rock];
+    return this.feetOn;
+  }
+  /** The ground under a point as folk.ts reads it (units), its reading timed for the look tools. */
+  private readonly groundFn = (x: number, z: number): number => {
+    const t0 = performance.now(),
+      y = this.surfaceAt(x, z) * M;
+    this.costs.feet += performance.now() - t0;
+    return y;
+  };
+
+  /**
+   * Keep those drawn now out of one another (view/footing.ts Spread: half the breadth of their body as drawn true, the more of
+   * its length and its breadth, a child's smaller), and out of what rises from the ground of its town that is no lot's
+   * (a well's curb, a column, a cross, a stronghold's wall): where each is drawn now moved, and where they are carried from
+   * (render/village.ts presence), so they go on from there.
+   */
+  /**
+   * Each one kept out of another as drawn set aside from where they are carried, by as much as they were last found wanting,
+   * eased onto it (two thirds in SPREAD_EASE seconds, no faster than SPREAD_PACE): what is drawn, never where they are carried
+   * on from, so the springs that carry them never pull against it. One gone indoors is set back at once.
+   */
+  private easeApart(plan: VillagePlan, dt: number): void {
+    const n = this.owingN;
+    if (n === 0) return;
+    // (Its people other than when they were set aside, a town gone into or its folk come and gone: none is.)
+    if (this.spreadOf !== plan || this.spreadN !== this.moments.length) {
+      for (let r = 0; r < n; r++) {
+        const i = this.owing[r]!;
+        this.offX[i] = this.offZ[i] = this.wantX[i] = this.wantZ[i] = 0;
+        this.owingIn[i] = 0;
+      }
+      this.owingN = 0;
+      return;
+    }
+    const t0 = performance.now(),
+      moments = this.moments,
+      owing = this.owing,
+      offX = this.offX,
+      offZ = this.offZ,
+      wantX = this.wantX,
+      wantZ = this.wantZ,
+      f = dt > 0 ? 1 - Math.exp(-Math.min(0.1, dt) / SPREAD_EASE) : 0,
+      pace = SPREAD_PACE * Math.min(0.1, Math.max(0, dt)),
+      carriedX = this.carriedX,
+      carriedZ = this.carriedZ;
+    let w = 0;
+    for (let r = 0; r < n; r++) {
+      const i = owing[r]!,
+        m = moments[i];
+      if (!m || m.hidden) {
+        offX[i] = offZ[i] = wantX[i] = wantZ[i] = 0;
+        this.owingIn[i] = 0;
+        continue;
+      }
+      const ax = wantX[i]! - offX[i]!,
+        az = wantZ[i]! - offZ[i]!,
+        left = Math.sqrt(ax * ax + az * az),
+        // (No faster than one steps aside, or than half as fast as they are carried: the world run fast, they are.)
+        cx = carriedX[i]!,
+        most = cx === cx ? Math.max(pace, 0.5 * Math.hypot(m.x - cx, m.z - carriedZ[i]!)) : pace;
+      carriedX[i] = m.x;
+      carriedZ[i] = m.z;
+      if (left < 1e-3) {
+        offX[i] = wantX[i]!;
+        offZ[i] = wantZ[i]!;
+      } else {
+        // (A part of the way left, no faster than one steps aside.)
+        const part = Math.min(f, most / left);
+        offX[i] = offX[i]! + ax * part;
+        offZ[i] = offZ[i]! + az * part;
+      }
+      m.x += offX[i]!;
+      m.z += offZ[i]!;
+      if (offX[i] === 0 && offZ[i] === 0 && wantX[i] === 0 && wantZ[i] === 0) this.owingIn[i] = 0;
+      else owing[w++] = i;
+    }
+    this.owingN = w;
+    this.costs.spread += performance.now() - t0;
+  }
+
+  /** (True when they were found at once, not eased: come in, or the clock taken on at a stride.) */
+  private spreadDrawn(plan: VillagePlan, step: boolean, again = false): boolean {
+    let jump = this.jumped || again;
+    const t0 = performance.now(),
+      moments = this.moments,
+      n = moments.length;
+    // (Each one's body read once a town: the round their figure's parts cover at rest, about its middle (metres, at size 1),
+    // a tenth more for a limb swung; a child's smaller.)
+    if (this.spreadOf !== plan || this.spreadOthers !== this.otherOf || this.spreadN !== n) {
+      const bodyOf = (f: Figure) => {
+          const b = restBody(f.parts),
+            k = f.scale / M;
+          return { x: b.x * k, z: b.z * k, r: b.r * k * 1.1 };
+        },
+        own = bodyOf(this.figure),
+        theirs = this.others.map((o) => bodyOf(o.figure));
+      this.spreadBase = new Float32Array(3 * n);
+      for (let i = 0; i < n; i++) {
+        const k = this.otherOf?.[i] ?? -1,
+          b = k >= 0 ? theirs[k]! : own,
+          grown = plan.people[i]?.child ? 0.7 : 1;
+        this.spreadBase[3 * i] = b.x * grown;
+        this.spreadBase[3 * i + 1] = b.z * grown;
+        this.spreadBase[3 * i + 2] = b.r * grown;
+      }
+      this.spreadOf = plan;
+      jump = true;
+      this.spreadOthers = this.otherOf;
+      this.spreadN = n;
+      this.clearX = new Float64Array(n).fill(Number.NaN);
+      this.clearZ = new Float64Array(n).fill(Number.NaN);
+      this.spreadOwe = new Uint8Array(n);
+      this.offX = new Float32Array(n);
+      this.offZ = new Float32Array(n);
+      this.wantX = new Float32Array(n);
+      this.wantZ = new Float32Array(n);
+      this.carriedX = new Float64Array(n).fill(Number.NaN);
+      this.heldBy = new Uint8Array(n);
+      this.carriedZ = new Float64Array(n);
+      this.owing = new Int32Array(n);
+      this.owingIn = new Uint8Array(n);
+      this.owingN = 0;
+    }
+    if (this.spreadAt.length < n) {
+      this.spreadAt = new Int32Array(n);
+      this.spreadX = new Float64Array(n);
+      this.spreadZ = new Float64Array(n);
+      this.spreadR = new Float32Array(n);
+      this.spreadOX = new Float32Array(n);
+      this.spreadOZ = new Float32Array(n);
+      this.spreadLive = new Uint8Array(n).fill(1);
+      this.spreadHeld = new Uint8Array(n);
+    }
+    // (Those drawn standing on the ground now, gathered, each at the middle of their body as it faces: most of a town's people
+    // are indoors.)
+    const at = this.spreadAt,
+      xs = this.spreadX,
+      zs = this.spreadZ,
+      rs = this.spreadR,
+      oxs = this.spreadOX,
+      ozs = this.spreadOZ,
+      base = this.spreadBase,
+      sizes = this.sizes,
+      offX = this.offX,
+      offZ = this.offZ,
+      wantX = this.wantX,
+      wantZ = this.wantZ,
+      // (Let go a little only as they are kept out of one another again: between, what they are set aside by stands.)
+      lets = step ? SPREAD_LET : 0;
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const m = moments[i]!,
+        size = sizes[i] ?? 1;
+      if (m.hidden || m.lift || size < 1) continue;
+      const c = Math.cos(m.yaw),
+        sn = Math.sin(m.yaw),
+        bx = base[3 * i]! * size,
+        bz = base[3 * i + 1]! * size,
+        ox = bx * c + bz * sn,
+        oz = -bx * sn + bz * c;
+      at[k] = i;
+      this.spreadHeld[k] = this.heldBy[i]!;
+      oxs[k] = ox;
+      ozs[k] = oz;
+      // (Each as drawn, the more they were set aside let go a little: so a knot opens and two gone past each other close up.)
+      xs[k] = m.x - offX[i]! * lets + ox;
+      zs[k] = m.z - offZ[i]! * lets + oz;
+      rs[k] = base[3 * i + 2]! * size;
+      // (At work, as far as their parts reached out from where they stand as last drawn, an arm put out, a tool swung.)
+      if (m.task) {
+        const o = this.otherOf?.[i] ?? -1,
+          work = (o >= 0 ? this.others[o]!.folk : this.folk).reachOf(i) / M;
+        if (work > 0) rs[k] = Math.max(rs[k]!, work + Math.sqrt(ox * ox + oz * oz));
+      }
+      k++;
+    }
+    const t1 = performance.now();
+    // (Come in, or the clock taken on at a stride: kept apart as they stand, the knots worked through, at once.)
+    if (step && k > 1)
+      for (let pass = jump ? 3 : 1; pass > 0; pass--)
+        this.spreader.spread(xs, zs, rs, this.spreadLive, k, 2, this.spreadHeld);
+    const t2 = performance.now();
+    this.costs.gather += t1 - t0;
+    this.costs.core += t2 - t1;
+    // (One stepped aside kept off a wall, a home, the water, out of what rises from the ground that is no lot's (a well's curb,
+    // a column) and the trees' trunks, by their body as it stands: none is stepped into a building to be out of another's way.
+    // One standing still, at work, talking, at prayer, kept out of the same where none has looked yet: where their day has
+    // them stand may be nearer a wall than a body as broad as theirs fits.)
+    const tall = this.topsNow(),
+      posts = tall?.laid.tall ? tall : null,
+      trunks = this.townFlora.trunkTops(),
+      ground = villageSolids(plan),
+      p = { x: 0, z: 0 },
+      carried = { x: 0, z: 0 },
+      clearX = this.clearX,
+      clearZ = this.clearZ;
+    // (Those owed a look taken a few at a time, from where the last left off: a town's worth would cost a frame.)
+    let looked = 0;
+    const owe = this.spreadOwe;
+    const from = this.stillFrom % Math.max(1, k);
+    let next = from;
+    for (let r = 0; r < k; r++) {
+      const q = (from + r) % k,
+        i = at[q]!,
+        m = moments[i]!,
+        ox = oxs[q]!,
+        oz = ozs[q]!,
+        // (Each's middle as gathered, worked out as it was: whether they were stepped aside, exactly.)
+        toX = m.x - offX[i]! * lets,
+        toZ = m.z - offZ[i]! * lets,
+        wasX = m.x - offX[i]! * lets + ox,
+        wasZ = m.z - offZ[i]! * lets + oz,
+        walking = m.activity === ACTIVITY.walking,
+        body = base[3 * i + 2]! * (sizes[i] ?? 1);
+      p.x = xs[q]!;
+      p.z = zs[q]!;
+      // (A walker not stepped aside goes on as their way keeps them: off walls and homes, round wells and trees.)
+      // (One stepped aside owes a look at what stands about them until it is taken; one standing still where none has looked
+      // yet is owed one too. So many are looked at a time, the rest in turn after.)
+      const stepped = p.x !== wasX || p.z !== wasZ;
+      if (stepped) owe[i] = 1;
+      const owed =
+        owe[i] === 1 ||
+        (!walking &&
+          !(Math.abs(toX - clearX[i]!) < CLEAR_AGAIN && Math.abs(toZ - clearZ[i]!) < CLEAR_AGAIN));
+      // (One stepped aside by more than a few centimetres is looked at at once, as many as are: a step aside never stands in a
+      // wall. Those stepped less or only drifted, in turn, so many a time.)
+      const dsx = p.x - wasX,
+        dsz = p.z - wasZ,
+        far = dsx * dsx + dsz * dsz > STEP_LOOK * STEP_LOOK,
+        // (One set aside from where they are carried is looked at each time, as their way carries them on along a wall.)
+        aside = offX[i] !== 0 || offZ[i] !== 0,
+        look = (owed || aside) && (jump || far || aside || looked < LOOKS_EACH);
+      if (look) {
+        if (!far && !aside) {
+          looked++;
+          next = q + 1;
+        }
+        owe[i] = 0;
+        // (Kept off a wall by as far as they reach as drawn, a hammer swung or an arm put out, where their day has them stand
+        // so far off it; where it has them nearer, at the wall they build, by their body: never stepped nearer a wall than
+        // their day has them, nor pushed off the work it puts them at.)
+        const reach = Math.max(body, rs[q]!);
+        carried.x = m.x - offX[i]! + ox;
+        carried.z = m.z - offZ[i]! + oz;
+        keepOut(ground, p, reach > body && clearAt(ground, carried, reach) ? reach : body);
+      }
+      // (Wells, columns and trunks, by the cell one stands in: for each one looked at or stepped aside.)
+      if (look || stepped) {
+        posts?.pushOut(p, body);
+        trunks?.pushOut(p, body);
+      }
+      // (Pushed back off a wall, a well or a trunk: held there the next time they are kept apart, the other of a pair stepping
+      // the whole way.)
+      const pushed = p.x !== xs[q]! || p.z !== zs[q]!;
+      if (look || pushed) this.heldBy[i] = pushed ? 1 : 0;
+      if (look && !walking) {
+        clearX[i] = p.x === wasX && p.z === wasZ ? toX : p.x - ox;
+        clearZ[i] = p.x === wasX && p.z === wasZ ? toZ : p.z - oz;
+      }
+      // (Set aside as found now from where they are carried, eased onto it over the frames to come: easeApart.)
+      if (p.x === wasX && p.z === wasZ && offX[i] === 0 && offZ[i] === 0) continue;
+      wantX[i] = p.x - ox - (m.x - offX[i]!);
+      wantZ[i] = p.z - oz - (m.z - offZ[i]!);
+      if (!this.owingIn[i]) {
+        this.owingIn[i] = 1;
+        this.owing[this.owingN++] = i;
+        this.carriedX[i] = Number.NaN;
+      }
+    }
+    this.stillFrom = next;
+    // (Come in or taken on at a stride: set aside as they are found, not eased onto it.)
+    if (jump)
+      for (let r = 0; r < this.owingN; r++) {
+        const i = this.owing[r]!,
+          m = moments[i]!;
+        m.x += wantX[i]! - offX[i]!;
+        m.z += wantZ[i]! - offZ[i]!;
+        offX[i] = wantX[i]!;
+        offZ[i] = wantZ[i]!;
+      }
+    this.costs.spread += performance.now() - t0;
+    return jump;
+  }
+
   /** The figure one of the plan's people is drawn in: their own people's. */
   private figureFor(i: number): Figure {
     const k = this.otherOf?.[i] ?? -1;
@@ -707,6 +1181,8 @@ export class VillageScene {
     this.root.addChild(this.marker);
     this.letGoMark = new LetGoMark(stage, this.root, M);
     this.fauna = new FaunaLayer(stage, this.root);
+    // (Its beasts on the ground drawn under them: its pasture, its streets.)
+    this.fauna.groundAt = (x, z) => (this.feetOff ? 0 : this.surfaceNear(x, z));
     this.fliers = new FlierLayer(stage, this.root);
     this.work = new WorkLayer(stage, this.root);
     this.visitors = new VisitorsLayer(stage, this.root);
@@ -724,6 +1200,8 @@ export class VillageScene {
     this.memorialLayer = new MemorialLayer(stage, this.root);
     this.courtLayer = new CourtLayer(stage, this.root);
     this.rides = new TownTraffic(stage, this.root);
+    // (Its cars and coaches on the ground drawn under them, as its people are.)
+    this.rides.groundAt = (x, z) => (this.feetOff ? 0 : this.surfaceNear(x, z));
     this.worn = new WoundsLayer(stage, this.root);
     this.litters = new LittersLayer(stage, this.root);
     this.moneyLayer = new TownMoneyLayer(stage, this.root);
@@ -1096,6 +1574,8 @@ export class VillageScene {
         child.destroy();
     this.stacks = [];
     this.dressed = [];
+    this.laid = [];
+    this.ownTops = null;
     this.plan = plan;
     // (A new village's people are drawn afresh; the same village's, carried on.)
     if (this.presenceOf !== plan.ref) {
@@ -1135,6 +1615,18 @@ export class VillageScene {
         e.setLocalPosition(x, y, z);
         this.root.addChild(e);
         if (inner) this.farRing = e;
+        // (What one stands on: its top, a hundredth of a unit over its middle.)
+        if (kind === "ground")
+          this.laid.push({
+            x: x / M,
+            y: y / M,
+            z: z / M,
+            sx: (2 * r) / M,
+            sy: 0.02 / M,
+            sz: (2 * r) / M,
+            yaw: 0,
+            round: true,
+          });
         this.dressed.push({
           kind,
           base: color,
@@ -1550,6 +2042,17 @@ export class VillageScene {
       const sown = plan.past?.covered ? [] : plan.fields.filter((_, k) => crop[k] === kind);
       if (!sown.length) return [];
       const batch = this.batch(s, boxMesh(s), cropColor(kind, t), sown.length, this.root);
+      for (const f of sown)
+        this.laid.push({
+          x: f.x,
+          y: 0.02 / M,
+          z: f.z,
+          sx: f.w,
+          sy: 0.02 / M,
+          sz: f.d,
+          yaw: f.yaw,
+          round: false,
+        });
       batch.set(sown.length, (i, out) => {
         const f = sown[i]!;
         out[0] = f.x * M;
@@ -2696,7 +3199,14 @@ export class VillageScene {
     if (this.posed) t = this.posed.at(t);
     const step = t - this.lastT;
     this.lastT = t;
+    // (The clock taken on at a stride, or back: each one's ground and room among the rest found at once, not eased.)
+    const stride = step < 0 || step > JUMP_STEP;
+    // (Once, as a stride begins: the clock run on at strides frame after frame, each frame's work no more than any's.)
+    this.jumped = stride && !this.strode;
+    this.strode = stride;
     this.town.update(t);
+    // (Its town's ground as laid now read again once a frame, its build gone on: what each one stands on is read off it.)
+    this.frameNo++;
     // (Its networks told where the eye is, for their fade: render/townnets.ts.)
     if (this.town.visible) this.town.nets.update(this.stage.camera.getPosition());
     // The fields as the year in them has it (Phase 44 M206): their crop's colour now — parched,
@@ -2865,11 +3375,14 @@ export class VillageScene {
       if (m.task === "dance" && !m.hidden) Object.assign(m, ringTurn(plan, m, screen));
     // No one stands in anyone else, nor in a soldier; and no one jumps: each is carried to
     // where their day has them, however fast the world runs.
+    const a0 = performance.now();
     keepApart(
       plan,
       targets,
       troops.filter((q) => q.size > 0.5),
+      this.apartCold ? undefined : this.apartMem,
     );
+    this.costs.apart += performance.now() - a0;
     const dt = this.presenceClock === null ? 0 : clock - this.presenceClock;
     this.presenceClock = clock;
     const drawn = present(
@@ -2893,6 +3406,21 @@ export class VillageScene {
       }
     }
     const alpha = this.posed?.alpha ?? (gone ? this.goneAlpha : null);
+    // (No one drawn stands in another, nor in what rises from its ground, as real bodies do not: possession's small world keeps its
+    // own bodies apart.)
+    // (Out of what stands about them every sixth frame, out of one another every twelfth: where they are stepped to is where
+    // they are carried on from, so they stay apart between; two come together are parted within a fifth of a second.)
+    if (SPREAD_ON && !this.posed && !this.feetOff) this.easeApart(plan, dt);
+    if (
+      SPREAD_ON &&
+      !this.posed &&
+      !this.feetOff &&
+      (this.jumped || this.frameNo % SPREAD_EVERY === 0)
+    ) {
+      // (Come in, or the clock taken on at a stride: worked through thrice at once, those pushed back off a wall held.)
+      if (this.spreadDrawn(plan, this.jumped || this.frameNo % (2 * SPREAD_EVERY) === 0))
+        for (let again = 0; again < 2; again++) this.spreadDrawn(plan, true, true);
+    }
     // (Carried to where their day has them and kept apart, none is drawn nearer a block than their body as it strides and plays
     // and a street piece's depth (view/networks.ts): no one walks through a hydrant or a box by its kerb.)
     if (plan.town) {
@@ -2979,10 +3507,13 @@ export class VillageScene {
         {
           open: b.open,
           biers: b.biers.map((q) => {
-            const ms = q.bearers.map((i) => moments[i]).filter((m) => !!m && !m.hidden) as Moment[];
-            return q.borne && ms.length === q.bearers.length && ms.length >= 2
-              ? { ...q, ...bierBetween(ms) }
-              : q;
+            const ms = q.bearers.map((i) => moments[i]).filter((m) => !!m && !m.hidden) as Moment[],
+              at =
+                q.borne && ms.length === q.bearers.length && ms.length >= 2
+                  ? { ...q, ...bierBetween(ms) }
+                  : q;
+            // (On the ground drawn where it is, as its bearers are.)
+            return { ...at, ground: this.surfaceAt(at.x, at.z) };
           }),
           graves: b.graves,
           freshFrom: gravesBefore(plan),
@@ -3025,8 +3556,18 @@ export class VillageScene {
       for (let i = 0; i < this.moments.length; i++)
         this.ownMoments[i] = otherOf[i]! >= 0 ? UNSEEN : this.moments[i]!;
     }
+    // (Each on the ground drawn under them: render/folk.ts.)
+    const f0 = performance.now(),
+      groundOf = this.groundNow();
+    this.costs.feet += performance.now() - f0;
+    this.costs.frames++;
+    const f1 = performance.now();
     /** A part of person i's figure, where it is now. */
     const place = this.folk.pose({
+      ground: this.feetOff ? null : this.groundFn,
+      unfooted: this.feetOff,
+      jumped: this.jumped,
+      groundOf,
       plan,
       figure: this.figure,
       moments: otherOf ? this.ownMoments : this.moments,
@@ -3053,6 +3594,10 @@ export class VillageScene {
         for (let i = 0; i < this.moments.length; i++)
           o.moments[i] = otherOf[i] === k ? this.moments[i]! : UNSEEN;
         o.folk.pose({
+          ground: this.feetOff ? null : this.groundFn,
+          unfooted: this.feetOff,
+          jumped: this.jumped,
+          groundOf,
           plan: o.plan,
           figure: o.figure,
           moments: o.moments,
@@ -3074,6 +3619,7 @@ export class VillageScene {
           ),
         });
       });
+    this.costs.pose += performance.now() - f1;
     // Their wounds worn (Phase 55 M226): linen bound about the parts as they are posed now, and
     // what they wear for them — a patch, a sling, a crutch, a scar — the nearest the eye first.
     const pieces: WornPiece[] = [],
@@ -3112,10 +3658,12 @@ export class VillageScene {
     // The levy's wounded borne home on litters (Phase 55 M229): between their bearers where they
     // are drawn, else where their day has them.
     this.littersShown = littersNow(plan, t).map((q) => {
-      const ms = q.bearers.map((i) => this.moments[i]).filter((m) => !!m && !m.hidden) as Moment[];
-      return q.borne && ms.length === q.bearers.length && ms.length >= 2
-        ? { ...q, ...bierBetween(ms) }
-        : q;
+      const ms = q.bearers.map((i) => this.moments[i]).filter((m) => !!m && !m.hidden) as Moment[],
+        at =
+          q.borne && ms.length === q.bearers.length && ms.length >= 2
+            ? { ...q, ...bierBetween(ms) }
+            : q;
+      return { ...at, ground: this.surfaceAt(at.x, at.z) };
     });
     this.litters.update(
       this.littersShown,
@@ -3178,20 +3726,21 @@ export class VillageScene {
           pz = part.z - hinge * Math.sin(pitch),
           pp = pitch;
         if (q.doing === "fallen") {
-          // On their back: what stood up lies back along the ground.
+          // On their back: what stood up lies back along the ground (its lowest point on it, whatever their body).
           const up = py;
-          py = 0.06 + pz;
+          py = this.lieOf(parts).back + pz;
           pz = -up;
           pp = pitch - Math.PI / 2;
         } else if (q.doing === "prone") {
           // On their front, the head toward the foe: what stood up lies forward along the ground.
           const up = py;
-          py = 0.06 - pz;
+          py = this.lieOf(parts).front - pz;
           pz = up;
           pp = pitch + Math.PI / 2;
         }
         out[0] = q.x * M + (px * c + pz * sn) * size;
-        out[1] = py * size;
+        // (On the ground drawn under them: its street, its square, its field.)
+        out[1] = py * size + (this.troopFeet.get(q) ?? 0);
         out[2] = q.z * M + (-px * sn + pz * c) * size;
         out[3] = part.sx * size;
         out[4] = part.sy * size;
@@ -3215,6 +3764,9 @@ export class VillageScene {
           out[6] += away ? away * 0.6 : 0.4;
         }
       };
+      this.troopFeet.clear();
+      for (const q of troops)
+        this.troopFeet.set(q, this.feetOff ? 0 : this.surfaceNear(q.x, q.z) * M);
       this.fallenParts(troops);
       this.soldiers.forEach((batches, side) =>
         batches.forEach((batch, pi) =>
@@ -3258,7 +3810,7 @@ export class VillageScene {
           across = 0.13,
           ahead = fallen ? -0.35 : prone ? 0.62 : 0.05;
         out[0] = q.x * M + (across * c + ahead * sn) * size;
-        out[1] = (fallen ? 0.03 : prone ? 0.07 : 0.36) * size;
+        out[1] = (fallen ? 0.03 : prone ? 0.07 : 0.36) * size + (this.troopFeet.get(q) ?? 0);
         out[2] = q.z * M + (-across * sn + ahead * c) * size;
         out[3] = (gun ? 0.026 : 0.018) * size;
         out[4] = (gun ? 0.62 : 0.8) * size;
@@ -3269,21 +3821,28 @@ export class VillageScene {
       // Burning light: from each who fights, now and again, a straight line out at the foe, there and gone.
       this.townBolts.forEach((batch, side) => {
         if (!batch || !armLook(this.kits[side]?.arm).beam) return;
-        const firing: { x: number; z: number; yaw: number; k: number }[] = [];
+        const firing: { x: number; z: number; yaw: number; k: number; y: number }[] = [];
         for (let i = side * this.soldiersEach; i < (side + 1) * this.soldiersEach; i++) {
           const q = troops[i];
           if (!q || (q.doing !== "fight" && q.doing !== "fire") || firing.length >= BOLTS_A_SIDE)
             continue;
           const beat = clock * 1.3 + i * 0.37,
             k = beat - Math.floor(beat);
-          if (k < 0.14) firing.push({ x: q.x, z: q.z, yaw: q.yaw, k: 1 - k / 0.14 });
+          if (k < 0.14)
+            firing.push({
+              x: q.x,
+              z: q.z,
+              yaw: q.yaw,
+              k: 1 - k / 0.14,
+              y: this.troopFeet.get(q) ?? 0,
+            });
         }
         batch.set(firing.length, (n, out) => {
           const b = firing[n]!,
             long = 34,
             size = this.figure.scale;
           out[0] = (b.x + Math.sin(b.yaw) * (long / 2 + 1)) * M;
-          out[1] = 0.62 * size;
+          out[1] = 0.62 * size + b.y;
           out[2] = (b.z + Math.cos(b.yaw) * (long / 2 + 1)) * M;
           out[3] = 0.018 * b.k + 0.006;
           out[4] = 0.018 * b.k + 0.006;
@@ -3304,7 +3863,7 @@ export class VillageScene {
           across = 0.14,
           ahead = fallen ? -0.3 : 0.08;
         out[0] = q.x * M + (across * c + ahead * sn) * size;
-        out[1] = (fallen ? 0.03 : 0.3) * size;
+        out[1] = (fallen ? 0.03 : 0.3) * size + (this.troopFeet.get(q) ?? 0);
         out[2] = q.z * M + (-across * sn + ahead * c) * size;
         out[3] = 0.016 * size;
         out[4] = (axe ? 0.3 : 0.38) * size;
@@ -3323,7 +3882,7 @@ export class VillageScene {
           across = -0.14,
           ahead = fallen ? -0.3 : q.doing === "fight" ? 0.2 : 0.06;
         out[0] = q.x * M + (across * c + ahead * sn) * size;
-        out[1] = (fallen ? 0.03 : 0.42) * size;
+        out[1] = (fallen ? 0.03 : 0.42) * size + (this.troopFeet.get(q) ?? 0);
         out[2] = q.z * M + (-across * sn + ahead * c) * size;
         out[3] = 0.014 * size;
         out[4] = 0.5 * size;
@@ -3343,7 +3902,7 @@ export class VillageScene {
             across = fallen ? -0.25 : -0.15,
             ahead = fallen ? 0.1 : 0.1;
           out[0] = q.x * M + (across * c + ahead * sn) * size;
-          out[1] = (fallen ? 0.02 : 0.34) * size;
+          out[1] = (fallen ? 0.02 : 0.34) * size + (this.troopFeet.get(q) ?? 0);
           out[2] = q.z * M + (-across * sn + ahead * c) * size;
           out[3] = 0.22 * size;
           out[4] = (fallen ? 0.02 : 0.28) * size;
@@ -3371,6 +3930,9 @@ export class VillageScene {
       c.yaw = m.yaw;
       c.carry = carry;
       c.size = (p.child ? 0.7 : 1) * this.figureFor(i).scale * (this.sizes[i] ?? 1) * whole;
+      // (On the ground they stand on, as they are: render/folk.ts.)
+      const k = this.otherOf?.[i] ?? -1;
+      c.y = (k >= 0 ? this.others[k]!.folk : this.folk).groundAt(i);
       n++;
     });
     this.carriers.length = n;
@@ -4888,6 +5450,98 @@ export class VillageScene {
             },
           ],
     );
+  }
+
+  /**
+   * Every figure of the town's folk drawn now, read for the count of figures off the ground or in it, in one another, in what
+   * stands solid and in the trees' trunks (view/footing.ts feetTally; tools/feet-check.ts), at `tolerance` metres.
+   */
+  /** Each drawn one now: where they stand and the ground drawn under them (metres; NaN: not drawn), for the look tools. */
+  footTrack(): Float32Array {
+    const n = this.moments.length,
+      out = new Float32Array(3 * n).fill(Number.NaN);
+    for (let i = 0; i < n; i++) {
+      const m = this.moments[i]!;
+      if (m.hidden || (this.sizes[i] ?? 1) < 1) continue;
+      const k = this.otherOf?.[i] ?? -1,
+        folk = k >= 0 ? this.others[k]!.folk : this.folk;
+      out[3 * i] = m.x;
+      out[3 * i + 1] = m.z;
+      out[3 * i + 2] = folk.groundAt(i) / M;
+    }
+    return out;
+  }
+
+  feetNow(tolerance = 0.02): Omit<FeetTally, "met" | "stuck"> & {
+    /** The first in a solid or a trunk: who, at what, where (metres). */
+    stuck: { name: string; at: string; x: number; z: number; tree: boolean }[];
+    worst: { name: string; off: number; task: string | null }[];
+    /** The first pairs in one another: who, at what, how far apart (metres), and how far each is kept from others. */
+    met: { a: string; b: string; at: string; apart: number; kept: number; reach: number[] }[];
+    laid?: { flat: number; tall: number; ms: number };
+  } {
+    const plan = this.plan,
+      figures: FootedFigure[] = [],
+      who: number[] = [],
+      worst: { name: string; off: number; task: string | null }[] = [];
+    if (!plan) return { ...feetTally([], M, tolerance, null, []), worst, met: [], stuck: [] };
+    const downed = this.posed?.downed ?? this.streetDowned;
+    this.moments.forEach((m, i) => {
+      if (m.hidden || (this.sizes[i] ?? 1) < 1) return;
+      const k = this.otherOf?.[i] ?? -1,
+        folk = k >= 0 ? this.others[k]!.folk : this.folk,
+        moments = k >= 0 ? this.others[k]!.moments : this.otherOf ? this.ownMoments : this.moments,
+        f = folk.footedOf(i, moments, !!downed?.has(i));
+      if (!f) return;
+      figures.push(f);
+      who.push(i);
+      const off = (f.lowest - f.surface - (f.hop ?? 0)) / M;
+      if (Math.abs(off) > tolerance) worst.push({ name: plan.people[i]!.name, off, task: m.task });
+    });
+    // (What stands solid as its walkers keep out of it: its homes, blocks and walls, its court and stones; not its water.)
+    const ground = { ...villageSolids(plan), lake: null },
+      tall = this.town.groundTops(),
+      into = (x: number, z: number, half: number) =>
+        !clearAt(ground, { x, z }, half - 0.05) || (tall?.tallDepth(x, z, half - 0.05) ?? 0) > 0;
+    worst.sort((a, b) => Math.abs(b.off) - Math.abs(a.off));
+    const tally = feetTally(figures, M, tolerance, into, this.townFlora.trunksNow()),
+      doing = (i: number) => {
+        const m = this.moments[i]!;
+        return `${m.task ?? m.activity}${m.lift ? " raised" : ""}${downed?.has(i) ? " lying" : ""}`;
+      };
+    return {
+      ...tally,
+      stuck: tally.stuck.map(({ i, tree }) => {
+        const m = this.moments[who[i]!]!;
+        return {
+          name: plan.people[who[i]!]!.name,
+          at: doing(who[i]!),
+          x: Math.round(m.x * 10) / 10,
+          z: Math.round(m.z * 10) / 10,
+          tree,
+        };
+      }),
+      met: tally.met.map(({ i, j, apart }) => ({
+        a: plan.people[who[i]!]!.name,
+        b: plan.people[who[j]!]!.name,
+        at: `${doing(who[i]!)} / ${doing(who[j]!)}`,
+        apart,
+        kept: (this.spreadBase[3 * who[i]! + 2] ?? 0) + (this.spreadBase[3 * who[j]! + 2] ?? 0),
+        reach: [figures[i]!, figures[j]!].map((f) => {
+          let r = 0;
+          for (let o = 0; o < f.boxes.length; o += 6)
+            if (f.boxes[o + 3] || f.boxes[o + 4])
+              r = Math.max(
+                r,
+                Math.hypot(f.boxes[o]! - f.x, f.boxes[o + 2]! - f.z) +
+                  Math.max(f.boxes[o + 3]!, f.boxes[o + 5]!),
+              );
+          return r / M;
+        }),
+      })),
+      worst: worst.slice(0, 8),
+      ...(tall ? { laid: { ...tall.laid, ms: this.town.topsMs } } : {}),
+    };
   }
 
   /** How many are in out of a downpour now (for the look tools). */

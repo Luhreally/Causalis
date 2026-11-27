@@ -1590,6 +1590,16 @@ type Exposed = {
     task: string | null;
     size: number;
   }[];
+  /** The town's figures drawn now, counted off the ground or in it, in one another and in what stands solid (tools/feet-check.ts). */
+  feetNow?: (tolerance?: number) => ReturnType<VillageScene["feetNow"]> | null;
+  /** What standing on the ground and out of one another has cost since last asked (ms summed over frames). */
+  footCost?: () => ReturnType<VillageScene["footCost"]>;
+  /** None set on the ground drawn nor kept apart as drawn, as before 2026-11-26 (the look tools' frame cost without). */
+  feetOff?: (on: boolean) => boolean;
+  /** Keep where the day has them stand apart afresh each frame, as before 2026-11-27 (the look tools' A/B). */
+  apartCold?: (on: boolean) => boolean;
+  /** Each drawn one now: where they stand and the ground drawn under them (metres; NaN: not drawn), for the look tools. */
+  footTrack?: () => Float32Array | null;
   /** What the people in view are saying now, in signs (for the look tools). */
   bubblesNow?: () => { key: string; text: string; at: { x: number; y: number } | null }[];
   /** The camera's rig, for the look tools. */
@@ -10295,6 +10305,12 @@ async function runPlanetPage(): Promise<void> {
     scale === "village" && plan ? village.personOnScreen(i) : null;
   exposed.bubblesNow = () => (scale === "village" ? village.bubbles() : []);
   exposed.peopleNow = () => (scale === "village" ? village.peopleNow() : []);
+  exposed.feetNow = (tolerance?: number) =>
+    scale === "village" ? village.feetNow(tolerance) : null;
+  exposed.footCost = () => village.footCost();
+  exposed.feetOff = (on: boolean) => (village.feetOff = on);
+  exposed.apartCold = (on: boolean) => (village.apartCold = on);
+  exposed.footTrack = () => (scale === "village" ? village.footTrack() : null);
   exposed.trades = () => (scale === "village" ? village.tradesNow() : null);
   exposed.rackOnScreen = () => (scale === "village" ? village.rackOnScreen() : []);
   exposed.crafts = () => (scale === "village" ? village.craftsNow() : null);
