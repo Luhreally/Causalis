@@ -640,7 +640,8 @@ function dropGone(world: World, living: readonly Polity[]): void {
   for (const [name] of MONEY_STORES) {
     const s = moneyStore(world, name);
     if (!s) continue;
-    for (const k of s.keys()) if (k.includes(":") && !alive.has(k)) s.drop(k);
+    // (In no order: a row dropped folds nothing in; every store's lands' keys were sorted each year to find its gone realms.)
+    for (const k of s.keysAnyOrder()) if (k.includes(":") && !alive.has(k)) s.drop(k);
   }
 }
 
@@ -1174,8 +1175,8 @@ export function coverYear(ctx: PopulationContext, _t: SimTime): void {
       told,
     ]);
   }
-  // (A land's usual harvest is let go where it is no longer peopled in a realm.)
-  for (const k of store.keys())
+  // (A land's usual harvest is let go where it is no longer peopled in a realm: in no order, a row dropped folds nothing in.)
+  for (const k of store.keysAnyOrder())
     if (k.startsWith("c") && !realms.of(Number(k.slice(1)))) store.drop(k);
 }
 
