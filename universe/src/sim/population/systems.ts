@@ -864,64 +864,59 @@ function foodLand(
           PRODUCTIVITY[OCC.farmer]! * tools * gathers,
         )
       : 0;
-  // Yearly food in person-years is this month's food in person-months.
-  const harvest: [number, number][] = [
-    [
-      G.wild,
+  // Yearly food in person-years is this month's food in person-months. (Each food by itself: a list of pairs made and read through
+  // the iterator each land each month was the most of any land's month's making.)
+  const wildFood =
       saturate(
         // (Less what they have set aside from their own taking: rules/lessons.ts kept-wild. As before where none is.)
         asideWild > 0 ? c.forage * (1 - asideWild) : c.forage,
         p.occupation(OCC.forager),
         PRODUCTIVITY[OCC.forager]! * gathers,
       ) *
-        rain *
-        wilds *
-        alive.wild *
-        waterYield(alive) *
-        // (And as the reach of sea its boats go out on stands, fished by all on it: sim/ecology/seas.ts. Exactly 1 where untouched.)
-        seaYield(ctx, p.cell) *
-        // (And young woods' browse: sim/ecology/stands.ts. Exactly 1 where its woods are untouched.)
-        standGame(world, p.cell, ecologyOf(world).get(p.cell)?.forest ?? 1) *
-        partners.wild,
-    ],
-    [
-      G.grain,
-      p.knowsCultivation
-        ? saturate(
-            // (Less the ground they keep as woods: rules/lessons.ts kept-woods. As before where none is.)
-            asideWoods > 0 ? c.farm * (1 - asideWoods) : c.farm,
-            p.occupation(OCC.farmer),
-            // (The plough, the share and the mill let each farmer work more ground: rules/tillage.ts.)
-            PRODUCTIVITY[OCC.farmer]! * tools * gathers * till.work,
-          ) *
-            rain *
-            fields *
-            alive.soil *
-            (1 - grainLost(alive)) *
-            pensLeft(ctx, flocksLost) +
-          vats
-        : 0,
-    ],
-    [
-      G.meat,
+      rain *
+      wilds *
+      alive.wild *
+      waterYield(alive) *
+      // (And as the reach of sea its boats go out on stands, fished by all on it: sim/ecology/seas.ts. Exactly 1 where untouched.)
+      seaYield(ctx, p.cell) *
+      // (And young woods' browse: sim/ecology/stands.ts. Exactly 1 where its woods are untouched.)
+      standGame(world, p.cell, ecologyOf(world).get(p.cell)?.forest ?? 1) *
+      partners.wild,
+    grainFood = p.knowsCultivation
+      ? saturate(
+          // (Less the ground they keep as woods: rules/lessons.ts kept-woods. As before where none is.)
+          asideWoods > 0 ? c.farm * (1 - asideWoods) : c.farm,
+          p.occupation(OCC.farmer),
+          // (The plough, the share and the mill let each farmer work more ground: rules/tillage.ts.)
+          PRODUCTIVITY[OCC.farmer]! * tools * gathers * till.work,
+        ) *
+          rain *
+          fields *
+          alive.soil *
+          (1 - grainLost(alive)) *
+          pensLeft(ctx, flocksLost) +
+        vats
+      : 0,
+    meatFood =
       saturate(c.pasture, p.occupation(OCC.herder), PRODUCTIVITY[OCC.herder]! * tools * gathers) *
-        (0.5 + 0.5 * rain) *
-        flocks *
-        // (More where its herders drive them to a neighbour's pasture for its season: sim/ecology/droving.ts. 1 where they stay.)
-        droveGain(world, p.cell) *
-        // (Less what the land's hunters take of the flocks, and what war and a known beast have.)
-        (1 - FLOCK_LOSS * alive.hunters) *
-        (1 - flocksLost) *
-        partners.flocks,
-    ],
-  ];
-  // (Each food's harvest, and below what spoils of it, drawn of one question by the good.)
-  const harvestDraw = world.rng.reals(BIRTHS, key, t, HARVEST);
-  for (const [g, x] of harvest) m.move("made", g, roundKeyed(x * gift, harvestDraw(g)));
+      (0.5 + 0.5 * rain) *
+      flocks *
+      // (More where its herders drive them to a neighbour's pasture for its season: sim/ecology/droving.ts. 1 where they stay.)
+      droveGain(world, p.cell) *
+      // (Less what the land's hunters take of the flocks, and what war and a known beast have.)
+      (1 - FLOCK_LOSS * alive.hunters) *
+      (1 - flocksLost) *
+      partners.flocks;
+  // (Each food's harvest, and below what spoils of it, drawn of one question by the good: `real` with the good last is `reals`'s
+  // draw of it, kernel/rng.ts.)
+  const rng = world.rng;
+  m.move("made", G.wild, roundKeyed(wildFood * gift, rng.real(BIRTHS, key, t, HARVEST, G.wild)));
+  m.move("made", G.grain, roundKeyed(grainFood * gift, rng.real(BIRTHS, key, t, HARVEST, G.grain)));
+  m.move("made", G.meat, roundKeyed(meatFood * gift, rng.real(BIRTHS, key, t, HARVEST, G.meat)));
   // (Those at work on what its towns were asked to raise eat of it first: H1.)
   if (asks.open.length) asks.feed(p.cell, m);
-  const spoilDraw = world.rng.reals(BIRTHS, key, t, SPOIL);
-  for (const g of FOODS)
+  for (let f = 0; f < FOODS.length; f++) {
+    const g = FOODS[f]!;
     m.move(
       "spoiled",
       g,
@@ -929,20 +924,23 @@ function foodLand(
         m.stock[g]!,
         roundKeyed(
           m.stock[g]! * GOODS[g]!.spoil * (1 - 0.5 * pots) * (1 - keeping) * (1 - keptByLand),
-          spoilDraw(g),
+          rng.real(BIRTHS, key, t, SPOIL, g),
         ),
       ),
     );
+  }
   // (A blight laid past the strength of old is in the granaries too: acts.ts ACT_REACH. Nothing under any other.)
   const rot = blightRot(act);
   if (rot > 0)
-    for (const g of FOODS) m.move("spoiled", g, Math.floor(Math.max(0, m.stock[g]!) * rot));
+    for (let f = 0; f < FOODS.length; f++)
+      m.move("spoiled", FOODS[f]!, Math.floor(Math.max(0, m.stock[FOODS[f]!]!) * rot));
   // What they eat: their people by the appetite of their body (an upright ape's, one unit a month).
   const need = Math.round(mixed ? mouths(p, ctx.life) * mixA : mouths(p, ctx.life));
   let eaten = 0;
-  for (const g of FOODS) eaten += m.take("used", g, need - eaten);
+  for (let f = 0; f < FOODS.length; f++) eaten += m.take("used", FOODS[f]!, need - eaten);
   let over = m.food(FOODS) - need * (12 + 12 * pots + stored);
-  for (const g of FOODS) if (over > 0) over -= m.take("spoiled", g, Math.ceil(over));
+  for (let f = 0; f < FOODS.length; f++)
+    if (over > 0) over -= m.take("spoiled", FOODS[f]!, Math.ceil(over));
   const fed = need > 0 ? eaten / need : 1,
     // (Rain under the least a year brings of itself, which only the god's hand lays: the wells fail as the drought's
     // years go on, and bread carried in is not water. Thirst is counted as hunger is.)
