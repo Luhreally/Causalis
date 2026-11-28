@@ -66,9 +66,19 @@ export function resolveCombat(
     rout: number | null = null,
     reason: CombatRecord["reason"] = "stalemate",
     at = 48;
+  // (Each round's numbers of either side in lists of two made once for the battle, and each read side by side: where each was a
+  // list made each round and each frame, thousands of battles a year.)
+  const live = [0, 0],
+    force = [0, 0],
+    blows = [0, 0],
+    reckon = () => {
+      for (let k = 0; k < 2; k++) {
+        live[k] = Math.max(0, men[k]! - hurt[k]!);
+        force[k] = (strength[k]! * live[k]!) / Math.max(1, men[k]!);
+      }
+    };
   const frame = (time: number) => {
-    const live = men.map((n, k) => Math.max(0, n - hurt[k]!)),
-      force = strength.map((n, k) => (n * live[k]!) / Math.max(1, men[k]!));
+    reckon();
     frames.push({
       at: time,
       dead: [dead[0]!, dead[1]!],
@@ -84,33 +94,33 @@ export function resolveCombat(
   else if (!men[1] || !strength[1]) broken = 1;
   for (let round = 0; round < 64 && broken < 0; round++) {
     at = round < 12 ? 18 + round * 2.5 : 48 + (round - 12) * 1.5;
-    const live = men.map((n, k) => Math.max(0, n - hurt[k]!)),
-      force = strength.map((n, k) => (n * live[k]!) / Math.max(1, men[k]!)),
-      total = Math.max(1, force[0]! + force[1]!),
-      blows = sides.map((own, k) => {
-        const foe = 1 - k,
-          enemy = sides[foe]!,
-          engaged = Math.min(live[k]!, live[foe]! * 3),
-          per = strength[k]! / Math.max(1, men[k]!),
-          enemyPer = strength[foe]! / Math.max(1, men[foe]!),
-          // Numbers already determine the fighting front. Apply equipment/ground per fighter once.
-          advantage = dmath.clamp((2 * per) / Math.max(0.0001, per + enemyPer), 0.1, 1.9),
-          through =
-            (0.4 + own.shock + Math.min(2, own.fire) * 0.15) /
-            (0.8 + own.shock + enemy.protection * 1.5),
-          spread = 1 / (1 + 0.5 * Math.max(0, Math.max(own.range, enemy.range) - 0.6)),
-          variation = 0.92 + 0.16 * dmath.clamp(draw(round, k), 0, 1);
-        const contact =
-          at < 48
-            ? own.range >= 0.45 || own.fire > 0
-              ? enemy.screen
-                ? 0.45 / (1 + enemy.screen)
-                : 0.45
-              : 0
-            : 1;
-        return engaged * 0.022 * advantage * through * spread * variation * contact;
-      });
-    for (const k of [0, 1] as const) {
+    reckon();
+    const total = Math.max(1, force[0]! + force[1]!);
+    for (let k = 0; k < 2; k++) {
+      const own = sides[k]!,
+        foe = 1 - k,
+        enemy = sides[foe]!,
+        engaged = Math.min(live[k]!, live[foe]! * 3),
+        per = strength[k]! / Math.max(1, men[k]!),
+        enemyPer = strength[foe]! / Math.max(1, men[foe]!),
+        // Numbers already determine the fighting front. Apply equipment/ground per fighter once.
+        advantage = dmath.clamp((2 * per) / Math.max(0.0001, per + enemyPer), 0.1, 1.9),
+        through =
+          (0.4 + own.shock + Math.min(2, own.fire) * 0.15) /
+          (0.8 + own.shock + enemy.protection * 1.5),
+        spread = 1 / (1 + 0.5 * Math.max(0, Math.max(own.range, enemy.range) - 0.6)),
+        variation = 0.92 + 0.16 * dmath.clamp(draw(round, k), 0, 1);
+      const contact =
+        at < 48
+          ? own.range >= 0.45 || own.fire > 0
+            ? enemy.screen
+              ? 0.45 / (1 + enemy.screen)
+              : 0.45
+            : 0
+          : 1;
+      blows[k] = engaged * 0.022 * advantage * through * spread * variation * contact;
+    }
+    for (let k = 0; k < 2; k++) {
       hurt[k] = Math.min(men[k]!, hurt[k]! + blows[1 - k]!);
       dead[k] = Math.min(men[k]!, Math.round(hurt[k]! * kills[k]!));
       const loss = hurt[k]! / Math.max(1, men[k]!),
@@ -124,15 +134,15 @@ export function resolveCombat(
       );
     }
     if (round % 2 === 1) frame(at);
-    const fail = [0, 1].map(
-      (k) =>
+    const fails = (k: number) =>
         hurt[k]! / Math.max(1, men[k]!) > 0.7 ||
         (round >= 3 && morale[k]! < 0.34 && hurt[k]! / Math.max(1, men[k]!) > 0.03),
-    );
-    if (fail[0] || fail[1]) {
+      fail0 = fails(0),
+      fail1 = fails(1);
+    if (fail0 || fail1) {
       // Equal collapse is an inconclusive engagement, never an arbitrary attacker defeat.
-      if (fail[0] && fail[1] && Math.abs(morale[0]! - morale[1]!) < 0.015) break;
-      broken = fail[0] && (!fail[1] || morale[0]! < morale[1]!) ? 0 : 1;
+      if (fail0 && fail1 && Math.abs(morale[0]! - morale[1]!) < 0.015) break;
+      broken = fail0 && (!fail1 || morale[0]! < morale[1]!) ? 0 : 1;
       reason = hurt[broken]! / Math.max(1, men[broken]!) > 0.7 ? "overrun" : "morale";
       rout = at;
     }
