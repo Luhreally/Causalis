@@ -14,6 +14,7 @@ import {
   warsOf,
 } from "../../src/sim/index.ts";
 import { why } from "../../src/causal/index.ts";
+import { OCC } from "../../src/rules/index.ts";
 import { pageOf } from "../../src/host/inspect/index.ts";
 import { landHerds } from "../../src/host/inspect/herds.ts";
 import { universeWorld } from "./worlds.ts";
@@ -140,7 +141,10 @@ test("a realm of one land driven of its herds: told, and the land eats the less"
       (r) =>
         r.members.length === 1 &&
         (ctx.provinces.get(r.members[0]!)?.herding ?? null) !== null &&
-        (ctx.provinces.get(r.members[0]!)?.total() ?? 0) > 0,
+        (ctx.provinces.get(r.members[0]!)?.total() ?? 0) > 0 &&
+        // (And herders to drive the beasts from: a land of herding with none at it has nothing to drive, sim/ecology/herds.ts
+        // driveHerds. The first such realm of first light's at 200 had none, on the rules of named-once, 2026-11-28.)
+        (ctx.provinces.get(r.members[0]!)?.occupation(OCC.herder) ?? 0) > 0,
     );
   if (!one) return;
   const by = realms.find((r) => r !== one)!,

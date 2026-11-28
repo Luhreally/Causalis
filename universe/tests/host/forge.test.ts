@@ -79,7 +79,15 @@ test("a town that digs its own ore smelts it at the furnace by its diggings, its
         /heaping it by the furnace/i,
       );
     // Its smiths take copper, not ore, to the forge, and hang what they make on the rack.
-    for (const i of smiths.slice(0, 2)) {
+    // (Those a going takes off in the working day aside, as the one at the furnace is: a smith of first light's at 300 cast
+    // his sickle and went to guard a family's house before he hung it, on the rules of named-once, 2026-11-28.)
+    const goneOff = (i: number) =>
+      lifeParts(smelting, i, day, ground).some((part) =>
+        part.stays.some(
+          (st) => !st.own && Math.min(st.to, 17 * HOUR) > Math.max(st.from, 7 * HOUR),
+        ),
+      );
+    for (const i of smiths.filter((i) => !goneOff(i)).slice(0, 2)) {
       const theirs = dayTold(smelting, i, day)
         .map((l) => l.words)
         .join(" | ");

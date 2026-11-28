@@ -101,10 +101,14 @@ test("the greatest drought or blight held five years starves a well-stocked land
       .flowsInto(land)
       .filter((f) => f.year >= AT)
       .reduce((n, f) => n + f.count, 0);
+    const left = c.history
+      .flows()
+      .filter((f) => f.from === land && f.to !== land && f.year >= AT)
+      .reduce((n, f) => n + f.count, 0);
     const famines = w.events
       .all()
       .filter((e) => e.t > now && e.type === POPULATION_EVENTS.famine.type && e.place === p.ref);
-    return { people: p.total(), least, dead, born, came, famines };
+    return { people: p.total(), least, dead, born, came, left, famines };
   };
   const none = run(null, 1, 1);
   assert.equal(none.famines.length, 0);
@@ -112,9 +116,17 @@ test("the greatest drought or blight held five years starves a well-stocked land
     const faint = run(cmd, 0.5, 5),
       short = run(cmd, 3, 1),
       most = run(cmd, 3, 5),
-      say = `${cmd}: people after six years / dead in them: none ${none.people}/${none.dead}, faint for five ${faint.people}/${faint.dead}, a year of the greatest ${short.people}/${short.dead}, five of it ${most.people}/${most.dead} (fewest ${most.least}, ${most.famines.length} famines; land ${land}, ${months(base, land).toFixed(1)} months' food; born ${none.born} and ${most.born}, came ${none.came} and ${most.came})`;
+      say = `${cmd}: people after six years / dead in them: none ${none.people}/${none.dead}, faint for five ${faint.people}/${faint.dead}, a year of the greatest ${short.people}/${short.dead}, five of it ${most.people}/${most.dead} (fewest ${most.least}, ${most.famines.length} famines; land ${land}, ${months(base, land).toFixed(1)} months' food; born ${none.born}, ${faint.born} and ${most.born}, came ${none.came}, ${faint.came} and ${most.came}, left ${none.left}, ${faint.left} and ${most.left}; faint famines ${faint.famines.length})`;
     console.log(say);
-    assert.ok(Math.abs(faint.people - none.people) < none.people * 0.03, say);
+    // (The faintest starves no one: no famine, no more dead than a land let be, and of those it lacks against one let be, all
+    // but three in a hundred are those it sent away, a lean land left for a better. On the rules of named-once, 2026-11-28, a
+    // faint drought of five years on first light's land 206 at 220 sent 4 in a hundred of it off and starved none: its born,
+    // its come and its dead were a land let be's within 2 in a hundred.)
+    assert.ok(
+      Math.abs(faint.people + (faint.left - none.left) - none.people) < none.people * 0.03,
+      say,
+    );
+    assert.ok(faint.dead <= none.dead * 1.03, say);
     assert.equal(faint.famines.length, 0, say);
     assert.ok(most.famines.length >= 2, say);
     // (Where a land's births answer to the bread it has put by, rules/seasons.ts, one starved has fewer children as

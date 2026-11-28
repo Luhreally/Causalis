@@ -236,9 +236,17 @@ test("a realm's army and a war's course: its host, the men it fields through the
     realm = ask<PageModel>("page", { ref: war.attacker }),
     army = realm.tabs.find((t) => t.id === "army")!;
   assert.ok(army, "a realm has its army's tab");
+  // (Then its fleets and those it holds, each a block only where it has them: the war found first on the rules of named-once,
+  // 2026-11-28, was one whose attacker holds some.)
   assert.deepEqual(
-    army.blocks.map((b) => b.type),
+    army.blocks.slice(0, 4).map((b) => b.type),
     ["facts", "lines", "table", "facts"],
+  );
+  assert.ok(
+    army.blocks
+      .slice(4)
+      .every((b) => b.type === "list" || b.type === "facts" || b.type === "table"),
+    army.blocks.map((b) => b.type).join(", "),
   );
   // (Its arms and ships, since the arming round: what it sends to war and what its arming does.)
   const arms = army.blocks[3]!;
