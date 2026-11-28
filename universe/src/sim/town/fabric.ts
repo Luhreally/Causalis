@@ -387,8 +387,13 @@ export class TownStore implements StateStore {
   get(town: Ref): Fabric | undefined {
     return this.map.get(town) ?? this.seen?.(town);
   }
-  /** How many times a fabric has been added or the store loaded: what fabricsOf keeps its lists by. Not hashed, not saved. */
+  /** How many times the store has been loaded: what fabricsOf keeps its lists by. Not hashed, not saved. */
   private added = 0;
+  /**
+   * (fabricsOf's: the land each settlement it was asked of lies in, so that a fabric added lets go of that land's list only. A
+   * world adds towns every year, and letting go of every land's list at each made the roofless's year read them all again.)
+   */
+  private readonly listed = new Map<Ref, number>();
   /** By a land's cell: the list it was read from (as SettlementStore.kept holds it), how long, at which add, and the pairs. */
   private readonly lists = new Map<
     number,
@@ -396,8 +401,8 @@ export class TownStore implements StateStore {
   >();
   /**
    * The settlements of a land's list (`cell`'s, as SettlementStore.kept holds it) that have a fabric, each with it (as of), in
-   * the list's order: kept until a fabric is added or the store loaded, or the list grows or is another (a land's list only
-   * grows). A land's hamlets have none, and asking each of them by of was most of the roofless's year.
+   * the list's order: kept until a fabric is added for one of them or the store loaded, or the list grows or is another (a
+   * land's list only grows). A land's hamlets have none, and asking each of them by of was most of the roofless's year.
    */
   fabricsOf(cell: number, list: readonly Settlement[]): readonly [Settlement, Fabric][] {
     const kept = this.lists.get(cell);
@@ -405,6 +410,7 @@ export class TownStore implements StateStore {
       return kept.pairs;
     const pairs: [Settlement, Fabric][] = [];
     for (const s of list) {
+      this.listed.set(s.ref, cell);
       const f = this.of(s);
       if (f) pairs.push([s, f]);
     }
@@ -487,7 +493,8 @@ export class TownStore implements StateStore {
     return [...this.map.values()].sort((a, b) => (a.town < b.town ? -1 : 1));
   }
   add(f: Fabric): Fabric {
-    this.added++;
+    const cell = this.listed.get(f.town);
+    if (cell !== undefined) this.lists.delete(cell);
     this.map.set(f.town, f);
     this.fold(f.town, FOLD.found, TOWN_FAMILIES.indexOf(f.family));
     return f;
@@ -543,6 +550,8 @@ export class TownStore implements StateStore {
     // (Town by town, in a save from before Phase 66.)
     const s = state as { digest: [number, number]; fabrics?: Saved[]; towns?: SavedColumns };
     this.added++;
+    this.lists.clear();
+    this.listed.clear();
     this.map.clear();
     this.bySettlement.clear();
     this.atSettlement.length = 0;
