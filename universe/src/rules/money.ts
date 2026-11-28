@@ -223,7 +223,11 @@ export function naturalPrices(r: PriceRead): { worth: number[]; basis: PriceBasi
         basis[g] = "made";
       }
     }
-  // What it cannot make: by its use; or as an input, by what is made of it.
+  // What it cannot make: by its use; or as an input, by what is made of it. (Its recipes by what they take and by what they make,
+  // each in the land's order, read once for all its goods: every good was looked for in every recipe, and every product's every
+  // recipe again for each, most of a market's year of prices.)
+  let taking: number[][] | null = null,
+    making: number[][] | null = null;
   for (let g = 0; g < n; g++) {
     if (Number.isFinite(worth[g]!)) continue;
     const use = useWorth(g, wage, r.cold, r.kinds?.[g] ?? 1);
@@ -233,7 +237,20 @@ export function naturalPrices(r: PriceRead): { worth: number[]; basis: PriceBasi
       continue;
     }
     let best = NaN;
-    for (const i of r.recipes) {
+    if (!taking || !making) {
+      taking = Array.from({ length: n }, () => []);
+      making = Array.from({ length: n }, () => []);
+      for (const i of r.recipes) {
+        const rec = RECIPES[i]!;
+        making[rec.output[0]]?.push(i);
+        for (let q = 0; q < rec.inputs.length; q++) {
+          const x = rec.inputs[q]![0];
+          if (inputOf(rec, x) !== undefined && rec.inputs.findIndex((y) => y[0] === x) === q)
+            taking[x]?.push(i);
+        }
+      }
+    }
+    for (const i of taking[g] ?? []) {
       const rec = RECIPES[i]!,
         k = inputOf(rec, g);
       if (!k) continue;
@@ -243,9 +260,9 @@ export function naturalPrices(r: PriceRead): { worth: number[]; basis: PriceBasi
       // Reckoned at its worth as made, where this very recipe was the cheapest that worth was read off this good's own price,
       // and the good's worth off it: a worth resting on itself, that any year's fall took down for good.)
       let fetches = useWorth(out, wage, r.cold, r.kinds?.[out] ?? 1);
-      for (const j of r.recipes) {
+      for (const j of making[out] ?? []) {
         const other = RECIPES[j]!;
-        if (other.output[0] !== out || inputOf(other, g) !== undefined) continue;
+        if (inputOf(other, g) !== undefined) continue;
         let cost = Math.max(r.outside, 1e-6);
         for (let q = 0; q < other.inputs.length; q++) {
           const x = other.inputs[q]![0],
