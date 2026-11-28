@@ -2793,10 +2793,17 @@ export function settleYear(ctx: PopulationContext, t: SimTime): void {
       trades = p.occupation(OCC.crafter) + p.occupation(OCC.trader) + p.occupation(OCC.leader),
       villages = ctx.settlements.inProvince(p.cell),
       town = villages.find((v) => v.market),
+      // (Those who work its fields and flocks, and their kin, live by them, in its villages and its town alike as its ground
+      // draws them: its town draws only the rest. Drawn past them, a land's 47 villages stood empty while a million of its
+      // people farmed their fields, every other year: first light at 1,300.)
+      fieldfolk = Math.round(
+        (settled * (p.occupation(OCC.farmer) + p.occupation(OCC.herder))) /
+          Math.max(1, grown - foragers),
+      ),
       // (Its trades and their kin, times what its town draws besides: sim/population/urban.ts; 1 before it is weighed.)
       townsfolk = town
         ? Math.min(
-            settled,
+            settled - fieldfolk,
             Math.round(
               ((settled * trades) / Math.max(1, grown - foragers)) * townDrawOf(world, p.cell),
             ),
