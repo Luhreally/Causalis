@@ -973,16 +973,12 @@ function trade(
       const count = Math.floor(
         spare * moved * (1 + insured) * Math.min(1, (keen * margin) / d.price[g]!),
       );
-      if (count > 0)
-        plans.push({
-          from: s.cell,
-          to: d.cell,
-          good: g,
-          count,
-          margin,
-          sea: e.sea,
-          ...(asked > 0 ? { asked } : {}),
-        });
+      if (count > 0) {
+        // (Its cartel's markup set on the plan itself where there is one: a second object spread into each was made for none.)
+        const plan: Plan = { from: s.cell, to: d.cell, good: g, count, margin, sea: e.sea };
+        if (asked > 0) plan.asked = asked;
+        plans.push(plan);
+      }
     }
   }
   // Each province's carriers can move only so much.
