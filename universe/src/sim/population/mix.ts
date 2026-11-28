@@ -41,6 +41,7 @@ import {
   sharesAfter,
   type BodyPlan,
   type Kinship,
+  type LifeHistory,
   type PeopleRates,
 } from "../../rules/index.ts";
 import { cultureOf } from "../culture/culture.ts";
@@ -97,6 +98,13 @@ export class MixStore implements StateStore {
   broods: (boolean | undefined)[] = [];
   ratesOf = "";
   readonly factors = new Map<number, Factors>();
+  /**
+   * Each people's body and life table, by what its body is of (its own, or the two it is born of at its step of each, and theirs):
+   * kept past a blend's step moving (which lets `rates` go for all) and read again only for the people whose body it moves. Never
+   * saved; let go on loading and with a world of another digest.
+   */
+  readonly lives = new Map<string, { body: BodyPlan; life: LifeHistory }>();
+  livesOf = "";
 
   dormant(): boolean {
     return !this.kinds.length;
@@ -136,6 +144,8 @@ export class MixStore implements StateStore {
     this.broods = [];
     this.ratesOf = "";
     this.factors.clear();
+    this.lives.clear();
+    this.livesOf = "";
   }
   /** A land's shares (thousandths, a number for each people of the world): the first people's alone where it is not mixed. */
   shares(cell: number): number[] {
@@ -186,6 +196,33 @@ export function kindBody(g: HomeWorld, store: MixStore, kind: number): BodyPlan 
   return blendBody(kindBody(g, store, k.of![0]), kindBody(g, store, k.of![1]), step);
 }
 
+/** What a people's body is of, as a key: its number where it has its own, else its step of the two it is born of and theirs. */
+function bodyKey(store: MixStore, kind: number): string {
+  if (kind <= 0) return "0";
+  const k = store.kinds[kind - 1]!;
+  if (k.body) return String(kind);
+  return `${kind}@${Math.round(k.blend / 50)}(${bodyKey(store, k.of![0])},${bodyKey(store, k.of![1])})`;
+}
+/** A people's body and its life table (lifeOfBody: the same table, read once while its body stands). */
+function kindLife(
+  g: HomeWorld,
+  store: MixStore,
+  kind: number,
+): { body: BodyPlan; life: LifeHistory } {
+  if (store.livesOf !== g.digest) {
+    store.livesOf = g.digest;
+    store.lives.clear();
+  }
+  const key = bodyKey(store, kind);
+  let kept = store.lives.get(key);
+  if (!kept) {
+    if (store.lives.size >= 256) store.lives.clear();
+    const body = kindBody(g, store, kind);
+    store.lives.set(key, (kept = { body, life: lifeOfBody(body) }));
+  }
+  return kept;
+}
+
 /** The name of a people of a world. */
 export function peopleNameOf(g: HomeWorld, store: MixStore | null, kind: number): string {
   if (kind <= 0 || !store)
@@ -212,15 +249,15 @@ function broodOf(g: HomeWorld, store: MixStore, kind: number): boolean {
   ratesIn(g, store);
   let brood = store.broods[kind];
   if (brood === undefined) {
-    const body = kindBody(g, store, kind);
-    brood = store.broods[kind] = pairingOf(body, lifeOfBody(body).adulthood) === "brood";
+    const { body, life } = kindLife(g, store, kind);
+    brood = store.broods[kind] = pairingOf(body, life.adulthood) === "brood";
   }
   return brood;
 }
 function rateOf(g: HomeWorld, store: MixStore, kind: number): PeopleRates {
   const rates = ratesIn(g, store);
   return (rates[kind] ??= ratesOf(
-    kind === 0 ? peopleLife(g) : lifeOfBody(kindBody(g, store, kind)),
+    kind === 0 ? peopleLife(g) : kindLife(g, store, kind).life,
     peopleLife(g),
   ));
 }
@@ -379,9 +416,7 @@ export function kinshipOf(g: HomeWorld, store: MixStore, a: number, b: number): 
     la = tree.ofSpecies[sa] ?? -1,
     lb = tree.ofSpecies[sb] ?? -1,
     years =
-      (generationOf(lifeOfBody(kindBody(g, store, a))) +
-        generationOf(lifeOfBody(kindBody(g, store, b)))) /
-      2;
+      (generationOf(kindLife(g, store, a).life) + generationOf(kindLife(g, store, b).life)) / 2;
   if (la < 0 || lb < 0) return { sameTree: true, generations: Infinity };
   // The lines back to the root: the two parted when the later-leaving of the two branches below their last mother in common began.
   const up = (id: number): number[] => {
