@@ -35,7 +35,7 @@ import {
 import { mouths, type PopulationContext } from "../population/systems.ts";
 import type { MarketStore } from "../economy/market.ts";
 import { beliefOf } from "../belief/belief.ts";
-import { politiesOf, realmName, type Polity } from "../polity/polity.ts";
+import { endRealm, politiesOf, realmName, type Polity } from "../polity/polity.ts";
 import { diplomacyOf, type Relation } from "../diplomacy/diplomacy.ts";
 import { heldAmongStars } from "../space/nation-store.ts";
 import { WAR, WAR_EVENTS, farFromSeat, frontier, strengthOf, warsOf, type War } from "./war.ts";
@@ -221,6 +221,17 @@ function nearestSeat(ctx: PopulationContext, front: readonly number[], seat: num
   return best;
 }
 
+/** What a sack of `land` would bring `a`: TERMS.sack of its grain, against a year of food for a's people (0 … 1). */
+function storesWorth(ctx: PopulationContext, a: Polity, land: number): number {
+  const m = ctx.world.store<MarketStore>("economy.markets").get(land);
+  let need = 0;
+  for (const c of a.members) {
+    const prov = ctx.provinces.get(c);
+    if (prov) need += 12 * mouths(prov, ctx.life);
+  }
+  return m && need > 0 ? Math.min(1, (m.stock[G.grain]! * TERMS.sack) / need) : 0;
+}
+
 /**
  * What a realm's war on another is about, and the land it goes for: of all it could go for, the one worth most to it, as a
  * share of what it has (round E, order; no first match of a list). Grain, where its people hunger: their lives. A tribute
@@ -250,8 +261,15 @@ export function chooseAim(
     landWorth = (c: number) => Math.min(1, (ctx.provinces.get(c)?.total() ?? 0) / pa),
     tribute = Math.min(1, (TERMS.tributeShare * TERMS.tributeYears * pd) / pa),
     options: { worth: number; aim: WarAim; prize: number; source: Ref | null }[] = [];
-  // The hungry want the stores: the fullest land, whichever it is this year.
-  if (covets) options.push({ worth: 1, aim: { aim: "stores" }, prize: first, source: null });
+  // The hungry want the stores: the fullest land, whichever it is this year. (By TERMS.storesByNeed, worth the share of a year's
+  // food for its people a sack of it would bring home.)
+  if (covets)
+    options.push({
+      worth: TERMS.storesByNeed ? storesWorth(ctx, a, first) : 1,
+      aim: { aim: "stores" },
+      prize: first,
+      source: null,
+    });
   // A tribute unpaid is owed.
   const unpaid = r.terms.find((x) => x.name === UNPAID_TERM);
   if (unpaid?.source) {
@@ -760,18 +778,18 @@ export function bindPeace(
 function endBond(
   ctx: PopulationContext,
   b: Bond,
-  how: "clock" | "fell",
+  how: "clock" | "fell" | "folded",
   by: Polity | undefined,
   year: number,
-): void {
+): Ref | null {
   const { world } = ctx,
     store = bondsOf(world),
     realms = politiesOf(world),
     from = realms.get(b.from),
     to = realms.get(b.to);
   store.remove(b);
-  if (!from || !to) return;
-  world.events.emit({
+  if (!from || !to) return null;
+  return world.events.emit({
     type: BOND_EVENTS.ended.type,
     subjects: [b.from, b.to],
     place: ctx.provinces.get(from.ended === null ? from.seat : to.seat)?.ref ?? null,
@@ -926,6 +944,38 @@ export function bondsYear(ctx: PopulationContext, t: SimTime): void {
     if (world.rng.real(STREAM, Number(b.from.split(":")[2]), t, 1) >= TERMS.riseChance) continue;
     riseUp(ctx, b, t);
   }
+  // Those of one land beside their lord, bound TERMS.foldYears and more, are folded into it.
+  if (TERMS.foldYears > 0)
+    for (const b of [...store.all()]) {
+      if (b.kind === "truce" || year - b.since < TERMS.foldYears) continue;
+      const v = realms.get(b.from),
+        o = realms.get(b.to);
+      if (!v || !o || v.ended !== null || o.ended !== null || v.members.length !== 1) continue;
+      const land = v.members[0]!,
+        { grid } = ctx.generated;
+      let beside = false;
+      for (let k = grid.offsets[land]!; k < grid.offsets[land + 1]! && !beside; k++)
+        beside = realms.of(grid.neighbours[k]!)?.ref === o.ref;
+      if (!beside) continue;
+      foldInto(ctx, b, v, o, land, t);
+    }
+}
+
+/** A bound realm of one land taken in by its lord: the term ends, folded; its land joins the lord's; the realm is no more. */
+function foldInto(
+  ctx: PopulationContext,
+  b: Bond,
+  v: Polity,
+  o: Polity,
+  land: number,
+  t: SimTime,
+): void {
+  const realms = politiesOf(ctx.world),
+    year = yearOfMoment(t);
+  const told = endBond(ctx, b, "folded", undefined, year)!;
+  realms.leave(v, land);
+  realms.join(o, land);
+  endRealm(ctx, v, t, { ref: told, role: "trigger", weight: 1 });
 }
 
 /** Teach a peopled world what peace leaves behind. */

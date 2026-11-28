@@ -356,6 +356,10 @@ registerEventWords(BOND_EVENTS.ended.type, (_, e) => {
     } | null,
     a = text(e.data, "a"),
     b = text(e.data, "b");
+  if (d?.how === "folded")
+    return d.kind === "vassal"
+      ? `${a}, bound by oath to ${b} ${count(d.years ?? 0)} years, was taken into it, ${year(e.t)}`
+      : `${a}, paying tribute to ${b} ${count(d.years ?? 0)} years, was taken into it, ${year(e.t)}`;
   if (d?.how === "fell")
     return d.kind === "vassal"
       ? `The oath of ${a} to ${b} ended with the fall of ${d.fell ?? "a realm"}, ${year(e.t)}`
