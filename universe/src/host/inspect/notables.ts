@@ -271,9 +271,14 @@ function read(world: World, town: string): Notable[] {
     const rec = housesOf(world)?.of(r.ref);
     for (const h of rec?.houses ?? []) {
       if (h.seat !== s.cell) continue;
+      // (Never the ruler's own name where the house holds the seat: its head, born another year, is another of its line, and a
+      // name read off the record alone called both Laee Stostuck at juniper's Hogryckford, the town's figures one name twice.)
       const k = hashString(`${h.event}|${h.generation}|${h.headBorn}`) >>> 0,
         sex = k & 1,
-        name = `${givenName(world, s.cell, k, sex)} ${h.name}`;
+        named = (n: number) => `${givenName(world, s.cell, (k + n) >>> 0, sex)} ${h.name}`;
+      let name = named(0);
+      for (let n = 1; n < 8 && name === r.ruler.name && h.headBorn !== r.ruler.born; n++)
+        name = named(n);
       out.push({
         ref: `note:house:${r.ref}:${h.event}`,
         kind: "house",

@@ -169,10 +169,10 @@ type Run = {
   bar: number;
 };
 
-function nameIn(r: Run, cell: number, key: number): { name: string; sex: number } {
+function nameIn(r: Run, cell: number, key: number, again = 0): { name: string; sex: number } {
   const { world } = r,
     ways = world.hasStore("culture.ways") ? cultureOf(world).get(cell) : undefined,
-    u = (k: number) => world.rng.real(DRAW, key, r.t, 900 + k),
+    u = (k: number) => world.rng.real(DRAW, key, r.t, 900 + k, again),
     // (A bearer (0) by the odds their people's roles give one of them a name past the hearth: as a ruler is drawn.)
     sex = u(0) < bearerOddsOf(world, cell) ? 0 : 1;
   if (!ways) return { name: `One of ${cell}`, sex };
@@ -222,10 +222,11 @@ function arise(
   standing: number,
   deed: Deed,
   given?: { name: string; sex: number; born?: number; as?: string },
+  again = 0,
 ): Notable {
   const { ctx, world, store, year } = r,
-    u = world.rng.real(DRAW, key, r.t, 950),
-    named = given ?? nameIn(r, cell, key),
+    u = world.rng.real(DRAW, key, r.t, 950, again),
+    named = given ?? nameIn(r, cell, key, again),
     n: Notable = {
       id: store.mint(),
       name: named.name,
@@ -274,15 +275,38 @@ function keptAs(
   realm: Ref | undefined,
   given: { name: string; born?: number; as?: string },
 ): Notable | undefined {
+  // (One held by the foe is found too: they command no one and seize nothing (sim/war/held.ts), but they are still the one
+  // kept, and the caller must not make them a second time. Made again, a commander taken at a battle was the court's soldier
+  // twice over, one held and one in command, and their town listed them twice: juniper at 120.)
   const is = (n: Notable | undefined): n is Notable =>
       !!n &&
-      // (One held by the foe commands no one and seizes nothing: sim/war/held.ts.)
-      !n.held &&
       n.name === given.name &&
       ((given.born !== undefined && n.born === given.born) ||
         (!!given.as && given.as !== "rule" && n.as === given.as)),
     holds = realm ? store.holder("command", realm) : undefined;
-  return is(holds) ? holds : store.in(cell).find(is);
+  if (is(holds)) return holds;
+  // (One free before one held: a world saved before this kept some twice, the free one the one acting.)
+  const here = store.in(cell);
+  return here.find((n) => is(n) && !n.held) ?? here.find(is);
+}
+
+/**
+ * The draw at which one the day makes for a post (`key`, at this moment) is no one already kept there: the first draw, unless
+ * it names one kept, as a second commander made in the same moment as the first, the first taken at a battle that morning,
+ * was drawn the same name, birth and all, and the world kept one person twice (juniper at 120: one held, one in command).
+ */
+function freshDraw(r: Run, cell: number, key: number): number {
+  const here = r.store.in(cell);
+  for (let again = 0; again < 8; again++) {
+    const { name } = nameIn(r, cell, key, again),
+      born =
+        r.year -
+        Math.round(
+          r.ctx.life.adulthood * (1.2 + 1.4 * r.world.rng.real(DRAW, key, r.t, 950, again)),
+        );
+    if (!here.some((n) => n.name === name && n.born === born)) return again;
+  }
+  return 8;
 }
 
 /** Tell a rising, if the year's telling has room for it (the greatest first). */
@@ -500,6 +524,8 @@ function occasion(r: Run, e: HistoryEvent, o: Occasion, inspired: Map<number, nu
           ...(typeof data.fig === "number" ? { as: `court:${data.fig}` } : {}),
         })
       : undefined;
+  // (A captive seizes nothing: the deed is no one's the world keeps.)
+  if (same?.held) return;
   if (same) {
     if (!same.deeds.some((x) => x.y === year && x.w === e.type)) addDeed(same, deed);
     if (rules) same.as = "rule";
@@ -940,9 +966,13 @@ export function commandIn(ctx: PopulationContext, p: Polity, t: SimTime): Comman
       g: NOTE.line,
       n: realmName(p),
     },
-    // (The court's soldier whom the world keeps already, for a seat seized or a host led before, is the one who takes it.)
-    same = given ? keptAs(store, p.seat, undefined, given) : undefined,
-    n = same ?? arise(r, p.seat, key, NOTE.line, deed, given);
+    // (The court's soldier whom the world keeps already, for a seat seized or a host led before, is the one who takes it; one
+    // held by the foe cannot, and someone else the day makes takes it in their stead.)
+    kept = given ? keptAs(store, p.seat, undefined, given) : undefined,
+    same = kept && !kept.held ? kept : undefined,
+    fresh = kept ? undefined : given,
+    n =
+      same ?? arise(r, p.seat, key, NOTE.line, deed, fresh, fresh ? 0 : freshDraw(r, p.seat, key));
   if (n === same) addDeed(n, deed);
   n.post = { kind: "command", of: p.ref };
   store.moved();
@@ -971,14 +1001,23 @@ export function admiralIn(ctx: PopulationContext, p: Polity, cell: number, t: Si
       tell: [],
       bar: 0,
     },
-    n = arise(r, cell, serialOf(p.ref) * 8 + 6, NOTE.line, {
-      y: year,
-      d: DOMAIN.war,
-      w: "took the fleet",
-      e: null,
-      g: NOTE.line,
-      n: realmName(p),
-    });
+    key = serialOf(p.ref) * 8 + 6,
+    n = arise(
+      r,
+      cell,
+      key,
+      NOTE.line,
+      {
+        y: year,
+        d: DOMAIN.war,
+        w: "took the fleet",
+        e: null,
+        g: NOTE.line,
+        n: realmName(p),
+      },
+      undefined,
+      freshDraw(r, cell, key),
+    );
   n.post = { kind: "fleet", of: p.ref };
   store.moved();
   return { id: n.id, name: n.name, told: false };

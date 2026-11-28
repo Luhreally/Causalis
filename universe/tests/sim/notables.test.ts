@@ -5,6 +5,7 @@ import { YEAR, type SimTime } from "../../src/kernel/index.ts";
 import {
   ACTS,
   DOMAIN,
+  HOLD,
   DOMAINS,
   NOTE,
   arisesChance,
@@ -19,9 +20,13 @@ import {
   NOTABLE_EVENTS,
   commandAfter,
   commandIn,
+  coupKindOf,
   courtOf,
   favourNotable,
   firstField,
+  holdsOf,
+  housesRead,
+  interestsOf,
   notableCommands,
   notableRef,
   notableTargets,
@@ -159,19 +164,28 @@ test("a host has a commander when it fights; the day moves their standing; one w
 
 test("a general who commands a host and then seizes the seat is one person, kept once", () => {
   // (Each occasion made them anew: first light at year 1,500 kept Eai Giaigeamere, born 1461, as 99260 and 99337.)
-  // (A realm whose court's soldier the world does not keep held or gone already: one struck above, still seated by their court, is
-  // not made again to lead its host.)
-  const lost = [...store.all().filter((n) => n.held), ...store.gone()],
+  // (A realm whose soldier is free to lead and whose coup would crown the general: where a great house outweighs the army at
+  // court, the house's head takes the seat (a palace coup: sim/strife/strife.ts coupKindOf), and the general seizes nothing.)
+  // (Nor one the world keeps held or gone already: one struck above, still seated by their court, is not made again to lead it.)
+  const now = world.now as SimTime,
+    lost = [...store.all().filter((n) => n.held), ...store.gone()],
     p = politiesOf(world)
       .living()
       .find((r) => {
-        const f = courtOf(world)
+        const soldier = courtOf(world)
           ?.of(r.ref)
-          ?.figures.find((x) => x.seat === "the army");
+          ?.figures.find((f) => f.seat === "the army");
         return (
           !store.holder("command", r.ref) &&
-          !!f &&
-          !lost.some((n) => n.name === f.name && n.born === f.born)
+          !!soldier &&
+          !store.all().some((n) => n.held && n.as === `court:${soldier.id}`) &&
+          !lost.some((n) => n.name === soldier.name && n.born === soldier.born) &&
+          coupKindOf(
+            interestsOf(ctx, r, now),
+            holdsOf(world, r.ref)[HOLD.force]!,
+            housesRead(world, r.ref)?.rival ?? 0,
+            false,
+          ) !== "palace"
         );
       });
   assert.ok(p, "a realm whose court keeps a soldier");
