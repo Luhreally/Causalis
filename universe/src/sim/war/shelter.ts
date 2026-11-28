@@ -123,8 +123,9 @@ export function noteStruck(
   next[SHELTER_ROW.cover] = cover * 1000;
   next[SHELTER_ROW.told] = nowTold * 1000;
   store.set(p.ref, next);
-  // (Rows long past remembering are let go: a realm not struck in five fadings, or ended since, keeps nothing worth keeping.)
+  // (Rows long past remembering are let go: a realm not struck in five fadings, or ended since, keeps nothing worth keeping.
+  // In no order: a row dropped folds nothing in, and the keys sorted at every strike were most of a raid's own reckoning.)
   if (store.size > KEPT)
-    for (const k of store.keys())
+    for (const k of store.keysAnyOrder())
       if (year - store.at(k, SHELTER_ROW.at) > 5 * DEFENCE.fade) store.drop(k);
 }
