@@ -4874,7 +4874,9 @@ async function runPlanetPage(): Promise<void> {
   stage.onUpdate(() => {
     const usable =
       ["globe", "region", "camp", "village"].includes(scale) && rig.enabled && !onColony();
-    brushes.button.hidden = !usable;
+    // (Set only when it changes: hidden set again every frame was a change the corner rail heard each frame, and it laid
+    // itself out again, the whole page's layout read, every frame a mode held the globe's rig: 2026-11-28.)
+    if (brushes.button.hidden === usable) brushes.button.hidden = !usable;
     if (!usable && brushes.armed) brushes.close();
   });
   setInterval(() => {
