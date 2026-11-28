@@ -40,6 +40,7 @@ import { realmFolk, realmJoined } from "../culture/folk.ts";
 import { VOICE_ROW, VOICE_STORE, cultureRows } from "../culture/rows.ts";
 import { addsStanding, orderOf } from "./order.ts";
 import { voicesOf } from "./institutions-kept.ts";
+import { councilTurn } from "./stirred.ts";
 
 /** What a realm stands in, as its seat reads it this year, and how far its word carries: pure reads of the world. */
 export function voiceSituation(
@@ -143,6 +144,8 @@ export function voiceYear(ctx: PopulationContext, t: SimTime): void {
     const serial = refNumber(realm.ref),
       row = rows.get(serial);
     living.add(String(serial));
+    // (What its seat tells is weighed in its council, ./stirred.ts: between, it goes on telling what it told, heard as it was.)
+    if (row && !councilTurn(ctx, realm, serial, year)) continue;
     const s = voiceSituation(ctx, realm),
       chosen = voiceTopic(voiceNeeds(s)),
       was = row ? (VOICE_TOPICS[row[VOICE_ROW.topic]! - 1] ?? null) : null,
@@ -171,7 +174,7 @@ export function voiceYear(ctx: PopulationContext, t: SimTime): void {
     ]);
   }
   // (A realm ended tells nothing.)
-  for (const key of rows.keys()) if (!living.has(key)) rows.drop(key);
+  for (const key of rows.keysAnyOrder()) if (!living.has(key)) rows.drop(key);
 }
 
 /** What a realm's word does to its standing: what its seat tells, and what free voices tell of its lands. */
