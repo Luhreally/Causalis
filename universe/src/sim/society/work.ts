@@ -15,7 +15,7 @@ import {
 } from "../../kernel/index.ts";
 import { BANDS, FEMALE, MALE, bearerWork, splitBySex } from "../../rules/index.ts";
 import { COLS, row, type Province } from "../population/model.ts";
-import type { PopulationContext } from "../population/systems.ts";
+import { workShift, type PopulationContext } from "../population/systems.ts";
 import { ROLES_STORE, ROLE_ROW, societyStore } from "./kept.ts";
 
 const WORK_BY_SEX = defineStream("society.work");
@@ -98,7 +98,10 @@ export function workBySex(
     // (Summed in order from 0, as reduce did.)
     for (let o = 0; o < COLS; o++) totalSurplus += surplus[o]!;
     for (let o = 0; o < COLS; o++) totalDeficit += deficit[o]!;
-    const moving = Math.min(totalSurplus, totalDeficit, Math.ceil(n * 0.1));
+    const moving = Math.min(
+      Math.ceil(workShift(p) * Math.min(totalSurplus, totalDeficit)),
+      Math.ceil(n * 0.1),
+    );
     if (moving <= 0) continue;
     const out = apportion(moving, surplus, (o) => world.rng.u32(WORK_BY_SEX, key, t, base + 1, o)),
       into = apportion(moving, deficit, (o) => world.rng.u32(WORK_BY_SEX, key, t, base + 2, o));
