@@ -60,7 +60,10 @@ export function drovingYear(ctx: PopulationContext, t: SimTime): void {
       if (was) rows.drop(p.cell);
       continue;
     }
-    const pasture = provinceCapacity(ctx, p.cell).pasture;
+    // (Its own grazing weighed as a neighbour's is, below: as its people were fed in its leanest month. A land whose pasture
+    // the drought that starves it has burnt drives its herds away the sooner, as its people leave it: sim/population migrateYear.
+    // Never wholly bare, so what the away grass gives against it is a number: a thousandth of it at the least.)
+    const pasture = provinceCapacity(ctx, p.cell).pasture * (Math.max(1, p.leanest) / 1000);
     let best: {
       cell: number;
       w: ReturnType<typeof droveWorth>;
