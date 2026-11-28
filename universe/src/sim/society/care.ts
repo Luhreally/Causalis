@@ -36,6 +36,7 @@ import { loreOf } from "../lore/lore.ts";
 import { WAY, cultureOf } from "../culture/culture.ts";
 import { politiesOf, realmName } from "../polity/polity.ts";
 import { holdsOf } from "../order/holds.ts";
+import { befallenSince } from "../order/stirred.ts";
 import { giniOf, lawTurn, LAWS_EVERY, stepped, taxBurden } from "../money/kept.ts";
 import {
   CARE_ROW,
@@ -247,6 +248,9 @@ export function provisionYear(ctx: PopulationContext, t: SimTime): void {
   for (const p of living) {
     const was = store.get(p.ref),
       turn = !was || lawTurn(p, year);
+    // (What its pensions and care cost is reckoned with them, in its turn, or at once in a year a war or a famine or a new ruler
+    // befalls it: between, the bill stands as last reckoned. sim/order/stirred.ts.)
+    if (!turn && !befallenSince(ctx, p, year - 1)) continue;
     // Its lands' old and untended, and what a pension and their care would cost (grain's worth a year).
     let people = 0,
       old = 0,

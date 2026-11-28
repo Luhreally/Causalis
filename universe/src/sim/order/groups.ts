@@ -105,6 +105,7 @@ import { loreOf } from "../lore/lore.ts";
 import { politiesOf, reach, realmName, type Polity } from "../polity/polity.ts";
 import { diplomacyOf } from "../diplomacy/diplomacy.ts";
 import { fieldedOf, warsOf } from "../war/war.ts";
+import { befallenSince } from "./stirred.ts";
 import { coastal, navyOf } from "../war/navy.ts";
 import { occupationOf } from "../war/occupation.ts";
 import { grieve } from "../acts/disasters.ts";
@@ -1984,7 +1985,7 @@ export function groupsYear(ctx: PopulationContext, t: SimTime): void {
   const rows = orgLandsStore(world);
   unpaidLeave(ctx, store, living, year);
   for (const p of living) {
-    if ((refNumber(p.ref) + year + 2) % ORG.every === 0) {
+    if ((refNumber(p.ref) + year + 2) % ORG.every === 0 && stirred(ctx, p, store.of(p.ref), year)) {
       const was = store.of(p.ref),
         v: RealmOrgs = was ? copyOf(was) : fresh(year),
         span = was ? Math.max(1, Math.min(50, year - was.last)) : ORG.every;
@@ -2007,6 +2008,33 @@ export function groupsYear(ctx: PopulationContext, t: SimTime): void {
       if (by) grieve(world, c, amount, by.event);
     }
   }
+}
+
+/**
+ * Whether anything has befallen a realm since its groups were last reckoned, for its turn to reckon them (./stirred.ts): a new
+ * ruler, a war begun, fought or ended, a famine in its lands; and of its groups, a land one of them holds lost, a decree or a
+ * hand on one run out, a company in another's pay. Where nothing has, its groups stand as they were, their aims, men and
+ * lands, until its next turn; never two turns running (ORG.every).
+ */
+function stirred(
+  ctx: PopulationContext,
+  p: Polity,
+  was: Readonly<RealmOrgs> | undefined,
+  year: number,
+): boolean {
+  if (!was || !was.orgs.length || year - was.last >= 2 * ORG.every) return true;
+  if (befallenSince(ctx, p, was.last)) return true;
+  const mine = new Set(p.members);
+  for (const g of was.orgs) {
+    if (g.patron) return true;
+    if (
+      (g.decreeUntil !== undefined && g.decreeUntil < year) ||
+      (g.handUntil !== undefined && g.handUntil < year)
+    )
+      return true;
+    for (const c of g.lands) if (!mine.has(c)) return true;
+  }
+  return false;
 }
 
 // —— What the realm's reach and standing lose ————————————————————————————————————————————————————————————

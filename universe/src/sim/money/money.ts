@@ -892,7 +892,8 @@ export function treasuryYear(ctx: PopulationContext, t: SimTime): void {
     duties = moneyStore(world, TARIFF_STORE),
     shares = moneyStore(world, SHARES_STORE),
     realms = politiesOf(world),
-    appetite = ctx.life.appetite;
+    appetite = ctx.life.appetite,
+    year = yearOfMoment(t);
   for (const p of politiesOf(world).living()) {
     const r = readRealm(ctx, p);
     if (!r.lands.length) continue;
@@ -935,9 +936,19 @@ export function treasuryYear(ctx: PopulationContext, t: SimTime): void {
         banking: !!lore.get(seat, "banking"),
         capacity: r.capacity,
       }),
-      sway = swayOf(ctx, p, t),
-      top = (shares?.get(seat)?.[SHARE.fifths + 4] ?? 400) / 1000,
-      resisted = taxResisted(sway, (money?.own[0] ?? 50) / 100, top),
+      was = at(fisc, p.ref),
+      fights = warsOf(world).fighting(p.ref),
+      // (Its council's year, or at war, or never laid: TREASURY.council. Between, the rates and what refused them stand.)
+      council = !was || fights.length > 0 || (refNumber(p.ref) + year) % TREASURY.council === 0,
+      resisted = council
+        ? taxResisted(
+            swayOf(ctx, p, t),
+            (money?.own[0] ?? 50) / 100,
+            (shares?.get(seat)?.[SHARE.fifths + 4] ?? 400) / 1000,
+          )
+        : (Object.fromEntries(
+            TAX_BASES.map((b, k) => [b, was[FISC.resisted + k]! / 1000]),
+          ) as Record<TaxBase, number>),
       base: Record<TaxBase, number> = { land: harvest, trade: traded, heads, income },
       // (A host under arms costs its food and as much again in its arms and keep: all it fields while it fights, its standing
       // army at peace. The rest of a levy at peace eats at home of its own work, and the arms kept for it wear out slowly. As
@@ -948,7 +959,6 @@ export function treasuryYear(ctx: PopulationContext, t: SimTime): void {
       // (At war it keeps under arms what its wars ask: no more than TERMS.sends times its foes' whole hosts, as the war's own
       // reckoning counts it (sim/war/bonds.ts warCosts). A great realm does not pay its every man a year under arms to take one
       // small land: counted so, arms were a fifth of all first light's people earned at 1000, an eighth before the sweep.)
-      fights = warsOf(world).fighting(p.ref),
       foesField = fights.reduce((n, w) => {
         const q = realms.get(w.attacker === p.ref ? w.defender : w.attacker);
         return n + (q ? armsKept(ctx, q).fielded : 0);
@@ -970,18 +980,19 @@ export function treasuryYear(ctx: PopulationContext, t: SimTime): void {
       seigniorage = coin?.get(p.ref)?.[COIN.seigniorage] ?? 0,
       // (What it took of intoxicants, by excise or its own trade: ./intox.ts, reckoned earlier this moment.)
       excise = exciseOf(world, p.ref),
-      was = at(fisc, p.ref),
       reserve = was ? was[FISC.reserve]! : 0,
       spend = arms + clerks + relief + interest,
       need = Math.max(0, spend - tithe - tariffs - seigniorage - excise - 0.3 * reserve),
-      laid = taxRates(need, base, measured, resisted, o?.corruption ?? 0),
+      laid = council ? taxRates(need, base, measured, resisted, o?.corruption ?? 0) : null,
       rate = {} as Record<TaxBase, number>,
       take = {} as Record<TaxBase, number>,
       kept = 1 - dmath.clamp(o?.corruption ?? 0, 0, 0.9);
-    // (Rates move a third of the way to what this year's need would lay: a treasury changes its taxes over years, not at once.)
+    // (Rates move a third of the way a year to what its need would lay: a treasury changes its taxes over years, not at once. Laid
+    // in council at peace, they move as far as its years between councils would have.)
+    const toward = was && !fights.length ? 1 - dmath.pow(2 / 3, TREASURY.council) : 1 / 3;
     for (const [k, b] of TAX_BASES.entries()) {
       const prev = was ? was[FISC.rate + k]! / 1000 : 0;
-      rate[b] = b === "land" ? p.tribute : prev + (laid.rate[b] - prev) / 3;
+      rate[b] = b === "land" ? p.tribute : laid ? prev + (laid.rate[b] - prev) * toward : prev;
       take[b] = b === "land" ? tithe : rate[b] * base[b] * measured[b] * kept;
     }
     const revenue =

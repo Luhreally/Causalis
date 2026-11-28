@@ -62,7 +62,10 @@ export type GroupEnd = (typeof GROUP_ENDS)[number];
 
 /** The machinery's constants. */
 export const UNDER = {
-  /** A realm's underworld is reckoned once in this many years, in its turn, stepped as many years at once. */
+  /**
+   * A realm's underworld is reckoned once in this many years, in its turn, stepped as many years at once; a turn where nothing
+   * has befallen the realm since passes over it, never two running (sim/order/stirred.ts).
+   */
   every: 5,
   /** The groups a realm keeps account of, the federations, the ended ones it remembers, a group's lands, the wars it remembers. */
   most: 6,
