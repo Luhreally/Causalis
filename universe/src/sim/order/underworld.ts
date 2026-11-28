@@ -29,6 +29,7 @@
 // urban); its officers bought (sim/order corruption) and its reach thinned (capacityOf); its standing lowered by open killing and a
 // crew found out (legitimacy); the forbidden trade's organisation (sim/money/intox.ts BAR.cartel), and with it its smuggling.
 // One record a realm, one row a land; a realm's record goes with it.
+import { befallenSince } from "./stirred.ts";
 import { abroadOf, strangersIn } from "../culture/abroad-kept.ts";
 import { languagesOf } from "../culture/languages.ts";
 import { ABROAD } from "../../rules/index.ts";
@@ -2674,7 +2675,12 @@ export function underworldYear(ctx: PopulationContext, t: SimTime): void {
   }
   const rows = gangsStore(world);
   for (const p of living) {
-    if ((refNumber(p.ref) + year) % UNDER.every === 0) {
+    const last = store.of(p.ref)?.last;
+    // (In its turn where something has befallen the realm since its underworld was last reckoned: ./stirred.ts.)
+    if (
+      (refNumber(p.ref) + year) % UNDER.every === 0 &&
+      (last === undefined || year - last >= 2 * UNDER.every || befallenSince(ctx, p, last))
+    ) {
       const was = store.of(p.ref),
         v: RealmUnderworld = was ? copyOf(was) : fresh(year),
         span = was ? Math.max(1, Math.min(50, year - was.last)) : UNDER.every;
