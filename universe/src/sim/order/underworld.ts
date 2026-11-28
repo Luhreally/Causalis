@@ -2675,12 +2675,8 @@ export function underworldYear(ctx: PopulationContext, t: SimTime): void {
   }
   const rows = gangsStore(world);
   for (const p of living) {
-    const last = store.of(p.ref)?.last;
-    // (In its turn where something has befallen the realm since its underworld was last reckoned: ./stirred.ts.)
-    if (
-      (refNumber(p.ref) + year) % UNDER.every === 0 &&
-      (last === undefined || year - last >= 2 * UNDER.every || befallenSince(ctx, p, last))
-    ) {
+    // (In its turn where anything it lives on has moved since its underworld was last reckoned: stirred.)
+    if ((refNumber(p.ref) + year) % UNDER.every === 0 && stirred(ctx, p, store.of(p.ref), year)) {
       const was = store.of(p.ref),
         v: RealmUnderworld = was ? copyOf(was) : fresh(year),
         span = was ? Math.max(1, Math.min(50, year - was.last)) : UNDER.every;
@@ -2704,6 +2700,25 @@ export function underworldYear(ctx: PopulationContext, t: SimTime): void {
       if (amount > 0) grieve(world, c, amount, cause);
     }
   }
+}
+
+/**
+ * Whether anything a realm's underworld lives on has moved since it was last reckoned, for its turn to reckon it: what has befallen
+ * the realm (./stirred.ts: a new ruler, a war, a famine), its families at war among themselves, the law on intoxicants turned (a ban
+ * laid where none stood, or lifted where its rent was taken). Where nothing has, its groups stand as they were until its next turn;
+ * never two turns running (UNDER.every). Read off what the world keeps alone, so a world loaded reckons as the one run on from it.
+ */
+function stirred(
+  ctx: PopulationContext,
+  p: Polity,
+  was: Readonly<RealmUnderworld> | undefined,
+  year: number,
+): boolean {
+  if (!was || year <= was.last || year - was.last >= 2 * UNDER.every) return true;
+  if (befallenSince(ctx, p, was.last)) return true;
+  if (was.wars.some((w) => w.ended === null)) return true;
+  const barred = (moneyStore(ctx.world, BAR_STORE)?.get(p.ref)?.[BAR.barred] ?? 0) > 0;
+  return barred !== was.banRent > 0;
 }
 
 // —— How strong what is forbidden grows (the iron law of prohibition) ————————————————————————————————————————
