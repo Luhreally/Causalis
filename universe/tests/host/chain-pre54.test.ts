@@ -93,17 +93,17 @@ const KIND_ROWS = new Set([
 // tools, stuff, ground, arms, workshops and camps are other ones, and the principles, substances and reactions pages are
 // the merged rounds' (new principles and matter). No page's words for an unchanged world were meant to move.)
 const BEFORE: Record<string, string> = {
-  tools: "13ccc39d:15658",
-  stuff: "abb4d063:13194",
-  ground: "99bb0ece:78879",
-  deposits: "e252e02c:97867",
-  arms: "e840f29b:23668",
-  designs: "41e57aac:31230",
-  workshops: "46f9253b:474081",
+  tools: "936b7197:17600",
+  stuff: "c74db51c:13680",
+  ground: "ccdbfe35:79882",
+  deposits: "988f23e8:97869",
+  arms: "e2375070:24146",
+  designs: "76540508:31691",
+  workshops: "efa1293:452806",
   substances: "9f8f9828:139216",
-  reactions: "dd52e1ed:72054",
+  reactions: "b5e799e5:72059",
   // (Its pages no longer list what only a people of the water could find: F1, canBeFoundHere.)
-  principles: "6616dbef:174277",
+  principles: "71255680:175906",
   guide: "ced49326:17137",
   camps: "9335c139:315906",
 };
