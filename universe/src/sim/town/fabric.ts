@@ -1157,7 +1157,10 @@ function standingSpans(cs: Civics): [number, number][] {
   for (let j = 0; j < cs.length; j++)
     if (cs.fellAt(j) === NO_FALL && cs.lotsAt(j) > 0)
       out.push([cs.lotAt(j), cs.lotAt(j) + cs.lotsAt(j)]);
-  return out.sort((a, b) => a[0] - b[0]);
+  // (Most towns' buildings are kept in the order of their lots: sorted only where they are not, the same as sorting them.)
+  for (let i = 1; i < out.length; i++)
+    if (out[i]![0] < out[i - 1]![0]) return out.sort((a, b) => a[0] - b[0]);
+  return out;
 }
 
 function highestHome(f: Fabric, from: number, to: number): number {
@@ -1693,7 +1696,12 @@ export class TownBuilder {
       // (Each by its first lot as it was when kept: a run let go keeps its numbers till its slot is taken again,
       // and none is taken here.)
       firstOf = (h: number) => R.v(R.slotOf(h), 1);
-    about.sort((a, b) => firstOf(a) - firstOf(b));
+    // (Sorted only where they are out of order: a stable sort leaves an ordered list as it was.)
+    for (let i = 1; i < about.length; i++)
+      if (firstOf(about[i]!) < firstOf(about[i - 1]!)) {
+        about.sort((a, b) => firstOf(a) - firstOf(b));
+        break;
+      }
     for (const h of about) {
       if (!R.alive(h)) continue;
       const c = R.slotOf(h);
@@ -2634,13 +2642,16 @@ export class TownBuilder {
       // the year the greatest fire flattened a town's heart, on its ash.)
       // (A town with no lots in ash is not among the ashen: its runs need not be gone over for them.)
       const ash = !this.store || this.store.ashen.has(f),
-        spans = (standingSpans(f.civics) as (readonly [number, number])[])
-          .concat(
-            ash
-              ? f.changes.filter((c) => c[0] === CHANGE.burned).map((c) => [c[1], c[2]] as const)
-              : [],
-          )
-          .sort((a, b) => a[0] - b[0]);
+        standing = standingSpans(f.civics) as (readonly [number, number])[],
+        // (Where none is in ash, its standing spans as they are: in the order of their lots already, which sorting them again
+        // left as they were.)
+        spans = ash
+          ? standing
+              .concat(
+                f.changes.filter((c) => c[0] === CHANGE.burned).map((c) => [c[1], c[2]] as const),
+              )
+              .sort((a, b) => a[0] - b[0])
+          : standing;
       let i = 0,
         reach = -1;
       const seed = q >= 0 ? townSeed(f.town) : 0;
