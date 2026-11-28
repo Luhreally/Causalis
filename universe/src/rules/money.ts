@@ -553,6 +553,12 @@ export function taxRates(
 }
 
 export const TREASURY = {
+  /**
+   * A treasury at peace lays its rates in council, once in this many years in its turn (its ref's number and the year): what
+   * its need would lay against what its people's sway refuses. Between, the rates laid stand and its books are read each year;
+   * at war, or never laid, it lays them every year.
+   */
+  council: 3,
   /** A man under arms costs his year's food, and as much again in his arms and keep. */
   armed: 2,
   /**
