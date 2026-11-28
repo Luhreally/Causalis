@@ -49,6 +49,12 @@ export const ARMING = {
   giftMost: 0.3,
   /** Two realms each arming at least this much against the other are in an arms race (told). */
   race: 0.03,
+  /**
+   * A realm at peace weighs what it would turn to arms in council, once in this many years in its turn (its ref's number and the
+   * year), and moves its footing toward what it last weighed between: what to arm against is argued over years, as a budget is,
+   * not each one. A realm at war, or come out of one, weighs it every year; one never weighed, at once.
+   */
+  council: 3,
 } as const;
 
 /** How much a realm has to fear from another: the fear it keeps of it, or how far their regard is below rivalry, the greater. */
