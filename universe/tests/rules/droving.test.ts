@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DROVE, drovePays, droveWorth } from "../../src/rules/index.ts";
+import { DROVE, droveGiven, drovePays, droveWorth, herdsMake } from "../../src/rules/index.ts";
 
 // Seasonal herding (rules/droving.ts): flocks driven to a neighbour's pasture where the grass gained is worth the road.
 
@@ -28,4 +28,34 @@ test("a longer season gives more, a longer road less; too far and no one goes", 
 test("no spare grass, or grass that never grows, is nothing to go for", () => {
   assert.equal(droveWorth(1000, 3000, { spare: 0, grows: 0.5, km: 100 }, YEAR).gain, 1);
   assert.equal(droveWorth(1000, 3000, { spare: 2000, grows: 0, km: 100 }, YEAR).gain, 1);
+});
+
+test("a lean land's drive never makes more meat than its herders can work of its grass and the away grass", () => {
+  // Its meat is its whole pasture's times the gain (sim/population); the drive is weighed on its grass as the drought left it.
+  const whole = 1000;
+  let biggest = 0;
+  for (const lean of [1, 0.5, 0.1, 0.01, 0.001])
+    for (const work of [50, 500, 3000, 30000])
+      for (const away of [
+        { spare: 2000, grows: 0.5, km: 100 },
+        { spare: 300, grows: 1, km: 20 },
+        { spare: 5000, grows: 0.2, km: 400 },
+      ]) {
+        const weighed = droveWorth(whole * lean, work, away, YEAR).gain,
+          gain = droveGiven(weighed, whole, work, away, YEAR),
+          meat = herdsMake(whole, work) * gain,
+          most = Math.max(herdsMake(whole, work), herdsMake(whole + away.spare * away.grows, work));
+        assert.ok(
+          meat <= most * (1 + 1e-12),
+          `lean ${lean}, work ${work}: ${meat} of at most ${most}`,
+        );
+        assert.ok(meat <= work * (1 + 1e-12) && gain >= Math.min(1, weighed) && gain <= weighed);
+        biggest = Math.max(biggest, (herdsMake(whole, work) * weighed) / most);
+        // (Weighed on its lean grass a drive pays the sooner, and gives no less than weighed on its whole grass, as before.)
+        const before = droveWorth(whole, work, away, YEAR).gain;
+        if (drovePays(before)) assert.ok(drovePays(weighed) && Math.abs(gain - before) < 1e-12);
+        if (drovePays(weighed)) assert.ok(gain >= 1);
+      }
+  // (The gain as weighed, taken on the whole pasture, would have made far more than the grass gives: what this bounds.)
+  assert.ok(biggest > 10, `${biggest}`);
 });

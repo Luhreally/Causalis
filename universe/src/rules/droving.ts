@@ -55,6 +55,25 @@ export function droveWorth(
   return { gain: (herdYield(pasture + extra, work) * (1 - road)) / home, extra, road };
 }
 
+/**
+ * What a drive weighed at `weighed` gives a land's herds: never more than its `whole` pasture and the away grass feed under
+ * its herders' `work` (its meat is its whole pasture's times the gain), nor less than staying. A drive is weighed on its grass
+ * as the drought left it (sim/ecology/droving.ts); a gain so weighed, taken on the whole, would feed more than its herders
+ * could work: a land at a thousandth of its food made up to a thousand times its meat.
+ */
+export function droveGiven(
+  weighed: number,
+  whole: number,
+  work: number,
+  away: AwayPasture,
+  yearDays: number,
+): number {
+  return Math.min(weighed, Math.max(1, droveWorth(whole, work, away, yearDays).gain));
+}
+
+/** What a land's herders make of a pasture with `work` (herdYield, for a test of what a drive may give). */
+export const herdsMake = (capacity: number, work: number): number => herdYield(capacity, work);
+
 /** Whether it is taken up; once taken up (`kept`), it is kept while it gives half as much: the way is known and the huts stand. */
 export const drovePays = (gain: number, kept = false): boolean =>
   gain >= 1 + (kept ? DROVE.least / 2 : DROVE.least);
