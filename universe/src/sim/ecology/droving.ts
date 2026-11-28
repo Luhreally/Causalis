@@ -15,6 +15,7 @@ import {
   GROWS_ABOVE,
   OCC,
   PRODUCTIVITY,
+  droveGiven,
   droveWorth,
   drovePays,
   shareAbove,
@@ -60,12 +61,17 @@ export function drovingYear(ctx: PopulationContext, t: SimTime): void {
       if (was) rows.drop(p.cell);
       continue;
     }
-    const pasture = provinceCapacity(ctx, p.cell).pasture;
+    // (Its own grazing weighed as a neighbour's is, below: as its people were fed in its leanest month. A land whose pasture
+    // the drought that starves it has burnt drives its herds away the sooner, as its people leave it: sim/population migrateYear.
+    // Never wholly bare, so what the away grass gives against it is a number: a thousandth of it at the least.)
+    const whole = provinceCapacity(ctx, p.cell).pasture,
+      pasture = whole * (Math.max(1, p.leanest) / 1000);
     let best: {
       cell: number;
       w: ReturnType<typeof droveWorth>;
       spare: number;
       grows: number;
+      away: Parameters<typeof droveWorth>[2];
     } | null = null;
     for (let k = g.grid.offsets[p.cell]!; k < g.grid.offsets[p.cell + 1]!; k++) {
       const n = g.grid.neighbours[k]!,
@@ -77,13 +83,9 @@ export function drovingYear(ctx: PopulationContext, t: SimTime): void {
       const spare = cap - (theirs?.herding ? theirs.occupation(OCC.herder) * work : 0);
       if (!(spare > 0)) continue;
       const grows = shareAbove(g.climate.temperature[n]!, g.climate.seasonality[n]!, GROWS_ABOVE),
-        w = droveWorth(
-          pasture,
-          herders * work,
-          { spare, grows, km: kmBetween(g, p.cell, n) },
-          yearDays,
-        );
-      if (!best || w.gain > best.w.gain) best = { cell: n, w, spare, grows };
+        away = { spare, grows, km: kmBetween(g, p.cell, n) },
+        w = droveWorth(pasture, herders * work, away, yearDays);
+      if (!best || w.gain > best.w.gain) best = { cell: n, w, spare, grows, away };
     }
     if (!best || !drovePays(best.w.gain, !!was)) {
       if (was) {
@@ -99,8 +101,10 @@ export function drovingYear(ctx: PopulationContext, t: SimTime): void {
       }
       continue;
     }
+    // (What it gives its herds: as weighed, but no more than its whole grass and the away grass feed under its herders' work.)
+    const gain = droveGiven(best.w.gain, whole, herders * work, best.away, yearDays);
     const next: number[] = [];
-    next[DROVE_ROW.gain] = best.w.gain * 1000;
+    next[DROVE_ROW.gain] = gain * 1000;
     next[DROVE_ROW.to] = best.cell;
     next[DROVE_ROW.since] = was ? was[DROVE_ROW.since]! : year;
     rows.set(p.cell, next);
@@ -109,7 +113,7 @@ export function drovingYear(ctx: PopulationContext, t: SimTime): void {
         {
           name: "the neighbouring pasture its own herders leave ungrazed, for the season its grass stands",
           value: Math.round(best.grows * 100) / 100,
-          contribution: best.w.gain - 1 + best.w.road,
+          contribution: gain - 1 + best.w.road,
           source: null,
         },
         {
@@ -120,7 +124,7 @@ export function drovingYear(ctx: PopulationContext, t: SimTime): void {
         },
         {
           name: "how hard their own pasture is grazed",
-          value: pasture > 0 ? Math.round(((herders * work) / pasture) * 100) / 100 : 0,
+          value: whole > 0 ? Math.round(((herders * work) / whole) * 100) / 100 : 0,
           contribution: 0,
           source: p.herding ? { ref: p.herding, role: "enabler", weight: 1 } : null,
         },
@@ -146,7 +150,7 @@ export function drovingYear(ctx: PopulationContext, t: SimTime): void {
       ],
       data: {
         to: best.cell,
-        gain: Math.round((best.w.gain - 1) * 100),
+        gain: Math.round((gain - 1) * 100),
         season: Math.round(best.grows * 100),
         days: Math.round(best.w.road * yearDays),
       },

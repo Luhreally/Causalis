@@ -2041,7 +2041,10 @@ export function migrateYear(ctx: PopulationContext, t: SimTime): void {
     const driven = pressure >= 0.05;
     // Budding goes only to empty land; those pushed by hunger or crowding go anywhere better.
     const buddingOnly = pushed < 0.05;
-    const perHere = here / eating;
+    // (What their own land feeds them, weighed as every land they might go to is, below: as they were fed in its leanest month
+    // of the year gone. Read by its ground alone, a land five years under the greatest drought, its leanest month bare, fed
+    // its people the better the more of them died, and no one left it: tests/sim/god-teeth.test.ts.)
+    const perHere = (here * (p.leanest / 1000)) / eating;
     const options: Option[] = [];
     // Their neighbours — and, for a people of the water, the shelves a reach of barren
     // deep sea away (as far as a people of the land crosses a strait).
