@@ -554,14 +554,34 @@ async function walk(
   // (Where none of them is within 60 m, as when at the morning read they are at their work already or a long walk off, the
   // nearest of them past 6 m, within what a run of the walk's minute takes: which of a town's people stand where at one hour is
   // the world's history, and the release rules moved first light's.)
-  const all = await k<Candidate[]>(`globalThis.causalis.possess.candidates()`),
-    order = ["smith", "potter", "weaver", "farmer"],
-    grown = all.filter((c) => !c.child && c.far >= 6 && order.includes(c.trade)),
-    chosen =
-      grown
-        .filter((c) => c.far <= 60)
-        .sort((a, b) => order.indexOf(a.trade) - order.indexOf(b.trade) || a.far - b.far)[0] ??
-      grown.filter((c) => c.far <= 150).sort((a, b) => a.far - b.far)[0];
+  // (Where none is, read again a little later in the morning, a few times: first light's Nackar at 300 on the rules of
+  // named-once had every craftsman at his work or more than 150 m off at half past ten, 2026-11-27.)
+  const order = ["smith", "potter", "weaver", "farmer"],
+    pick = (all: Candidate[]): Candidate | undefined => {
+      const grown = all.filter((c) => !c.child && c.far >= 6 && order.includes(c.trade));
+      return (
+        grown
+          .filter((c) => c.far <= 60)
+          .sort((a, b) => order.indexOf(a.trade) - order.indexOf(b.trade) || a.far - b.far)[0] ??
+        grown.filter((c) => c.far <= 150).sort((a, b) => a.far - b.far)[0]
+      );
+    };
+  let all = await k<Candidate[]>(`globalThis.causalis.possess.candidates()`),
+    chosen = pick(all);
+  for (let tries = 0; !chosen && tries < 6; tries++) {
+    const at = (await k<number>(`globalThis.causalis.client.status?.t ?? 0`)) + 20 * 60;
+    await k(`globalThis.causalis.client.advance(${at})`);
+    await page.waitForFunction(
+      (to) =>
+        ((globalThis as { causalis?: { client: { status?: { t: number } } } }).causalis?.client
+          .status?.t ?? 0) >=
+        to - 1,
+      at,
+      { timeout: slow(60_000) },
+    );
+    all = await k<Candidate[]>(`globalThis.causalis.possess.candidates()`);
+    chosen = pick(all);
+  }
   if (!chosen) {
     const by = new Map<string, number[]>();
     for (const c of all.filter((x) => !x.child))
