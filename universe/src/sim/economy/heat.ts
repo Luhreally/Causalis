@@ -29,6 +29,7 @@ import {
   oreLaid,
   oreWithin,
   oresIn,
+  KeptByLand,
   type OreAt,
 } from "./ore.ts";
 
@@ -49,11 +50,20 @@ function knower(ctx: PopulationContext, cell: number): (id: string) => boolean {
 /** The heat a land's hottest furnace reaches in its world's air (0 for a people without fire). */
 export function furnaceHeat(ctx: PopulationContext, cell: number, bringing?: string): number {
   if (!ctx.affords.fire) return 0;
-  return heatOf(worldChemistry(ctx.generated), knower(ctx, cell), bringing);
+  // (Kept while the land knows what it knows, and whether it smelts (knower): it reads nothing else of the land.)
+  const smelts = ctx.world.store<MarketStore>("economy.markets").get(cell)?.metalworking ? "m" : "";
+  return ctx.world
+    .store<LoreStore>("lore.known")
+    .readOff(
+      cell,
+      bringing === undefined ? "economy.furnace" : `economy.furnace ${bringing}`,
+      () => heatOf(worldChemistry(ctx.generated), knower(ctx, cell), bringing),
+      smelts,
+    );
 }
 
 // What ore of each kind each land can work at each heat: a pure function of the world, kept.
-const WORKABLE = new Map<string, Workable | null>();
+const WORKABLE = new KeptByLand<Workable | null>(200_000);
 
 /**
  * The ore of a kind a land can work: its own first, then a neighbour's (in cell order), the first
@@ -101,12 +111,11 @@ function workable(
   // (Once any lode of the kind has moved from what the world laid down: E1.)
   if (lodes && (lodes.movedKind(kind) || (kind === "tin" && lodes.movedKind("copper"))))
     return lodes.answer(cell, kind, `heat ${heat}`, keptKey(ctx.generated), () => work(lodes));
-  const key = `${keptKey(ctx.generated)}:${ctx.medium}:${cell}:${kind}:${heat}`,
-    kept = WORKABLE.get(key);
+  const world = keptKey(ctx.generated),
+    kept = WORKABLE.get(world, ctx.medium, kind, heat, cell);
   if (kept !== undefined) return kept;
-  if (WORKABLE.size > 200_000) WORKABLE.clear();
   const found = work(null);
-  WORKABLE.set(key, found);
+  WORKABLE.set(world, ctx.medium, kind, heat, cell, found);
   return found;
 }
 
