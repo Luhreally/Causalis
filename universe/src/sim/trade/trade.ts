@@ -172,7 +172,8 @@ function dropGone(ctx: PopulationContext, living: readonly Polity[]): void {
   for (const [name] of TRADE_STORES) {
     const s = tradeStore(ctx.world, name);
     if (!s) continue;
-    for (const k of s.keys())
+    // (In no order: a row dropped folds nothing in, and every land's key was sorted each year to find the few gone.)
+    for (const k of s.keysAnyOrder())
       if (k.startsWith("g")) continue;
       else if (k.includes(":") ? !alive.has(k) : !(ctx.provinces.get(Number(k))?.total() ?? 0))
         s.drop(k);
