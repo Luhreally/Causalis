@@ -3112,3 +3112,126 @@ body.placing:has(.page-window:not([hidden])) .place-chron {
 .place-past-after {
   margin: 1px 0 0;
 }
+
+/* Hours and the town's own work (U10). One's hours to paint: a brush of four keys over the day's 24 hours, three rows of
+   eight from midnight, each hour a fingertip's size; a finger drawn across paints them, so the day takes no page scroll
+   under it. The town's own work in the priorities grid marked ⌂, the healer now ringed. */
+.place-hours {
+  margin: 4px 0 6px;
+}
+.place-hours-brushes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(44px, 1fr));
+  gap: 4px;
+  margin: 0 0 4px;
+}
+.place-hud .place-hours-brush {
+  min-height: 44px;
+  padding: 0 4px;
+  font-size: 13px;
+  white-space: normal;
+  line-height: 1.1;
+}
+.place-hours-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(44px, 1fr));
+  gap: 3px;
+  overflow-x: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.place-hud .place-hours-cell {
+  min-width: 44px;
+  min-height: 48px;
+  padding: 2px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border-radius: 6px;
+  line-height: 1.05;
+  touch-action: none;
+}
+.place-hours-num {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+.place-hours-said {
+  font-size: 12px;
+  font-weight: 700;
+}
+.place-hud .place-hours-cell.hours-w,
+.place-hud .place-hours-brush.hours-w.on {
+  background: #e0a440;
+  color: #2a1800;
+}
+.place-hud .place-hours-cell.hours-f,
+.place-hud .place-hours-brush.hours-f.on {
+  background: #4fc3a1;
+  color: #04261d;
+}
+.place-hud .place-hours-cell.hours-s,
+.place-hud .place-hours-brush.hours-s.on {
+  background: #3a4a7a;
+  color: #e8eeff;
+}
+.place-hud .place-hours-cell.hours-as {
+  background: none;
+  border-style: dashed;
+}
+.place-hud .place-hours-brush.on {
+  outline: 3px solid #ffe08a;
+  outline-offset: -3px;
+}
+.place-hours-grid.painting .place-hours-cell {
+  transition: none;
+}
+.place-hours-marks {
+  margin: 2px 0 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.place-hud .place-insp-hours-clear,
+.place-hud .place-insp-makehealer,
+.place-hud .place-pick-hours-give,
+.place-hud .place-pick-hours-clear {
+  margin: 4px 6px 4px 0;
+  padding: 0 10px;
+}
+.place-pick-hours-box {
+  margin: 6px 0 0;
+  padding: 6px 0 0;
+  border-top: 1px dotted rgba(190, 205, 255, 0.35);
+}
+.place-hud .place-grid-key.place-grid-town {
+  border-style: dashed;
+}
+.place-hud .place-grid-key.place-grid-town.on {
+  border-style: solid;
+}
+.place-hud .place-grid-key.healer {
+  box-shadow: 0 0 0 2px #ff9d8a inset;
+}
+.place-hud .place-grid-key.healer .place-grid-num::after {
+  content: "🩺";
+  font-size: 10px;
+  margin-left: 1px;
+}
+.place-grid-kind.place-grid-town {
+  font-style: italic;
+}
+.place-grid-legend-town {
+  font-size: 12px;
+}
+/* (On a desk the inspector is 360 px wide: its hours a little narrower, a pointer's size, so the day fits whole.) */
+@media (min-width: 900px) {
+  .place-hours-grid {
+    grid-template-columns: repeat(8, minmax(34px, 1fr));
+  }
+  .place-hud .place-hours-cell {
+    min-width: 34px;
+  }
+}

@@ -33,6 +33,7 @@ import {
 } from "./place.ts";
 import { lotWords, placeWho, siteOf } from "./placeplan.ts";
 import { raiseWords, stewardHead } from "./steward.ts";
+import { OWN_NAMES, hoursWords, isHours, prioWords } from "./placehours.ts";
 
 /** The most orders a town's ledger keeps: the oldest let go first. */
 export const LEDGER_MOST = 60;
@@ -76,6 +77,10 @@ const PERSON_ORDERS: ReadonlySet<string> = new Set([
   "place.prio",
   "place.draft",
   "place.free",
+  // (The town's own, U10.)
+  "place.hours",
+  "place.own",
+  "place.healer",
 ]);
 /** The answers a town may be held to, in words. */
 const ANSWER_WORDS: Readonly<Record<string, string>> = {
@@ -225,6 +230,42 @@ export function orderWords(
             "Cleared the work priorities of # people",
           )
         : say(`Set ${name}'s work priorities`, PAST.food, "Set the work priorities of # people");
+    // (The town's own, kept in it only: U10.)
+    case "place.hours": {
+      const hours = isHours(args.hours) ? args.hours : null;
+      return hours && /[wfs]/.test(hours)
+        ? say(
+            `Set ${name}'s hours: ${hoursWords(hours)
+              .replace(/\.$/, "")
+              .replace(/^./, (c) => c.toLowerCase())}`,
+            PAST.mood,
+            "Set the hours of # people",
+          )
+        : say(
+            `Let ${name} keep their own hours again`,
+            PAST.mood,
+            "Let # people keep their own hours again",
+          );
+    }
+    case "place.own": {
+      const kind = args.kind === "cooking" ? "cooking" : "healing",
+        words = OWN_NAMES[kind].toLowerCase(),
+        to = num(args.to),
+        of = kind === "healing" ? PAST.hurt : PAST.mood;
+      return to === null
+        ? say(
+            `Let ${name} take up ${words} as they would again`,
+            of,
+            `Let # people take up ${words} as they would again`,
+          )
+        : say(
+            `Set ${name}'s ${words} ${prioWords(to)}`,
+            of,
+            `Set the ${words} of # people ${prioWords(to)}`,
+          );
+    }
+    case "place.healer":
+      return say(`Made ${name} the town's healer`, PAST.hurt);
     case "place.gate":
       return say(
         args.shut ? "Shut the gate to newcomers" : "Opened the gate to newcomers",

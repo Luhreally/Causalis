@@ -94,6 +94,11 @@ export function placeWhy(
       behind("Their home", x.home.words, lot(x.home.lot));
       break;
     }
+    case WHY.hours:
+      // (Kept to the hours you set them, U10: each run of them said.)
+      behind("Their hours", x.hoursWords);
+      day();
+      break;
     case WHY.lone:
     case WHY.play:
     case WHY.rest:

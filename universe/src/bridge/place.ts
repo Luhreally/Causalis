@@ -187,6 +187,25 @@ export type PlaceNotice = {
 /** The trades an order can put hands to, in the order its shares are given (sim/town/managed.ts MANAGED_TRADES). */
 export const PLACE_TRADES = ["Fields", "Herds", "Crafts", "Hauling"] as const;
 
+/**
+ * U10. The town's own kinds of work, set for each of its people in the town only (host/placehours.ts): healing (who is its
+ * healer) and cooking (who cooks at their household's hearth). Hunting is none of them: no one of a town hunts, its land's
+ * foragers do, outside it, so there is nothing in the town for it to steer.
+ */
+export const PLACE_OWN_KINDS = ["healing", "cooking"] as const;
+export type PlaceOwnKind = (typeof PLACE_OWN_KINDS)[number];
+/**
+ * U10. One's hours as you set them, an hour of their day a sign each, from midnight: "." as they would, "w" at work, "f"
+ * free, "s" asleep. Kept in the town only.
+ */
+export const PLACE_HOUR_SIGNS = ".wfs";
+/** The commands kept in the town only (U10): asked of its place, never of its world, and so out of its hash. */
+export const PLACE_KEPT_ORDERS: ReadonlySet<string> = new Set([
+  "place.own",
+  "place.hours",
+  "place.healer",
+]);
+
 /** One of a place's people on its People sheet. */
 export type PlacePersonRow = {
   readonly ref: string;
@@ -402,6 +421,16 @@ export type PlaceWorkSheet = {
     readonly page: number;
     readonly from: number;
     readonly most: number;
+    /**
+     * U10. The town's own kinds of work (PLACE_OWN_KINDS' order), each a column after the priorities, kept in the town
+     * only: its name, what it steers in words, and why it steers nothing here (null: it does).
+     */
+    readonly own: readonly {
+      readonly key: PlaceOwnKind;
+      readonly name: string;
+      readonly words: string;
+      readonly not: string | null;
+    }[];
   };
 };
 /** One of a place's people on its priorities grid. */
@@ -419,6 +448,13 @@ export type PlacePrioRow = {
   readonly turned: number;
   /** Their skill at each of the grid's skill columns (PlaceWorkSheet.grid.skills' order). */
   readonly skills: readonly PlaceSkillCell[];
+  /**
+   * U10. The town's own kinds of work set for them (PlaceWorkSheet.grid.own's order: 0 never … 3 first; null: as they
+   * would), whether they are its healer now, and whether they have hours set.
+   */
+  readonly own: readonly (number | null)[];
+  readonly healer: boolean;
+  readonly hours: boolean;
 };
 /** One's skill at a kind of work, short: hours given to it, its level (0 new … 4 a master), how fit for it, whether taught it. */
 export type PlaceSkillCell = {

@@ -85,7 +85,7 @@ export const HELP: Readonly<Record<string, Help>> = {
       "Tap Name, Urgent, Trade, Mood or Age over the list to order it by that; tap it again for the other way.",
       "Group puts them under a head each by household, street, trade or skill, with how many are in it.",
       "Idle, Sick or hurt, Unhappy, No home and Under arms show only those; tap again to see everyone.",
-      "Pick many, tap rows to pick them (or Pick all on this page), then give one order to all of them: a trade, a draft, stand down, pin. It says how many took it, and why any did not.",
+      "Pick many, tap rows to pick them (or Pick all on this page), then give one order to all of them: a trade, a draft, stand down, pin, healing first, their hours. It says how many took it, and why any did not.",
     ],
   },
   "sheet:stocks": {
@@ -118,11 +118,17 @@ export const HELP: Readonly<Record<string, Help>> = {
         "The grid",
         "The big number is a priority: 1 first, 3 last, – never. The small one is skill: 0 new to it, 4 a master.",
       ],
+      [
+        "Healing and Cooking (⌂)",
+        "The town's own work, kept in the town only: who is its healer, and who cooks at each hearth. · is as they would.",
+      ],
+      ["🕘", "They have hours set: on their page's Work tab."],
     ],
     can: [
       "Move the shares to put more hands where they are needed.",
       "Open the grid to set each person's priorities.",
       "Find someone in the grid by name, and page through it with Prev and Next.",
+      "Tap a Healing key to say who is the town's healer first, and a Cooking key to say who cooks at their hearth. 🩺 marks the healer now.",
     ],
   },
   "sheet:build": {
@@ -221,8 +227,17 @@ export const HELP: Readonly<Record<string, Help>> = {
     numbers: [
       ["Their hand at it", "How skilled they are at their own work."],
       ["Their day", "Each hour of today: at work, at play, or at home."],
+      [
+        "Their hours",
+        "The hours you set them, kept in the town only: Work, Free, Sleep, or · as they would. What presses still comes first: hunger, cold, a fire.",
+      ],
     ],
-    can: ["Open their home or their workplace."],
+    can: [
+      "Open their home or their workplace.",
+      "Set their hours: choose Work, Free, Sleep or As they would, then tap an hour, or drag a finger across many.",
+      "Clear their hours to let them keep the town's day again.",
+      "Make healer: their healing set first, and they are the town's healer from now, where its land knows herb-lore.",
+    ],
   },
   "page:person": {
     title: "A person",
@@ -601,6 +616,18 @@ export const GLOSSARY: readonly {
     word: "Priorities",
     line: "What each person turns to first when they are free to choose: 1 first, 3 last, – never. Set on the Work sheet's grid.",
     finds: /priorit/i,
+  },
+  {
+    key: "schedule",
+    word: "Schedule (their hours)",
+    line: "The hours you set someone, in the town only: at work, free, asleep, or as they would. What presses still comes first.",
+    finds: /their hours|\bschedule/i,
+  },
+  {
+    key: "ownwork",
+    word: "Town's own work",
+    line: "Healing and cooking, set by person in the town only: who is its healer, and who cooks at each hearth. Hunting is its land's foragers'.",
+    finds: /town's own work|healing and cooking/i,
   },
   {
     key: "regard",

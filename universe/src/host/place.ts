@@ -99,7 +99,14 @@ import {
   type StateStore,
   type World,
 } from "../kernel/index.ts";
-import { LOT_D, LOT_W, PLACE_ACT, PLACE_AT, placeFieldOf } from "../bridge/index.ts";
+import {
+  LOT_D,
+  LOT_W,
+  PLACE_ACT,
+  PLACE_AT,
+  PLACE_HOUR_SIGNS,
+  placeFieldOf,
+} from "../bridge/index.ts";
 import {
   BANDS,
   CIVICS,
@@ -377,7 +384,40 @@ export const WHY = {
   clear: 34,
   /** O7: keeping the night's watch at the guard's post, by turns. */
   watch: 35,
+  /** U10: kept to the hours you set them, free or asleep at this hour (or at home in an hour of work too dark to work by). */
+  hours: 36,
 } as const;
+
+/**
+ * U10. What an hour of one's day is, as you set it (Place.hours; PLACE_HOUR_SIGNS' order): as they would, at work, free,
+ * asleep. At work, their work is worth what it is in the working day, whatever the town's day says; free, it is worth
+ * nothing, and they go to their people's games or among others; asleep, at home abed, rested or not, unless hunger or the
+ * cold wakes them. What presses still comes first, as it does in any hour.
+ */
+export const HOURS = { as: 0, work: 1, free: 2, sleep: 3 } as const;
+/** U10. The town's own kinds of work (PLACE_OWN_KINDS), by their place in Place.own's packed number. */
+export const OWN = { healing: 0, cooking: 1 } as const;
+/** The hour of the town's day a moment falls in, 0 … 23. */
+export const hourAt = (t: number): number =>
+  Math.floor(((((t % DAY) + DAY) % DAY) / DAY) * 24) % 24;
+/**
+ * U10. One's standing at one of the town's own kinds of work, from their packed number (Place.own; absent: none set): 3
+ * first … 1 third, 0 as they would, -1 never. Three bits a kind: 0 not set, else 1 + their priority (0 never … 3 first).
+ */
+export function ownRank(packed: number | undefined, kind: number): number {
+  const v = packed === undefined ? 0 : (packed >> (3 * kind)) & 7;
+  return v === 0 ? 0 : v === 1 ? -1 : v - 1;
+}
+/** U10. One's priority at one of the town's own kinds of work (0 never … 3 first; null: as they would). */
+export function ownOf(place: Place, id: number, kind: number): number | null {
+  const v = ((place.own?.get(id) ?? 0) >> (3 * kind)) & 7;
+  return v === 0 ? null : v - 1;
+}
+/** U10. One's hours as signs (PLACE_HOUR_SIGNS, 24 of them; null: none set). */
+export function hoursOf(place: Place, id: number): string | null {
+  const row = place.hours?.get(id);
+  return row ? Array.from(row, (x) => PLACE_HOUR_SIGNS[x] ?? ".").join("") : null;
+}
 
 /** What happened to someone, as a place's log tells it. */
 export const HAP = {
@@ -1170,6 +1210,13 @@ export type Place = {
   past?: PlacePast;
   /** U9. The orders given it, the oldest first, at most LEDGER_MOST (host/placepast.ts says each). Kept as `past` is. */
   ledger?: PlaceOrderLine[];
+  /**
+   * U10. The hours you set its people (HOURS', an hour a byte from midnight), by their number; and the town's own kinds
+   * of work set them (OWN's, packed three bits a kind: ownRank), by their number. Kept with it and in its save, out of its
+   * world's hash; read at a person's turn only where any is set. Absent: none set (a save from before U10 has none).
+   */
+  hours?: Map<number, Uint8Array>;
+  own?: Map<number, number>;
 };
 
 /**
@@ -1845,7 +1892,9 @@ export class PlaceStore implements StateStore {
         p.sites.length * 48 +
         p.log.length * 40 +
         ((p.past?.days[0]?.length ?? 0) + (p.past?.weeks[0]?.length ?? 0)) * PAST_KEYS.length * 8 +
-        (p.ledger?.length ?? 0) * 120;
+        (p.ledger?.length ?? 0) * 120 +
+        (p.hours?.size ?? 0) * 40 +
+        (p.own?.size ?? 0) * 16;
     return b;
   }
 
@@ -1925,6 +1974,8 @@ export class PlaceStore implements StateStore {
         // (Its history in numbers and its orders' ledger, U9: its view's memory, kept only where there is any.)
         ...(p.past ? { past: p.past } : {}),
         ...(p.ledger?.length ? { ledger: p.ledger } : {}),
+        // (Their hours and the town's own kinds of work, U10: kept only where any is set.)
+        ...setSaved(p),
         ...(UNPAIRED.has(p) ? { unpaired: true } : {}),
         // (Read from a save kept before skill was, and not brought on since: still to be reckoned.)
         ...(UNSKILLED.has(p) ? { unskilled: true } : {}),
@@ -2039,6 +2090,8 @@ export class PlaceStore implements StateStore {
         ...(raw.deep
           ? { deep: deepLoaded(raw.deep as { n: number[]; stuffs: string[]; ops?: number[] }) }
           : {}),
+        // (A save from before U10 keeps neither: no hours set, and none of the town's own work.)
+        ...setLoaded(raw),
       });
       readingsLoaded(this.places.at(-1)!, raw);
       if (unskilled) UNSKILLED.add(this.places.at(-1)!);
@@ -2046,6 +2099,55 @@ export class PlaceStore implements StateStore {
       if (!cols.mate || raw.unpaired === true) UNPAIRED.add(this.places.at(-1)!);
     }
   }
+}
+
+/**
+ * U10. A place's hours and its own kinds of work as its save keeps them: the hours by their numbers and their signs one
+ * after another (24 to a person: PLACE_HOUR_SIGNS), the own kinds two numbers each (their number, packed). By their
+ * number, so the same place is saved alike.
+ */
+function setSaved(p: Place): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (p.hours?.size) {
+    const ids = [...p.hours.keys()].sort((a, b) => a - b);
+    out.hours = {
+      id: ids,
+      at: ids
+        .map((id) => Array.from(p.hours!.get(id)!, (x) => PLACE_HOUR_SIGNS[x]).join(""))
+        .join(""),
+    };
+  }
+  if (p.own?.size)
+    out.own = [...p.own.keys()].sort((a, b) => a - b).flatMap((id) => [id, p.own!.get(id)!]);
+  return out;
+}
+function setLoaded(raw: Record<string, unknown>): Pick<Place, "hours" | "own"> {
+  const out: Pick<Place, "hours" | "own"> = {},
+    h = raw.hours as { id?: number[]; at?: string } | undefined;
+  if (h?.id?.length && typeof h.at === "string") {
+    const hours = new Map<number, Uint8Array>();
+    h.id.forEach((id, k) => {
+      const row = new Uint8Array(24);
+      for (let x = 0; x < 24; x++)
+        row[x] = Math.max(0, PLACE_HOUR_SIGNS.indexOf(h.at!.charAt(k * 24 + x)));
+      if (row.some((x) => x > 0)) hours.set(id, row);
+    });
+    if (hours.size) out.hours = hours;
+  }
+  const o = raw.own as number[] | undefined;
+  if (Array.isArray(o) && o.length >= 2) {
+    const own = new Map<number, number>();
+    for (let k = 0; k + 1 < o.length; k += 2) if (o[k + 1]) own.set(o[k]!, o[k + 1]!);
+    if (own.size) out.own = own;
+  }
+  return out;
+}
+/** U10. Those with hours or the town's own work set who are gone from it, let go of (each day, where any is set). */
+function pruneSet(place: Place): void {
+  for (const map of [place.hours, place.own])
+    if (map) for (const id of [...map.keys()]) if (placeIndexOf(place, id) < 0) map.delete(id);
+  if (place.hours && !place.hours.size) delete place.hours;
+  if (place.own && !place.own.size) delete place.own;
 }
 
 /** Kept beside a world that has towns (host/planet.ts): empty, and nothing of it asked, until a town is entered. */
@@ -2158,6 +2260,15 @@ export function placeDigest(p: Place): string {
     for (const x of p.pins) h.int(x);
   }
   if (p.vital) for (const x of p.vital) h.int(x);
+  // (Their hours and the town's own kinds of work, U10: hashed only where any is set, so a place with none is told as it
+  // was. By their number, whatever order they were set in.)
+  if (p.hours?.size)
+    for (const id of [...p.hours.keys()].sort((a, b) => a - b)) {
+      h.int(id);
+      for (const x of p.hours.get(id)!) h.int(x);
+    }
+  if (p.own?.size)
+    for (const id of [...p.own.keys()].sort((a, b) => a - b)) h.int(id).int(p.own.get(id)!);
   h.string(p.ordered)
     .string(p.sited)
     .string(p.plague)
@@ -6541,7 +6652,11 @@ function houseDayOf(place: Place, f: Frame): HouseDay {
     cook = new Int32Array(n),
     level = new Int8Array(n),
     abed = new Int32Array(n),
-    most = new Int32Array(n).fill(-1);
+    most = new Int32Array(n).fill(-1),
+    // (Where the town's own cooking is set for any of its people, U10: each household's set highest first, then by their
+    // hours; one set to never cooks only where no one else of their household can.)
+    own = place.own?.size ? place.own : null,
+    rank = own ? new Int8Array(n).fill(-2) : null;
   let sick = 0,
     hurt = 0,
     mood = 0;
@@ -6557,6 +6672,16 @@ function houseDayOf(place: Place, f: Frame): HouseDay {
     }
     if (ageOf(p, i, place.t) < f.life.adulthood) continue;
     const hours = hoursAt(p, i, SK.cooking);
+    if (rank) {
+      const r = ownRank(own!.get(p.id[i]!), OWN.cooking);
+      if (r > rank[h]! || (r === rank[h] && hours > most[h]!)) {
+        rank[h] = r;
+        most[h] = hours;
+        cook[h] = p.id[i]!;
+        level[h] = levelOf(Math.floor(hours / 6));
+      }
+      continue;
+    }
     if (hours > most[h]!) {
       most[h] = hours;
       cook[h] = p.id[i]!;
@@ -6564,6 +6689,13 @@ function houseDayOf(place: Place, f: Frame): HouseDay {
     }
   }
   return { day: Math.floor(place.t / DAY), cook, level, abed, sick, hurt, mood };
+}
+/**
+ * Who cooks at one of a place's households' hearth today (their number; 0: none), as its day's reading has it: the town's
+ * own cooking, where it is set (U10), steers it from the next day's turn.
+ */
+export function placeCook(world: World, place: Place, h: number): number {
+  return houseDay(place, frameOf(world, place.cell)).cook[h] ?? 0;
 }
 /** The day's reading of its households: kept by the tick (dayOf: true), else read for the asking and not kept. */
 function houseDay(place: Place, f: Frame, keep = false): HouseDay {
@@ -7018,9 +7150,14 @@ export function placeDayStrip(world: World, place: Place, i: number): ("work" | 
   const f = frameOf(world, place.cell),
     d0 = Math.floor(place.t / DAY) * DAY,
     day = placeDayOf(world, place, place.t),
-    works = occOf(place.people, i) !== OCC.dependent;
+    works = occOf(place.people, i) !== OCC.dependent,
+    // (Their hours as you set them, where any are, U10: at work, free and at play, or asleep at home.)
+    row = place.hours?.get(place.people.id[i]!);
   return Array.from({ length: 24 }, (_, h) => {
-    const t = d0 + h * HOUR + HOUR / 2;
+    const t = d0 + h * HOUR + HOUR / 2,
+      set = row?.[h] ?? HOURS.as;
+    if (set !== HOURS.as)
+      return set === HOURS.work && works ? "work" : set === HOURS.free ? "play" : "home";
     if (works && inWorkDay(day, t)) return "work";
     return airOf(f, t).lit && !inWorkDay(day, t) && (day.rest !== null || h + 0.5 >= day.to)
       ? "play"
@@ -7245,6 +7382,7 @@ function tickCx(world: World, place: Place, f: Frame) {
     if (place.works) wearWorks(world, place);
     if (place.breaks || place.held) pruneGone(place);
     if (place.pins) prunePins(place);
+    if (place.hours || place.own) pruneSet(place);
     place.madeDay.fill(0);
     place.usedDay.fill(0);
     place.cameDay.fill(0);
@@ -7523,6 +7661,8 @@ function tickCx(world: World, place: Place, f: Frame) {
     breakOf: place.breaks?.length ? byId(place.breaks, 3) : null,
     heldOf: place.held?.length ? byId(place.held, 3) : null,
     worksAt: place.works?.length ? worksByLot(place) : null,
+    // (The hours you set its people, U10: null where no one of it has any, so a turn asks no more than whether it is.)
+    hours: place.hours?.size ? place.hours : null,
   };
 }
 type TickCx = ReturnType<typeof tickCx>;
@@ -7617,6 +7757,7 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
     heldOf: heldBy,
     worksAt,
     zoned,
+    hours,
   } = cx;
   const kind = fs ? (houses.kind[cHouse[i]!] ?? 0) : 0,
     fk = fs ? (fs[kind] ?? f) : f,
@@ -7913,21 +8054,31 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
     }
     return;
   }
+  // (Their hours as you set them, U10: what this hour is to them, HOURS.as where none is set. A look in a list of bytes
+  // at their turn, and only where someone of the town has hours set at all.)
+  const row = hours === null ? undefined : hours.get(cId[i]!),
+    sh = row === undefined ? HOURS.as : row[hourAt(t + cx.ahead * PLACE_TICK)]!;
   // (Asleep, with neither hunger nor cold pressing past what rest is worth, and nothing in hand and no fire to turn out
   // to: asleep still, whatever their work is worth to them. Half a town's hours are such, and none of them asks it.)
+  // (In an hour you set them to sleep, rested or not; in an hour of work, only as the rest of their turn says. U10.)
   if (
     asleep &&
     fireLot === null &&
     h !== riteHouse &&
     i !== healerAt &&
     cCarry[i] === 0 &&
-    cNeeds[at0 + N.rest]! > 0.04 * FULL
+    (sh === HOURS.as || sh === HOURS.free
+      ? cNeeds[at0 + N.rest]! > 0.04 * FULL
+      : sh === HOURS.sleep)
   ) {
     const hf = cNeeds[at0 + N.food]! / FULL,
       cf = cNeeds[at0 + N.cold]! / FULL;
     if (hf * hf * hf < IDLE_WORTH && cf * cf * cf < IDLE_WORTH) {
-      cWhy[i] = WHY.asleep;
-      if (wk > 1) wakes(cx, i, wk);
+      cWhy[i] = sh === HOURS.sleep ? WHY.hours : WHY.asleep;
+      if (wk > 1) {
+        if (row) hoursWake(cx, i, wk, row, sh);
+        else wakes(cx, i, wk);
+      }
       return;
     }
   }
@@ -7939,14 +8090,16 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
     // (One long in want is worth less at their work: sick with it.) (Out of their working day it is worth a tenth of
     // what it is, and that is less than an hour's rest whatever it is, so it is not reckoned: workWorth is 0.9 at the
     // most, and a tenth of it short of IDLE_WORTH.)
+    // (In an hour you set them to work, worth what it is in the working day; in an hour free or asleep, nothing. U10.)
     worth =
-      occ === OCC.dependent || (!working && OFF_IDLE)
+      occ === OCC.dependent || (sh === HOURS.as ? !working && OFF_IDLE : sh !== HOURS.work)
         ? 0
         : workWorth(world, place, i, mean, trades) *
           dark *
-          offWork *
+          (sh === HOURS.work ? 1 : offWork) *
           (1 - Math.min(0.6, 0.15 * lackDays)),
-    bar = Math.max(worth, playing ? PLAY_WORTH : IDLE_WORTH);
+    play = sh === HOURS.as ? playing : sh === HOURS.free,
+    bar = Math.max(worth, play ? PLAY_WORTH : IDLE_WORTH);
   // What is carried is set down where it was bound.
   if (cCarry[i]! > 0 && cAct[i] === ACT.carry) {
     const b = bldgAt(place, cAt[i]!);
@@ -8011,10 +8164,20 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
     if (cAt[i] !== riteLot) go(place, i, riteLot!, world);
     return;
   }
-  // Asleep: until rested, or hunger or cold wakes them.
-  if (asleep && cNeeds[at0 + N.rest]! > 0.04 * FULL && hunger < bar && chilled < bar) {
-    cWhy[i] = WHY.asleep;
-    if (wk > 1) wakes(cx, i, wk);
+  // Asleep: until rested, or hunger or cold wakes them. (In an hour you set them to sleep, rested or not; in an hour of
+  // work, while tiredness still presses past it. U10.)
+  if (
+    asleep &&
+    (sh === HOURS.sleep || cNeeds[at0 + N.rest]! > 0.04 * FULL) &&
+    hunger < bar &&
+    chilled < bar &&
+    (sh !== HOURS.work || tired > bar)
+  ) {
+    cWhy[i] = sh === HOURS.sleep ? WHY.hours : WHY.asleep;
+    if (wk > 1) {
+      if (row) hoursWake(cx, i, wk, row, sh);
+      else wakes(cx, i, wk);
+    }
     return;
   }
   // Come for what a building has made: a load of it taken up, for the market.
@@ -8073,7 +8236,9 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
     }
     cAct[i] = ACT.idle;
   }
-  const press = Math.max(hunger, tired, chilled, lone);
+  // (In an hour you set them to sleep, want of company does not get them up: U10.)
+  const press =
+    sh === HOURS.sleep ? Math.max(hunger, tired, chilled) : Math.max(hunger, tired, chilled, lone);
   if (press > bar) {
     if (hunger === press) {
       // Hunger: eat at home; a pantry bare, one who is grown fetches from the town's stores.
@@ -8189,15 +8354,16 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
     cAct[i] = ACT.guard;
     cWhy[i] = WHY.watch;
     if (cAt[i] !== cx.post) go(place, i, cx.post, world);
-    dayTurns(cx, i, wk, occ);
+    if (row) hoursTurns(cx, i, wk, occ, row);
+    else dayTurns(cx, i, wk, occ);
     return;
   }
-  if (worth < IDLE_WORTH && playing && !sickHouses?.has(h)) {
+  if (worth < IDLE_WORTH && play && !sickHouses?.has(h)) {
     // Their day's work done, or a day of rest: at their people's games in the square (rules/leisure.ts gamesOf: what
     // their body, their land's lore and their ways give them to play), or among others there where it plays none; a
     // feast day's company. Remembered gladly, a feast the more.
     cAct[i] = ACT.visit;
-    cWhy[i] = WHY.play;
+    cWhy[i] = sh === HOURS.free ? WHY.hours : WHY.play;
     const gather = zoned ? meetFor(place, zoned, home) : AT.square;
     if (cAt[i] !== gather) go(place, i, gather, world);
     else if (!moving) {
@@ -8211,17 +8377,29 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
           srcLot(gather),
         );
     }
-    dayTurns(cx, i, wk, occ);
+    if (row) hoursTurns(cx, i, wk, occ, row);
+    else dayTurns(cx, i, wk, occ);
     return;
   }
   if (worth < IDLE_WORTH) {
-    // Nothing presses and no work is worth going to: at home, abed while it is dark.
+    // Nothing presses and no work is worth going to: at home, abed while it is dark (or in an hour you set them to
+    // sleep, U10).
     if (cAt[i] !== home) {
       cAct[i] = ACT.idle;
       go(place, i, home, world);
-    } else cAct[i] = air.lit ? ACT.idle : ACT.sleep;
-    cWhy[i] = occ === OCC.dependent ? WHY.young : air.lit && !working ? WHY.rest : WHY.dark;
-    dayTurns(cx, i, wk, occ);
+    } else cAct[i] = air.lit && sh !== HOURS.sleep ? ACT.idle : ACT.sleep;
+    cWhy[i] =
+      sh !== HOURS.as
+        ? sh === HOURS.work && !air.lit
+          ? WHY.dark
+          : WHY.hours
+        : occ === OCC.dependent
+          ? WHY.young
+          : air.lit && !working
+            ? WHY.rest
+            : WHY.dark;
+    if (row) hoursTurns(cx, i, wk, occ, row);
+    else dayTurns(cx, i, wk, occ);
     return;
   }
   // The healer, with none of the hurt wanting them and their remedies short: out about the fields to gather more, the
@@ -8357,6 +8535,8 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
       d = Math.min(
         workTicks(cx, i, fk, bar, coldTo, inside),
         working && flip > 0 ? flip : Infinity,
+        // (And at the hour their hours as you set them change, U10.)
+        row ? hoursFlip(cx, row) : Infinity,
       );
     if (d < wk) {
       cut = wk - d;
@@ -9379,15 +9559,31 @@ export function placeJailed(place: Place, i: number): { how: number; left: numbe
 /** The doses of remedies a place's healer keeps by them (thousandths: place.herbs). */
 const herbsWanted = (place: Place): number =>
   1000 * Math.max(HERBS_LEAST, Math.ceil(place.people.n / HERBS_PER));
-/** A place's healer: of its grown who are not abed, the one with the most hours at healing (the lowest numbered of as many). */
+/**
+ * A place's healer: of its grown who are not abed, the one with the most hours at healing (the lowest numbered of as many).
+ * Where the town's own healing is set for any of them (U10), the one set highest first, then by their hours; one set to
+ * never is never its healer.
+ */
 function healerOf(place: Place, f: Frame): number {
-  const p = place.people;
+  const p = place.people,
+    own = place.own?.size ? place.own : null;
   let best = -1,
-    most = -1;
+    most = -1,
+    rank = -1;
   for (let i = 0; i < p.n; i++) {
     if (p.health[i] === 1 || p.health[i] === 2 || occOf(p, i) === OCC.dependent) continue;
     if (ageOf(p, i, place.t) < f.life.adulthood) continue;
     const h = hoursAt(p, i, SK.healing);
+    if (own) {
+      const r = ownRank(own.get(p.id[i]!), OWN.healing);
+      if (r < 0) continue;
+      if (r > rank || (r === rank && (h > most || (h === most && p.id[i]! < p.id[best]!)))) {
+        rank = r;
+        most = h;
+        best = i;
+      }
+      continue;
+    }
     if (h > most || (h === most && p.id[i]! < p.id[best]!)) {
       most = h;
       best = i;
@@ -9709,13 +9905,47 @@ function workTicks(
  * turned to what comes next for the rest of it, as one followed in full would wake.
  */
 function wakes(cx: TickCx, i: number, wk: number): void {
+  const d = wakeTicks(cx, i);
+  if (d >= wk) return;
+  goOn(cx, i, d, wk - d, true);
+}
+/** The ticks till one asleep is rested (by so much a tick), at least one. */
+function wakeTicks(cx: TickCx, i: number): number {
   const p = cx.p,
     h = p.house[i]!,
     kind = cx.fs ? (cx.houses.kind[h] ?? 0) : 0,
     fk = cx.fs ? (cx.fs[kind] ?? cx.f) : cx.f,
     at = i * NEEDS + N.rest,
-    over = p.needs[at]! - 0.04 * FULL,
-    d = over <= 0 ? 1 : Math.ceil(over / Math.max(1, fk.rest));
+    over = p.needs[at]! - 0.04 * FULL;
+  return over <= 0 ? 1 : Math.ceil(over / Math.max(1, fk.rest));
+}
+/**
+ * U10. The ticks from the moment a turn stands at till one's hours as you set them change (TIER_ROUND at the most: not
+ * within any stride), at least one.
+ */
+function hoursFlip(cx: TickCx, row: Uint8Array): number {
+  const t0 = cx.t + cx.ahead * PLACE_TICK,
+    now = row[hourAt(t0)];
+  let n = 1;
+  while (n < TIER_ROUND && row[hourAt(t0 + n * PLACE_TICK)] === now) n++;
+  return n;
+}
+/**
+ * U10. One with hours set resting, at play or keeping a watch at a turn of a stride: turned to what comes next at the
+ * hour their hours change, or their working day begins, within it, as one followed in full is. Tiers.
+ */
+function hoursTurns(cx: TickCx, i: number, wk: number, occ: number, row: Uint8Array): void {
+  if (wk <= 1) return;
+  const day = cx.working || occ === OCC.dependent ? 0 : flipTicks(cx) - cx.ahead,
+    d = Math.min(day > 0 ? day : Infinity, hoursFlip(cx, row));
+  if (d > 0 && d < wk) goOn(cx, i, d, wk - d);
+}
+/**
+ * U10. One with hours set asleep at a turn of a stride: woken within it where their rest is done (not in an hour you set
+ * them to sleep), or where their hours change, and turned to what comes next for the rest of it. Tiers.
+ */
+function hoursWake(cx: TickCx, i: number, wk: number, row: Uint8Array, sh: number): void {
+  const d = Math.min(sh === HOURS.sleep ? Infinity : wakeTicks(cx, i), hoursFlip(cx, row));
   if (d >= wk) return;
   goOn(cx, i, d, wk - d, true);
 }

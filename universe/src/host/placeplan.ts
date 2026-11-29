@@ -133,8 +133,12 @@ import {
   placeTier,
   BREAK,
   hapIsDeath,
+  HOURS,
+  OWN,
+  ownOf,
 } from "./place.ts";
 import { townRoster } from "./roster.ts";
+import { HOUR_WORDS, OWN_NAMES, OWN_WORDS, hourNow } from "./placehours.ts";
 
 const TRADE_WORDS = ["child", "forager", "farmer", "herder", "crafter", "trader", "leader"];
 /** What one does for a living, said ("a farmer"; one too old or too young for any: "of the household"). */
@@ -450,6 +454,18 @@ export function whyWords(world: World, place: Place, i: number): string {
         g = own ? own.output[0] : -1,
         until = g >= 0 ? billUntil(world, place, g) : null;
       return `The town holds ${g >= 0 ? `as much ${GOODS[g]!.name} as its bill asks (${until ?? 0})` : "all its bills ask"}, and nothing else billed can be made with what is to hand: at home until it is wanted${going}`;
+    }
+    case WHY.hours: {
+      // (Kept to the hours you set them, U10: what this hour of them is, and from when to when.)
+      const now = hourNow(place, p.id[i]!),
+        run = now ? `, ${now.from} to ${now.to}` : "";
+      return now?.kind === HOURS.sleep
+        ? `Their hours, as you set them, say ${HOUR_WORDS[HOURS.sleep]}${run}: abed at home, rested or not, unless hunger or the cold wakes them${going}`
+        : now?.kind === HOURS.free
+          ? `Their hours, as you set them, say ${HOUR_WORDS[HOURS.free]}${run}: no work, at their people's games or among others${going}`
+          : now?.kind === HOURS.work
+            ? `Their hours, as you set them, say work${run}, but no work is worth going to now: at home${going}`
+            : `Kept to the hours you set them${going}`;
     }
     case WHY.herbs: {
       const h = placeHealer(place);
@@ -1727,8 +1743,9 @@ export const SKILL_NAMES: readonly string[] = [
   "Cooking",
 ];
 /**
- * The grid's skill columns: those a priority is set for (PRIO_KINDS' order), then those one's hours are counted at that
- * take none (who tends whom, who cooks and who hunts are their household's and their trade's to say).
+ * The grid's skill columns: those a priority is set for (PRIO_KINDS' order), then the town's own kinds of work (U10:
+ * healing and cooking, PLACE_OWN_KINDS' order, set in the town only), then hunting, which takes none (no one of a town
+ * hunts: its land's foragers do, outside it).
  */
 const GRID_SKILLS: readonly number[] = [
   SK.fields,
@@ -1786,6 +1803,18 @@ function prioGrid(
     page,
     from,
     most: GRID_ROWS,
+    // (The town's own kinds of work, U10, after the priorities: healing and cooking, each over its skill's column.)
+    own: [
+      {
+        key: "healing",
+        name: OWN_NAMES.healing,
+        words: OWN_WORDS.healing,
+        not: place.matched.healer
+          ? null
+          : "Its land knows no herb-lore: the town keeps no healer, so healing set steers no one",
+      },
+      { key: "cooking", name: OWN_NAMES.cooking, words: OWN_WORDS.cooking, not: null },
+    ],
     rows: list.slice(from, from + GRID_ROWS).map(({ i, kinds }) => {
       const o = p.sexOcc[i]! & 15,
         w = who(i);
@@ -1799,6 +1828,9 @@ function prioGrid(
         kinds: kinds ?? [...MANAGED_TRADES.map((t) => (t === o ? 3 : 0)), 1, PRIO_FIRE_OWN],
         set: !!kinds,
         turned: p.turn[i]!,
+        own: [ownOf(place, p.id[i]!, OWN.healing), ownOf(place, p.id[i]!, OWN.cooking)],
+        healer: place.healer === p.id[i],
+        hours: !!place.hours?.has(p.id[i]!),
         skills: (() => {
           const all = placeSkills(world, place, i);
           return GRID_SKILLS.map((k) => {

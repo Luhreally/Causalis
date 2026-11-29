@@ -13,6 +13,7 @@
 import "./townplace.css";
 import {
   PLACE_AT,
+  PLACE_KEPT_ORDERS,
   askedGrown,
   placeLotRef,
   placePersonRef,
@@ -1033,11 +1034,14 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     try {
       // (A site given back: what its crew did is told to its land first, or it would be lost with them.)
       if (type === "place.site" && args.hands === null) await settle();
-      // (What a town is asked to raise is asked as the god game asks it: sim/town/asks.ts.)
-      await d.client.command(
-        type,
-        type === "town.ask" ? { village: town, ...args } : { town, ...args },
-      );
+      // (What a town is asked to raise is asked as the god game asks it: sim/town/asks.ts. An order the town keeps
+      // itself, U10, is asked of its place, never of its world.)
+      if (PLACE_KEPT_ORDERS.has(type)) await keptOrder(town, type, args);
+      else
+        await d.client.command(
+          type,
+          type === "town.ask" ? { village: town, ...args } : { town, ...args },
+        );
       // (Lessons done by it, G1.)
       if (type === "place.zone" && args.zone !== null) hud.lesson("zone");
       if (type === "town.ask" && args.kind === "raise") hud.lesson("build");
@@ -1050,6 +1054,22 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     }
   };
 
+  /**
+   * An order kept in the town only (U10: hours, the town's own work, a healer made): asked of its place by the host, out
+   * of the world's commands and its hash. What stops it is thrown, as a command's refusal is.
+   */
+  const keptOrder = async (
+    at: string,
+    type: string,
+    args: Record<string, unknown>,
+  ): Promise<void> => {
+    const r = await d.client.query<{ ok?: true; error?: string } | null>({
+      type,
+      args: { ref: at, ...args },
+    });
+    if (!r) throw new Error("no town is kept");
+    if (r.error) throw new Error(r.error);
+  };
   /**
    * An order the world has taken written into the town's ledger (U9), as it is given: yours, or its head's; one given to
    * many (`ids`: whom) as one line. Kept with the place by the host's asking, out of the world's hash; nothing waits on it.
@@ -1074,6 +1094,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
    */
   const ordersLearned = (type: string, args: Record<string, unknown>): void => {
     if (type === "place.prio") hud.lesson("prio");
+    if (PLACE_KEPT_ORDERS.has(type)) hud.lesson("hours");
     if (type === "place.bill") hud.lesson("bills");
     if (type === "place.draft" && args.at !== null) hud.lesson("draft");
     if (type === "place.gate") hud.lesson("gate");
@@ -1347,7 +1368,11 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       out: (string | null)[] = [];
     for (const args of each)
       out.push(
-        await d.client.command(type, { town: at, ...args }).then(
+        await (
+          PLACE_KEPT_ORDERS.has(type)
+            ? keptOrder(at, type, args)
+            : d.client.command(type, { town: at, ...args })
+        ).then(
           () => null,
           (error: unknown) => (error as Error).message,
         ),
