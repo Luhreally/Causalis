@@ -23,6 +23,7 @@ import type {
   PlaceInspectTown,
   PlaceInspectWhatNow,
   PlaceInspectDesk,
+  PlaceInspectChronicle,
   PlaceInspectCharacter,
   PlaceInspectDead,
   PlaceInspectFamily,
@@ -398,6 +399,7 @@ export class PlaceInspector {
     else if (x.kind === "whatnow") this.whatNow(x);
     else if (x.kind === "townpages") this.townPages(x);
     else if (x.kind === "desk") this.deskPage(x);
+    else if (x.kind === "chronicle") this.chroniclePage(x);
     else this.lot(x);
   }
 
@@ -1207,6 +1209,88 @@ export class PlaceInspector {
     this.body.replaceChildren(...body);
   }
   /** What now? (G3): each thing worth doing, what to do, and its Go to, its page, its sheet. */
+  /**
+   * The chronicle (U8): a day of the town told, its most telling first, each with Go to and its page; the days either
+   * side a tap away (each a step Back comes back by); and the stories going on now, each with its last beats, where it
+   * stands, Go to and the page of whom it is of.
+   */
+  private chroniclePage(x: PlaceInspectChronicle): void {
+    this.picture(x);
+    const title = `${x.icon} ${x.name}`;
+    if (this.title.textContent !== title) this.title.textContent = title;
+    if (this.sub.textContent !== x.sub) this.sub.textContent = x.sub;
+    const body: HTMLElement[] = [],
+      days = el("div", "place-chron-days"),
+      before = el("button", "place-chron-day place-chron-before", "‹ Day before"),
+      after = el("button", "place-chron-day place-chron-after", "Day after ›");
+    before.disabled = !x.before;
+    after.disabled = !x.after;
+    before.setAttribute(
+      "aria-label",
+      x.before ? "The day before this one" : "No day before this one is kept",
+    );
+    after.setAttribute(
+      "aria-label",
+      x.after ? "The day after this one" : "No day after this one yet",
+    );
+    before.onclick = () => x.before && this.onInspect(x.before);
+    after.onclick = () => x.after && this.onInspect(x.after);
+    days.append(before, after);
+    body.push(days);
+    const keysFor = (
+      words: string,
+      go: { id: number | null; lot: number | null } | null,
+      ref: string | null,
+    ): HTMLElement => {
+      const keys = el("div", "place-tip-keys");
+      if (go) {
+        const b = el("button", "place-tip-go", "🎯 Go to");
+        b.setAttribute("aria-label", `Go to it: ${words}`);
+        b.onclick = () => this.onGoFor(go);
+        keys.append(b);
+      }
+      if (ref) {
+        const b = el("button", "place-tip-open", "Open ▸");
+        b.setAttribute("aria-label", `Open their page: ${words}`);
+        b.onclick = () => this.onInspect(ref);
+        keys.append(b);
+      }
+      return keys;
+    };
+    const list = el("div", "place-tips place-chron-beats");
+    for (const b of x.beats) {
+      const row = el("div", "place-tip place-chron-beat");
+      row.append(el("p", "place-tip-words", `${b.icon} ${b.words}`));
+      if (b.thread) row.append(el("p", "place-insp-why", `A beat of: ${b.thread}`));
+      row.append(keysFor(b.words, b.go, b.ref));
+      list.append(row);
+    }
+    if (x.quiet) list.append(el("p", "place-insp-why", x.quiet));
+    body.push(list, el("h3", "place-insp-sub", "Stories going on"));
+    if (!x.threads.length)
+      body.push(
+        el(
+          "p",
+          "place-insp-why",
+          "None yet: the town's log tells no feud, courtship, household's run of days, sickness or rivalry now.",
+        ),
+      );
+    const threads = el("div", "place-tips place-threads");
+    for (const t of x.threads) {
+      const row = el("div", "place-tip place-thread"),
+        beats = el("ul", "place-insp-life place-thread-beats");
+      row.dataset.kind = t.kind;
+      row.append(el("p", "place-tip-words", `${t.icon} ${t.title}`));
+      for (const b of t.beats) beats.append(el("li", "", `${b.when}: ${b.words}.`));
+      if (t.beats.length) row.append(beats);
+      row.append(el("p", "place-insp-why place-thread-now", `Now: ${t.now}`));
+      const living = t.who.find((w) => w.living) ?? t.who[0];
+      row.append(keysFor(t.title, t.go, living?.ref ?? null));
+      threads.append(row);
+    }
+    body.push(threads);
+    this.body.replaceChildren(...body);
+  }
   private whatNow(x: PlaceInspectWhatNow): void {
     this.picture(x);
     const title = `${x.icon} ${x.name}`;

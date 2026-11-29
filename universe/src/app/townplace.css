@@ -511,12 +511,6 @@ body.place-watching .place-sheet,
 body.place-watching .place-foot {
   display: none !important;
 }
-/* Over the watching line, by its height as it lies (--watch-h, ui/place-hud.ts): the inspector and the lessons asked for
-   stood 62 px up, the foot's height, and a line of two or three rows lay under them (U6). */
-body.place-watching .place-hud .place-insp,
-body.place-watching .place-hud.guide-asked .place-guide {
-  bottom: calc(var(--place-b) + max(62px, var(--watch-h, 56px) + 6px));
-}
 .place-watch {
   bottom: var(--place-b);
   min-height: 56px;
@@ -2879,4 +2873,157 @@ body.placing:has(.page-window:not([hidden])) .place-tag {
 }
 .place-hud .place-mode-desk[hidden] {
   display: none;
+}
+
+/* Watch with a story (U8). The follow keys: a row of their own over the watch bar's line, a fingertip each, the sign
+   over its word. The chrome above the bar kept clear of it by its height (--watch-h, read as it changes). */
+.place-watch {
+  flex-wrap: wrap;
+}
+.place-watch-kinds {
+  flex: 0 0 100%;
+  display: flex;
+  gap: 4px;
+}
+.place-hud .place-follow-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0 2px;
+  line-height: 1.1;
+}
+.place-follow-sign {
+  font-size: 15px;
+}
+.place-follow-words {
+  font-size: 12px;
+}
+body.place-watching .place-insp {
+  bottom: calc(var(--place-b) + var(--watch-h, 112px) + 6px);
+}
+@media (max-width: 899px) {
+  body.place-watching .place-hud.guide-asked .place-guide {
+    bottom: calc(var(--place-b) + var(--watch-h, 112px) + 6px);
+    max-height: min(52vh, 520px, calc(100vh - 470px));
+  }
+}
+/* The clock hurried through a quiet night: said in the weather's place, in amber. */
+.place-hud .place-air.hurried {
+  color: var(--place-amber);
+}
+/* The chronicle's card at a day's turn: over the watch bar, never on it; away while the inspector, the lessons, the
+   menu, the ways or a page are out on a phone (on a desk it stands between the inspector's column and the alerts'). */
+.place-chron {
+  pointer-events: auto;
+  position: absolute;
+  left: var(--place-l);
+  right: var(--place-r);
+  bottom: calc(var(--place-b) + var(--watch-h, 112px) + 6px);
+  max-height: min(40vh, 372px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: var(
+    --panel-solid,
+    linear-gradient(180deg, rgba(40, 58, 120, 0.96), rgba(20, 30, 76, 0.96))
+  );
+  border: 1px solid rgba(255, 214, 120, 0.7);
+  border-radius: 8px;
+}
+.place-chron[hidden] {
+  display: none !important;
+}
+.place-chron-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+.place-chron-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0 8px;
+  font-size: 14px;
+  line-height: 1.25;
+}
+.place-hud .place-chron-shut {
+  flex: 0 0 auto;
+}
+.place-chron-sub {
+  flex: 0 0 auto;
+  margin: 0 8px 2px;
+  font-size: 12px;
+  color: var(--muted, #a9bbe2);
+}
+.place-chron-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 8px 4px;
+}
+.place-chron-beat {
+  border-top: 1px dotted rgba(190, 205, 255, 0.3);
+  padding: 4px 0;
+}
+.place-chron-words {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.place-chron-thread {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.place-chron-foot {
+  flex: 0 0 auto;
+  display: flex;
+  padding: 6px;
+  border-top: 1px solid rgba(190, 205, 255, 0.4);
+  background: rgba(8, 14, 44, 0.55);
+}
+.place-hud .place-chron-all {
+  flex: 1 1 auto;
+  padding: 0 10px;
+}
+body:not(.place-watching) .place-chron,
+.place-hud.menu-open .place-chron,
+.place-hud.choosing .place-chron,
+body.placing:has(.page-window:not([hidden])) .place-chron {
+  display: none !important;
+}
+@media (max-width: 899px) {
+  .place-hud.insp-open .place-chron,
+  .place-hud.guide-asked .place-chron {
+    display: none !important;
+  }
+}
+@media (min-width: 900px) {
+  .place-chron {
+    left: calc(var(--place-l) + 368px);
+    right: calc(var(--place-r) + 278px);
+    max-height: min(40vh, 320px);
+  }
+}
+/* The chronicle's page: the days either side, a fingertip each; and its stories, each a row. */
+.place-hud .place-chron-days {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 6px;
+}
+.place-hud .place-chron-day {
+  flex: 1 1 0;
+  padding: 0 8px;
+}
+.place-thread-beats {
+  margin: 2px 0;
+}
+.place-thread-now {
+  margin: 2px 0 4px;
 }
