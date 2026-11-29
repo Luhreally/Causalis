@@ -32,10 +32,10 @@ import {
   type HomeWorld,
 } from "../../gen/index.ts";
 import type { PopulationContext } from "../population/systems.ts";
-import { cutOff, politiesOf, realmName, type Polity } from "../polity/polity.ts";
+import { cutOff, politiesOf, realmName, secedesBy, type Polity } from "../polity/polity.ts";
 import { cultureOf } from "../culture/culture.ts";
 import { identityOf } from "../culture/folk.ts";
-import { kinToSeat } from "../../rules/index.ts";
+import { OCC, kinToSeat } from "../../rules/index.ts";
 import { beliefOf } from "../belief/belief.ts";
 import { holdsOf } from "../order/holds.ts";
 import { STRIFE } from "../strife/strife.ts";
@@ -383,3 +383,28 @@ function takenBack(ctx: PopulationContext, holder: Polity, from: Ref, c: number)
     if (realms.of(grid.neighbours[k]!) === own) return own;
   return null;
 }
+
+/**
+ * How far a land has the means to break from its realm, against the seat's answer there (0 … 1; polity.ts SECEDING): none without
+ * those who would lead it; else as far as its people bear arms (what the seat's force leaves in their hands) and its ground hides
+ * them, cowed by the host the seat keeps there, as a land held by force is (its standing army or guard shared over its lands, less
+ * what its wars have called away; a host of OCCUPYING.garrison of its people holds it fully, the less on fine ground).
+ */
+export function secessionMeans(ctx: PopulationContext, p: Polity, c: number): number {
+  const prov = ctx.provinces.get(c),
+    people = prov?.total() ?? 0;
+  if (!prov || people <= 0 || prov.occupation(OCC.leader) <= 0) return 0;
+  const world = ctx.world,
+    ground = Math.min(1, (reliefOf(ctx.generated)[c] ?? 0) / OCCUPYING.relief),
+    armed = 1 - (holdsOf(world, p.ref)[0] ?? 0.5),
+    wars = warsOf(world),
+    kept = loreOf(world).get(p.seat, "standing-army")
+      ? armsKept(ctx, p).standing
+      : fieldedAtPeace(ctx, p) * STRIFE.guard,
+    host =
+      (kept * (wars && wars.fighting(p.ref).length > 0 ? 1 - STRIFE.levy : 1)) /
+      Math.max(1, p.members.length),
+    hold = Math.min(1, host / Math.max(1, OCCUPYING.garrison * people)) * (1 - 0.5 * ground);
+  return Math.min(1, armed * (0.5 + ground)) * (1 - hold);
+}
+secedesBy(secessionMeans);

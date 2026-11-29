@@ -475,6 +475,21 @@ export function holdsLands(f: typeof HELD): void {
   HELD = f;
 }
 
+/**
+ * Whether a land's breaking away weighs its means against the seat's answer, not its grievance alone: grievance is a motive,
+ * and a land goes its own way only where someone leads it and it can hold off its seat (false: grievance alone, as before).
+ */
+export const SECEDING = { means: false } as const;
+/**
+ * How far a land has the means to break from its realm against the seat's answer there (0 … 1): sim/war/occupation.ts sets it
+ * at its loading (those to lead it, the arms in its people's hands and the ground to fight from, against the host the seat keeps
+ * there); 1 before.
+ */
+let MEANS: (ctx: PopulationContext, p: Polity, cell: number) => number = () => 1;
+export function secedesBy(f: typeof MEANS): void {
+  MEANS = f;
+}
+
 /** A realm's name: what it is, by who leads it now, and the town it is ruled from. */
 export function realmName(p: { leadership: number; town: string }): string {
   return `the ${REALM_WORDS[p.leadership]} of ${p.town}`;
@@ -863,7 +878,9 @@ export function polityYear(ctx: PopulationContext, t: SimTime): void {
       if (d.level < 0.9) continue;
       if (held === undefined) held = HELD(ctx, p);
       const hand = held?.get(c) ?? 0;
-      if (!(world.rng.real(JOIN, c, t, 7) < 0.15 * (d.level - 0.8) * slipsAway(hand))) continue;
+      const means = SECEDING.means ? MEANS(ctx, p, c) : 1;
+      if (!(world.rng.real(JOIN, c, t, 7) < 0.15 * (d.level - 0.8) * slipsAway(hand) * means))
+        continue;
       const prov = ctx.provinces.get(c)!;
       const decision = world.decisions.record({
         rule: "polity.secede",
@@ -880,6 +897,16 @@ export function polityYear(ctx: PopulationContext, t: SimTime): void {
           },
           { name: "tribute", value: p.tribute, contribution: p.tribute * 1.5, source: null },
           { name: "the seat's hand in the land", value: hand, contribution: -hand, source: null },
+          ...(SECEDING.means
+            ? [
+                {
+                  name: "the means to hold off its seat",
+                  value: means,
+                  contribution: means,
+                  source: null,
+                },
+              ]
+            : []),
         ],
       });
       const seceded = world.events.emit({
