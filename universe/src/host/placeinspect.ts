@@ -78,6 +78,7 @@ import { placeHelp, placeTownPages } from "./placehelp.ts";
 import { placeWhatNow } from "./placewhatnow.ts";
 import { placeDesk } from "./placedesk.ts";
 import { homeOffer, lotHand, placeFurnishPage, placePick } from "./placehand.ts";
+import { keptLine, placeAreasPage } from "./placeareas.ts";
 import { placeChroniclePage } from "./placestory.ts";
 import { placeHistory } from "./placepast.ts";
 import { stewardHead } from "./steward.ts";
@@ -658,6 +659,8 @@ export function inspectPerson(world: World, place: Place, id: number): PlaceInsp
     dayRows: placeDayRows(world, place),
     // (What is set for them in the town only: their hours, its own kinds of work, its healer. U10.)
     ...placeSet(world, place, i),
+    // (The area they are kept to, U16: why, and what it keeps them from.)
+    kept: keptLine(world, place, i),
     taught: p.taught[i]
       ? `${SKILL_NAMES[p.taught[i]! - 1]}: what their household taught them as they grew (two hundred hours of it when they came of age)`
       : null,
@@ -1230,6 +1233,8 @@ export function placeInspect(world: World, town: string, ref: string): PlaceInsp
   if (ref.startsWith("plcn:")) return placeWhatNow(world, place);
   // (U12. The picker of the lots a raise fits, after a bar; a lot's things made by your hand.)
   if (ref.startsWith("plce:")) return placePick(world, place, ref.slice(ref.lastIndexOf("|") + 1));
+  // (U16. Its allowed areas, and who keeps to each.)
+  if (ref.startsWith("plcu:")) return placeAreasPage(world, place);
   if (ref.startsWith("plco:")) {
     const n = Number(ref.slice(ref.lastIndexOf(":") + 1));
     return Number.isInteger(n) ? placeFurnishPage(world, place, n - 3) : null;

@@ -131,6 +131,7 @@ export function lazyPlace(
     raidTry: () => real?.raidTry() ?? Promise.resolve(false),
     frayTry: () => real?.frayTry() ?? Promise.resolve(false),
     picking: () => real?.picking() ?? null,
+    areas: () => real?.areas() ?? null,
   } satisfies PlaceFlow & { readonly loading: PlaceLoading };
   return flow;
 }

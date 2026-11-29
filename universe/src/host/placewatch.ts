@@ -34,6 +34,8 @@ import {
   type Place,
 } from "./place.ts";
 import { doingWords, goneNames, lotWords, placeNamed, placeWho, tradeWords } from "./placeplan.ts";
+import { areasGiveBack } from "./placeareas.ts";
+import { placeOrdered } from "./placepast.ts";
 import {
   stewardGiveBack,
   stewardHead,
@@ -246,7 +248,11 @@ export function placeModeQueries(): Readonly<Record<string, QueryHandler>> {
         keys = Array.isArray(a.keys)
           ? a.keys.filter((k): k is string => typeof k === "string")
           : [];
-      return place ? stewardGiveBack(world, place, keys) : 0;
+      if (!place) return 0;
+      // (Keepings to an area given back, U16: no force its head weighs speaks for one, so they let each go, and say so.)
+      for (const who of areasGiveBack(place, keys))
+        placeOrdered(world, place, "place.keep", { who, area: null }, true);
+      return stewardGiveBack(world, place, keys);
     },
     "place.watched": (world, args) => {
       const a = args as { ref: string; ids?: number[] },

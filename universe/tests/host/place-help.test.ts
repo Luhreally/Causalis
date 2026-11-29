@@ -77,8 +77,8 @@ test("every sheet, tab and page has its own words: what it is, and what you can 
   assert.equal(list.ref, placeTownRef(s.ref));
   assert.equal(
     list.pages.length,
-    12,
-    "the eight, the ground level by level, its neighbours (U15), its court (U14), and its history",
+    13,
+    "the eight, the ground level by level, its neighbours (U15), its court (U14), its history and its allowed areas (U16)",
   );
   const kinds = list.pages.map((p) => placeInspect(w, s.ref, p.ref)?.kind);
   assert.deepEqual(kinds, [
@@ -94,6 +94,7 @@ test("every sheet, tab and page has its own words: what it is, and what you can 
     "beasts",
     "court",
     "history",
+    "areas",
   ]);
 });
 

@@ -4,6 +4,7 @@
 // glossary of what a player meets, each in one plain line: from ≡ and from the foot of every help page, which names a
 // few of the words it uses.
 import {
+  placeAreasRef,
   placeBeastsRef,
   placeBelowRef,
   placeCourtRef,
@@ -87,7 +88,7 @@ export const HELP: Readonly<Record<string, Help>> = {
       "Tap Name, Urgent, Trade, Mood or Age over the list to order it by that; tap it again for the other way.",
       "Group puts them under a head each by household, street, trade or skill, with how many are in it.",
       "Idle, Sick or hurt, Unhappy, No home and Under arms show only those; tap again to see everyone.",
-      "Pick many, tap rows to pick them (or Pick all on this page), then give one order to all of them: a trade, a draft, stand down, pin, healing first, their hours. It says how many took it, and why any did not.",
+      "Pick many, tap rows to pick them (or Pick all on this page), then give one order to all of them: a trade, a draft, stand down, pin, healing first, their hours, an allowed area to keep to. It says how many took it, and why any did not.",
     ],
   },
   "sheet:stocks": {
@@ -279,6 +280,32 @@ export const HELP: Readonly<Record<string, Help>> = {
       "Tap a lit lot on the town: its page opens with the raise there, and what it takes, before the key.",
       "Tap a lot not lit: the page says why it does not fit there.",
       "‹ Back or × puts the lights away.",
+    ],
+  },
+  // (U16. The allowed areas: each a few lots, who keeps to which, Indoors while a danger lasts.)
+  "page:areas": {
+    title: "Allowed areas",
+    what: "An area is a few lots of the town you pick and name. Those kept to one go only to its lots and to their own home: where they would go elsewhere, they keep company at its nearest lot, or stay at home, and their work outside it is not done. Indoors is their own home and nowhere else.",
+    numbers: [
+      [
+        "Lots",
+        "How many lots the area holds, the first few named. Each area has its own shade on the town.",
+      ],
+      [
+        "Who keeps to it",
+        "Everyone, the young, the old, the hurt and sick, a household, or anyone by name. One's own keeping comes first, then their household's, then their group's.",
+      ],
+      [
+        "While the fire burns",
+        "A keeping for as long as a danger lasts: let go at the day's turn once it is over.",
+      ],
+    ],
+    can: [
+      "➕ New area: name it, then tap lots on the town to put them in or take them out; ✔ Done keeps them.",
+      "✏️ Change lots on an area: the same, from the lots it has.",
+      "Keep… on an area: choose a group to keep to it. For a household or anyone by name, pick them on People, then 📍 Area.",
+      "🏠 Keep the young indoors, while a fire burns or a siege lies: here, or on the alert.",
+      "Let go on a row lets that group go where they would; Let go of it lets the area go, with who keeps to it.",
     ],
   },
   "page:furnish": {
@@ -608,6 +635,13 @@ export const GLOSSARY: readonly {
     finds: /\babed\b/i,
   },
   {
+    // (U16.)
+    key: "area",
+    word: "Allowed area",
+    line: "A few lots you pick and name. Those kept to one go only there and home; work outside it is not done.",
+    finds: /\ballowed areas?\b|\bkept to (an|one|its) area\b/i,
+  },
+  {
     key: "alert",
     word: "Alert",
     line: "A sign down the right: something wants you. Red is danger, amber is to see to, grey is worth knowing.",
@@ -784,6 +818,13 @@ export const GLOSSARY: readonly {
     key: "leanings",
     word: "Leanings",
     line: "How a person leans, against most of their people: 100 is as most are.",
+  },
+  {
+    // (U16.)
+    key: "indoors",
+    word: "Indoors",
+    line: "The ready-made area: one's own home and nowhere else. The young can be kept indoors while a fire burns or a siege lies.",
+    finds: /\bindoors\b/i,
   },
   {
     key: "ledger",
@@ -1028,6 +1069,13 @@ export function placeTownPages(town: string): PlaceInspectTown {
         name: "History",
         words: "Its people, food, mood, sick and roofless day by day, and the orders given it",
         ref: placeHistoryRef(town),
+      },
+      // (U16. Its allowed areas.)
+      {
+        icon: "📍",
+        name: "Allowed areas",
+        words: "Lots you pick and name, and who is kept to them: the young indoors in a fire",
+        ref: placeAreasRef(town),
       },
     ],
   };

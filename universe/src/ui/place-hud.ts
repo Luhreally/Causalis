@@ -458,6 +458,8 @@ export class PlaceHud {
   private giving = false;
   /** U10. The day of hours being painted for those picked (null: its painter closed). */
   private manyHours: string | null = null;
+  /** U16. The areas to keep those picked to, open. */
+  private manyArea = false;
   private peopleNow: PlacePeopleSheet | null = null;
   /** Its name box and the key to pick many (kept: a box drawn anew would be taken from under the fingers typing in it). */
   private readonly peopleFind: HTMLElement;
@@ -482,6 +484,8 @@ export class PlaceHud {
   onOpen: (ref: string) => void = () => {};
   /** An alert tapped: the eye goes there, and what it is of is opened. */
   onAlert: (n: PlaceNotice) => void = () => {};
+  /** U16. The allowed areas' page asked for (from the People sheet). */
+  onAreas: () => void = () => {};
   /** An order given: the command and what it asks. */
   onOrder: (type: string, args: Record<string, unknown>) => void = () => {};
   /**
@@ -1482,7 +1486,7 @@ export class PlaceHud {
     const key = JSON.stringify([
       desk,
       this.pausedFor,
-      shown.map((n) => [n.key, n.icon, n.level, n.n, n.words]),
+      shown.map((n) => [n.key, n.icon, n.level, n.n, n.words, !!n.act]),
     ]);
     // (A danger new since the last telling is told in words at once on a phone, as its notice line was.)
     const fresh =
@@ -1562,8 +1566,27 @@ export class PlaceHud {
     shut.title = "Put this alert away until it comes again";
     shut.setAttribute("aria-label", `Put away: ${n.words}`);
     shut.onclick = () => this.dismiss(n.key);
-    row.append(b, shut);
+    row.append(b);
+    // (An order the alert gives at once, U16: the young kept indoors while the danger lasts. On a desk beside it; on a
+    // phone in its notice line, as its words are.)
+    if (n.act && this.ran !== "watch") row.append(this.actKey(n, true));
+    row.append(shut);
     return row;
+  }
+  /** U16. An alert's order key: given at once, as any order is (a desk's captioned, a phone's in words). */
+  private actKey(n: PlaceNotice, short: boolean): HTMLButtonElement {
+    const act = n.act!,
+      b = short
+        ? captioned(el("button", "place-alert-act"), "🏠", "Indoors")
+        : el("button", "place-notice-act", `🏠 ${act.words}`);
+    b.dataset.key = n.key;
+    b.setAttribute("aria-label", `${act.words}, till it is over`);
+    b.title = `${act.words}, till it is over`;
+    b.onclick = () => {
+      this.onOrder(act.type, { ...act.args });
+      if (!short) this.tell(null);
+    };
+    return b;
   }
   /** An alert put away: it comes back only as another (its key is its own: a fire is another fire). */
   private dismiss(key: string): void {
@@ -1596,6 +1619,8 @@ export class PlaceHud {
     shut.setAttribute("aria-label", `Put away: ${n.words}`);
     shut.onclick = () => this.dismiss(n.key);
     this.noticeText.replaceChildren(words);
+    // (Its order key under its words, U16.)
+    if (n.act && this.ran !== "watch") this.noticeText.append(this.actKey(n, false));
     this.notice.replaceChildren(this.noticeText, shut);
     this.notice.hidden = false;
   }
@@ -1899,6 +1924,15 @@ export class PlaceHud {
       tools.push(by);
     }
     tools.push(head);
+    // (Who is kept to an area, U16: said, with the areas' page a tap away.)
+    if (s.kept) {
+      const line = el("div", "place-line place-people-kept"),
+        go = el("button", "place-order place-people-areas", "Areas ▸");
+      go.setAttribute("aria-label", "Open the allowed areas");
+      go.onclick = () => this.onAreas();
+      line.append(el("span", "place-more", `📍 ${s.kept}`), go);
+      tools.push(line);
+    }
     if (this.picking) tools.push(this.pickBar(s));
     const list = el("div", "place-rows");
     const groups = new Map(s.groups.map((g) => [g.key, g])),
@@ -1932,7 +1966,7 @@ export class PlaceHud {
         el(
           "span",
           "place-row-what",
-          `${r.trade}${r.bound ? ` (by order: ${r.bound})` : ""} · ${r.doing}`,
+          `${r.trade}${r.bound ? ` (by order: ${r.bound})` : ""} · ${r.doing}${r.kept ? ` · 📍 ${r.kept}` : ""}`,
         ),
         mood,
       );
@@ -2190,7 +2224,68 @@ export class PlaceHud {
         this.people(s, true);
       };
       keys.append(hours);
+      // (An allowed area to keep them to, U16: each of the town's, Indoors, or let go.)
+      const area = el(
+        "button",
+        `place-chip place-pick-order place-pick-area${this.manyArea ? " on" : ""}`,
+        this.manyArea ? "📍 Area ▴" : "📍 Area ▾",
+      );
+      area.dataset.order = "area";
+      area.disabled = this.giving;
+      area.setAttribute("aria-expanded", String(this.manyArea));
+      area.setAttribute("aria-label", `Keep all ${n} picked to an allowed area`);
+      area.onclick = () => {
+        this.manyArea = !this.manyArea;
+        this.people(s, true);
+      };
+      keys.append(area);
       bar.append(keys);
+      if (this.manyArea) {
+        const box = el("div", "place-pick-area-box");
+        for (const a of [...s.areas, { k: -1, name: "Indoors" }]) {
+          const b = el("button", "place-order place-pick-area-to", a.name);
+          b.dataset.area = String(a.k);
+          b.disabled = this.giving;
+          b.setAttribute("aria-label", `Keep all ${n} picked to ${a.name}`);
+          b.onclick = () => {
+            this.manyArea = false;
+            void this.giveMany({
+              key: "area",
+              words: a.name,
+              done: (took) => (a.k < 0 ? `Kept ${took} indoors` : `Kept ${took} to ${a.name}`),
+              skip: () => null,
+              type: "place.keep",
+              args: (r) => ({ person: r.id, area: a.k }),
+            });
+          };
+          box.append(b);
+        }
+        const free = el("button", "place-order place-pick-area-free", "Let go");
+        free.disabled = this.giving;
+        free.setAttribute("aria-label", `Let all ${n} picked go from their area`);
+        free.onclick = () => {
+          this.manyArea = false;
+          void this.giveMany({
+            key: "unarea",
+            words: "Let go",
+            done: (took) => `Let ${took} go where they would`,
+            skip: () => null,
+            type: "place.keep",
+            args: (r) => ({ person: r.id, area: null }),
+          });
+        };
+        box.append(
+          free,
+          el(
+            "p",
+            "place-more",
+            s.areas.length
+              ? "Each is kept to it by name, before any group they are of. 📍 Allowed areas, among 🏘️ Town's pages, names more."
+              : "The town has no area named yet: 📍 Allowed areas, among 🏘️ Town's pages, names one. Indoors is their own home.",
+          ),
+        );
+        bar.append(box);
+      }
       if (this.manyHours !== null) {
         const box = el("div", "place-pick-hours-box"),
           give = el("button", "place-order place-pick-hours-give", `Give these hours to all ${n}`),
@@ -2305,6 +2400,7 @@ export class PlaceHud {
     this.giving = false;
     if (took > 0) this.lesson("pick");
     if (took > 0 && (o.type === "place.hours" || o.type === "place.own")) this.lesson("hours");
+    if (took > 0 && o.type === "place.keep") this.lesson("areas");
     this.drawn = "";
     if (this.peopleNow) this.people(this.peopleNow, true);
     this.onTab("people");

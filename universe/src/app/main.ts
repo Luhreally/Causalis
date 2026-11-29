@@ -1136,6 +1136,7 @@ type Exposed = {
     raidTry: PlaceFlow["raidTry"];
     frayTry: PlaceFlow["frayTry"];
     picking: PlaceFlow["picking"];
+    areas: PlaceFlow["areas"];
   };
   faunaNow?: () => {
     name: string;
@@ -10935,8 +10936,9 @@ async function runPlanetPage(): Promise<void> {
     // (Raiders, and a brawl at the market, brought to now, U15.)
     raidTry: () => placeFlow.raidTry(),
     frayTry: () => placeFlow.frayTry(),
-    // (The picker's lots lit, U12.)
+    // (The picker's lots lit, U12, and the allowed areas', U16.)
     picking: () => placeFlow.picking(),
+    areas: () => placeFlow.areas(),
     peoples: () => village.peoplesDrawn(),
     personAt: (i: number) => (plan?.people[i] ? village.personAt(plan.people[i].ref) : null),
     state: () => ({

@@ -19,6 +19,7 @@ import {
   type PlaceHap,
 } from "./place.ts";
 import { handWords, lotWords, siteOf } from "./placeplan.ts";
+import { keepMatterWords, keepWords } from "./placeareas.ts";
 import { leadersOfTown } from "./leaders.ts";
 import {
   ANSWERS,
@@ -270,6 +271,16 @@ export function placeDesk(world: World, place: Place): PlaceInspectDesk {
       words: `What you gave by hand: ${handWork.map((x) => handWords(place, x)).join("; ")}. ${fed ? "While its land is fed, they keep its crews at it." : "Its land runs short: they stop its crews till it is fed."}`,
       yours: ofYours((k) => k.startsWith("hand:")),
     });
+  // (U16. Who is kept to an area: never by the head, and why not.)
+  if (place.areas?.keep.length)
+    weighs.push({
+      key: "areas",
+      icon: "📍",
+      name: "Kept to areas",
+      value: `${place.areas.keep.length} ${place.areas.keep.length === 1 ? "keeping" : "keepings"}`,
+      words: `${place.areas.keep.map((x) => keepWords(world, place, x)).join("; ")}. Who a fire, a raid or a quake hurts is drawn by whose home it struck, not by where one stands, so no force they weigh speaks for keeping anyone to an area: they set none, and let go of one you give back.`,
+      yours: ofYours((k) => k.startsWith("area:")),
+    });
   const year = (t: number) => Math.floor(t / YEAR),
     quiet = r.askedAt === null || place.t - r.askedAt >= ASKED_YEARS * YEAR;
   weighs.push({
@@ -299,7 +310,11 @@ export function placeDesk(world: World, place: Place): PlaceInspectDesk {
   const yours: PlaceInspectDesk["yours"][number][] = [],
     prio = s.let.filter((k) => k.startsWith("prio:"));
   for (const key of s.let)
-    if (!key.startsWith("prio:")) yours.push({ ...matterOf(place, key, siteName), keys: [key] });
+    if (key.startsWith("area:"))
+      // (A keeping to an area you set, U16: whom it keeps, and where.)
+      yours.push({ words: keepMatterWords(world, place, key.slice(5)), keys: [key], sheet: null });
+    else if (!key.startsWith("prio:"))
+      yours.push({ ...matterOf(place, key, siteName), keys: [key] });
   if (prio.length)
     yours.push({
       words: `Who works first, for ${prio.length === 1 ? "one" : prio.length} of the town`,

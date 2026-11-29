@@ -8,6 +8,7 @@
 // off, the town is as before U15.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { placeAreaQueries } from "../../src/host/placeareas.ts";
 import { DAY, HOUR, YEAR, loadWorld, saveWorld, type World } from "../../src/kernel/index.ts";
 import {
   AT,
@@ -234,7 +235,22 @@ test("raiders the world sends are seen coming and met: the alarm, what each did,
     ["gate", "arms", "walls", "indoors"],
   );
   assert.ok(page.answers.find((a) => a.key === "gate")!.on);
-  assert.equal(page.answers.find((a) => a.key === "indoors")!.order, null, "waits on areas");
+  // (U16's areas loaded: the 🏠 key keeps the young indoors till let go, and reads so once they are.)
+  const indoors = page.answers.find((a) => a.key === "indoors")!;
+  assert.deepEqual(indoors.order, { type: "place.keep", args: { who: "young", area: -1 } });
+  assert.equal(indoors.why, null);
+  assert.equal(indoors.on, false, "none are kept before it is pressed");
+  assert.deepEqual(
+    placeAreaQueries()["place.keep"]!(w, { ref: s.ref, ...indoors.order!.args }),
+    { ok: true },
+    "the key's order is one the town takes",
+  );
+  const kept = placeInspect(w, s.ref, placeRaidRef(s.ref, r!.party)) as PlaceInspectRaid;
+  assert.equal(
+    kept.answers.find((a) => a.key === "indoors")!.on,
+    true,
+    "kept indoors, the key reads so",
+  );
   const ev = w.events.get(raid.ref as never)?.data as { dead?: [number, number] } | undefined;
   if (ev?.dead)
     assert.ok(

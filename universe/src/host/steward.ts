@@ -150,6 +150,8 @@ export const MATTER_WORDS: Record<string, string> = {
   homes: "homes put first for those without a roof",
   raise: "what the town is asked to raise",
   hand: "a work by your hand",
+  // (U16: who keeps to an area.)
+  area: "who keeps to an area",
 };
 
 /**

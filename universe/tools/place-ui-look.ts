@@ -550,6 +550,47 @@ for (const view of [
     check(over === 0, `no sign over another (${over})`);
     await look("03c-bubbles", "signs over heads near the eye");
   }
+  // (The fire's alert's own key, U16: the young kept indoors while it burns; on a phone in the alert's notice line, on a
+  // desk beside it. Let go of again after, so the town goes on as it was. After the eye as put on entering, which reads
+  // the town as it stands, its young out of doors.)
+  {
+    const act = phone ? ".place-notice:not([hidden]) .place-notice-act" : ".place-alert-act",
+      indoors = () =>
+        k<string>(
+          `globalThis.causalis.client.query({ type: "place.inspect", args: { ref: ${JSON.stringify(town.ref)}, of: ${JSON.stringify(`plcu:${town.ref}`)} } }).then((x) => (x?.areas ?? []).find((a) => a.k === -1)?.kept.map((w) => w.words + ", " + w.while).join("; ") ?? "", () => "")`,
+        );
+    if (phone && (await shown(act)) === 0)
+      await press('.place-alert[data-key^="fire"]', "the fire's alert, for its key");
+    if (
+      await until("the fire's Keep the young indoors key", async () => (await shown(act)) > 0, 8000)
+    ) {
+      const key = await box(act);
+      check(
+        !!key && Math.min(key.w, key.h) >= 44,
+        `its key a fingertip's size (${key ? `${Math.round(key.w)}x${Math.round(key.h)}` : "none"})`,
+      );
+      await look("04q-alert-indoors", "a fire's alert with its Keep the young indoors key");
+      await press(act, "🏠 Keep the young indoors, from the fire's alert");
+      await until(
+        "the young kept indoors",
+        async () => /The young, while the fire burns/.test(await indoors()),
+        8000,
+      );
+      check(
+        /The young, while the fire burns/.test(await indoors()),
+        `the young kept indoors from the alert: "${await indoors()}"`,
+      );
+      await until("its key gone", async () => (await shown(act)) === 0, 8000);
+      check((await shown(act)) === 0, "the alert's key gone once the young are kept indoors");
+      await k(
+        `globalThis.causalis.place.order("place.keep", { who: "young", area: null, while: "fire" })`,
+      );
+    }
+    if (phone) {
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(400);
+    }
+  }
   // (An alert's words reached with no hover, U3: a finger held on its key tells them in the notice line, going nowhere.)
   if (phone) {
     if ((await shown(".place-notice-shut")) > 0)
@@ -1381,8 +1422,8 @@ for (const view of [
       await page.waitForTimeout(400);
       say(`the town's pages: ${(await text(".place-insp-body")).slice(0, 300)}`);
       check(
-        (await shown(".place-town-row")) === 12,
-        `the Town key lists the town's eight pages, its levels, its neighbours, its court and its history (${await shown(".place-town-row")})`,
+        (await shown(".place-town-row")) === 13,
+        `the Town key lists the town's eight pages, its levels, its neighbours, its court, its history and its allowed areas (${await shown(".place-town-row")})`,
       );
       if (phone)
         check(
@@ -2822,6 +2863,132 @@ for (const view of [
     );
     if ((await shown(".place-sheet-shut")) > 0)
       await press(".place-sheet-shut", "the sheet's close, after building by hand");
+  }
+
+  // Allowed areas (U16): the page among the town's own; a new area named and its lots picked by taps on the town, each lit
+  // pale as it is put in; Done, the area lit in its shade; the young kept to it, one of them whose page says why; Back and
+  // Forward between them; its keys a fingertip's size; nothing over anything. Let go of after, the town as it was.
+  {
+    const kind = () => k<string>('document.querySelector(".place-insp")?.dataset.kind ?? ""'),
+      areasRef = `plcu:${town.ref}`,
+      lit = () =>
+        k<{
+          lit: number;
+          picking: number | null;
+          spots: unknown[];
+          lots: { x: number; y: number; lot: number }[];
+        } | null>("globalThis.causalis.place.areas()"),
+      onGround = (spots: { x: number; y: number }[]) =>
+        k<{ x: number; y: number; lot?: number }[]>(
+          `${JSON.stringify(spots)}.filter((s) => document.elementFromPoint(s.x, s.y)?.tagName === "CANVAS")`,
+        ),
+      keys = async (what: string) => {
+        const sizes = await k<number[]>(
+          '[...document.querySelectorAll(".place-area-key, .place-insp-keptkey")].filter((e) => e.getBoundingClientRect().height > 0).map((e) => Math.round(Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height)))',
+        );
+        check(
+          sizes.length > 0 && sizes.every((x) => x >= 44),
+          `${what}: its keys 44 px (${sizes.join(", ")})`,
+        );
+      };
+    await k('globalThis.causalis.place.inspectHeight("half")');
+    await k(`globalThis.causalis.place.inspect(${JSON.stringify(areasRef)})`);
+    await until("the allowed areas page", async () => (await kind()) === "areas", 8000);
+    await page.waitForTimeout(600);
+    check(
+      /Indoors/.test(await text(".place-insp-body")) && (await shown(".place-area-make")) === 1,
+      "the areas page: Indoors, and a key for a new area",
+    );
+    await keys("the areas page");
+    await look("24-areas", "the allowed areas page");
+    // (A new area: named, then its lots picked by taps on the town.)
+    await page.fill(".place-area-input", "The Hall's yard");
+    await press(".place-area-make", "➕ New area");
+    await until("its lots being picked", async () => (await shown(".place-area-done")) > 0, 8000);
+    await page.waitForTimeout(1200);
+    const ground = (await onGround((await lit())?.lots ?? [])).slice(0, 3);
+    check(ground.length > 0, `lots of the town on the screen to tap (${ground.length})`);
+    for (const g of ground) {
+      await tap(g.x, g.y);
+      await page.waitForTimeout(300);
+    }
+    const picking = await lit();
+    say(
+      `areas: ${picking?.lit ?? 0} lots lit while picking area ${picking?.picking}; said "${await text(".place-area-said")}"`,
+    );
+    check(
+      picking?.picking === -1 && (picking?.lit ?? 0) >= ground.length,
+      `each lot tapped lit pale as it is put in (${picking?.lit ?? 0} of ${ground.length})`,
+    );
+    check(
+      /^Lot \d+ put in: \d+ lots? picked\./.test(await text(".place-area-said")),
+      `the page says each lot put in: "${await text(".place-area-said")}"`,
+    );
+    await keys("picking an area's lots");
+    await look("24b-areas-picking", "an area's lots picked on the town, lit pale");
+    await press(".place-area-done", "✔ Done, the lots kept");
+    await until(
+      "the area kept",
+      async () => /The Hall's yard/.test(await text(".place-area-card .place-area-name")),
+      8000,
+    );
+    await page.waitForTimeout(500);
+    const kept = await lit();
+    check(
+      kept?.picking === null && (kept?.lit ?? 0) >= ground.length,
+      `the area lit in its shade once Done (${kept?.lit ?? 0} lots)`,
+    );
+    // (The young kept to it.)
+    await press(".place-area-keepkey", "Keep… on The Hall's yard");
+    await press('.place-area-group[data-who="young"]', "The young, kept to The Hall's yard");
+    await until(
+      "the young kept to it",
+      async () => /The young/.test(await text(".place-area-card .place-area-kept")),
+      8000,
+    );
+    check(
+      /The young/.test(await text(".place-area-card .place-area-kept")),
+      `the young kept to The Hall's yard: "${await text(".place-area-card .place-area-kept")}"`,
+    );
+    await keys("the areas page, the young kept");
+    await look("24c-areas-kept", "the young kept to an area");
+    // (One of the young: their page says why, with the areas a tap away; Back and Forward between the two.)
+    const young = await k<number | null>(
+      `globalThis.causalis.client.query({ type: "place.people", args: { ref: ${JSON.stringify(town.ref)}, occ: 100 } }).then((s) => s?.rows.find((r) => r.kept === "The Hall's yard")?.id ?? null, () => null)`,
+    );
+    check(young !== null, "one of the young, kept to it, on the People sheet");
+    if (young !== null) {
+      await k(`globalThis.causalis.place.inspect(${JSON.stringify(`plc:${town.ref}:${young}`)})`);
+      await until("their page", async () => (await shown(".place-insp-keptline")) > 0, 8000);
+      const why = await text(".place-insp-keptline");
+      check(
+        /Kept to The Hall's yard by your order/.test(why),
+        `their page says why: "${why.slice(0, 120)}"`,
+      );
+      await keys("a young one's page, kept");
+      await look("24d-areas-person", "a young one's page, kept to an area");
+      await press(".place-insp-back", "‹ Back to the areas");
+      await until("the areas page again", async () => (await kind()) === "areas", 8000);
+      await page.waitForTimeout(500);
+      check((await lit())?.lit ? true : false, "Back comes to the areas, lit again");
+      await press(".place-insp-ahead", "Forward to their page");
+      await until("their page again", async () => (await kind()) === "person", 8000);
+      check((await kind()) === "person", "Forward comes to their page again");
+      await press(".place-insp-keptkey", "Areas ▸, from their page");
+      await until("the areas from their page", async () => (await kind()) === "areas", 8000);
+    }
+    // (Let go of: the young, then the area; the lights put away as the page is left.)
+    await k(`globalThis.causalis.place.order("place.keep", { who: "young", area: null })`);
+    await k(
+      `globalThis.causalis.place.order("place.area", { area: 0, lots: null, name: "The Hall's yard" })`,
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    check(
+      (await lit()) === null &&
+        (await k<number>("globalThis.causalis.place.overlaid().lots")) === 0,
+      "the areas draw nothing once their page is shut",
+    );
   }
 
   // The people bar's pins in the town's People sheet (asked 2026-11-26: "people i have pinned from that town should be in

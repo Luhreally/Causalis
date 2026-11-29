@@ -209,6 +209,7 @@ import { placeInspectQueries } from "./placeinspect.ts";
 import { placePastQueries } from "./placepast.ts";
 import { placeHoursQueries } from "./placehours.ts";
 import { placeHandQueries } from "./placehand.ts";
+import { placeAreaQueries } from "./placeareas.ts";
 import { placeGateQueries } from "./placevisitors.ts";
 // (Fights seen on the street, U13: loading it is what puts blows off to the hour the two meet.)
 import { placeFightQueries } from "./placefight.ts";
@@ -1603,6 +1604,8 @@ function planetUniverse(name: string, prior: Prior): Universe {
       ...placeHoursQueries(),
       // (Building by hand, U12: a home on a lot you pick, things for a home or building; kept with the place.)
       ...placeHandQueries(),
+      // (Allowed areas, U16: an area named and its lots, who keeps to one; kept with the place.)
+      ...placeAreaQueries(),
       // (The gate answered, and its parties for the view, U11: kept with the place, out of its world's hash.)
       ...placeGateQueries(),
       // (A town's fights for the view, U13: asked when its frame says one more was fought.)
