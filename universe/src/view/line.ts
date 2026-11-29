@@ -6,7 +6,8 @@
 // world's cells first did. It divides when what it has gathered is twice what it is worth (its size to the 1.5, as every
 // cell of the drop: view/drop.ts worth), and the player chooses which of its two or three daughters to live on in: each a
 // draw keyed on the world, the saga, the generation and the child, so the same choices give the same line. The deep clock
-// is driven by what the line gathers, and a step of the dawn opens to it no earlier than the world's own date for it.
+// comes to each step of the dawn as the line earns it (its goals met: view/line-goals.ts), never by time or by how many
+// generations pass; and a way the world never allowed never opens.
 //
 // Pure and no part of history: nothing here is read by the world, and the saga it makes is kept beside it, never hashed
 // (host/saga.ts). Its page's part is app/line.ts, fetched only when the mode is entered.
@@ -251,33 +252,13 @@ export function cellGates(
   };
 }
 
-// —— The deep clock, driven by what the line gathers —————————————————————————————————————————————————————————————
-
-/** About how many divisions the cell's stage takes, its first cells to its first bodies (some 10 to 20 minutes' play). */
-export const GENERATIONS = 30;
+// —— The deep clock, earned: it comes to each step of the dawn as the line earns it (view/line-goals.ts) —————————————
 
 /** The cell's stage: from the world's first cells to its first bodies (millions of years ago). */
 export function cellSpan(rungs: readonly LineRung[]): { from: number; to: number } {
   const from = rungOf(rungs, "cells")?.at ?? rungs[0]?.at ?? 3800,
     to = rungOf(rungs, "bodies")?.at ?? rungOf(rungs, "together")?.at ?? 0;
   return { from, to: Math.min(from, to) };
-}
-
-/**
- * The clock on for what was gathered (`gain`, in a cell's worth: a whole division's is twice its worth), held short of the
- * first bodies until the line has stayed together (no body grows of a cell alone).
- */
-export function clockOn(
-  my: number,
-  gain: number,
-  w: number,
-  rungs: readonly LineRung[],
-  t: Traits,
-): number {
-  const span = cellSpan(rungs),
-    step = ((span.from - span.to) / GENERATIONS) * (Math.max(0, gain) / Math.max(1e-9, 2 * w)),
-    floor = t.together ? span.to : span.to + Math.max(1, (span.from - span.to) * 0.004);
-  return Math.max(floor, my - step);
 }
 
 /** Whether the cell's stage is done: the line together, and its clock come to the first bodies. */
@@ -484,7 +465,7 @@ export function daughtersOf(
           ? "together"
           : null;
   const many = took ? 3 : 2;
-  for (let child = 0; child < many; child++) {
+  const make = (child: number, got: Daughter["took"]) => {
     const u = (k: number) => lineDraw(digest, saga, gen, child, k),
       drift = DRIFT[way],
       // (The two plain daughters lean apart, one larger and one smaller, as two draws seldom fall the same way.)
@@ -496,7 +477,6 @@ export function daughtersOf(
       size: Math.round(Math.min(120, Math.max(1, size0)) * 100) / 100,
       speed: Math.round(Math.min(40, Math.max(0.5, speed0)) * 100) / 100,
     };
-    const got = child === 2 ? took : null;
     // (Each plain daughter changes one part, gained or lost, by its own draws: the two seldom the same.)
     let part: Daughter["part"] = null;
     if (child < 2) {
@@ -547,7 +527,8 @@ export function daughtersOf(
           ]
         : why,
     });
-  }
+  };
+  for (let child = 0; child < many; child++) make(child, child === 2 ? took : null);
   if (mated) {
     // (Her mother's mate's own part, mixed into her: one of those its world allows that her mother has not, by its draws.)
     const u = (k: number) => lineDraw(digest, saga, gen, 3, k),
@@ -573,6 +554,10 @@ export function daughtersOf(
       });
     }
   }
+  // (Light and cells together both open to a line with a nucleus: both offered, the light-eater not first and only. The
+  // one together last, after her mate's, so a line chosen before keeps its daughters where they were.)
+  if (took === "light" && gates.together.open && !mother.together && mother.nucleus)
+    make(4, "together");
   return out;
 }
 
@@ -729,6 +714,8 @@ export function cellOffers(o: {
 export type LessonId =
   | "steer"
   | "eat"
+  | "goals"
+  | "dare"
   | "divide"
   | "choose"
   | "page"
@@ -774,6 +761,14 @@ export const LESSONS: readonly {
     show: ".line-strip",
   },
   {
+    id: "goals",
+    stage: "cell",
+    title: "Earn your line's next step",
+    words:
+      "The bar at the top is your line's way on: the next step of your world's dawn, and the goals that earn it (🍽️ eat, 🧭 explore, 📏 grow, 💨 escape…), each ticked as you meet it. Meet them all and the step comes at once: nothing waits on time. Press the bar for the whole list.",
+    show: ".line-clock",
+  },
+  {
     id: "divide",
     stage: "cell",
     title: "Divide when you are full",
@@ -788,6 +783,14 @@ export const LESSONS: readonly {
     words:
       "You live on in the daughter you choose. Each card says how it differs and what that does here: larger cells are safer but cost more, faster ones reach food sooner but spend more.",
     show: ".line-pick",
+  },
+  {
+    id: "dare",
+    stage: "cell",
+    title: "Meet a generation's dare",
+    words:
+      "Every generation brings its own dare (the 🎲 at the end of the bar) and something that befalls the water: a bloom, a lean spell, a hunter drifting in. Meet the dare and you are fed for it; it counts toward a step's own dare goal.",
+    show: ".line-chip.dare",
   },
   {
     id: "page",
@@ -824,9 +827,9 @@ export const LESSONS: readonly {
   {
     id: "now",
     stage: "body",
-    title: "Bring your line to now",
+    title: "Earn each age, to now",
     words:
-      "Each young you choose takes your line an age on. When it comes to now, your world's people live in bands: lead one.",
+      "The bar at the top lists this age's goals (meals, exploring, escaping a hunter, young). Once they are met, the young you choose carries your line into the next age at once. At now, your world's people live in bands: lead one.",
     show: ".line-name",
   },
   {
@@ -850,7 +853,7 @@ export const LESSONS: readonly {
     stage: "band",
     title: "Teach your land to sow",
     words:
-      "Where the grain came up, press 🌱 Sow. Your land sows, and its first village comes in its turn.",
+      "The bar at the top lists what a band that settles has done: a kill brought home, a child born, the seed come up. Once all are ticked, press 🌱 Sow: your land sows, and its first village comes in its turn.",
     show: ".line-act-3",
   },
   {
@@ -866,7 +869,7 @@ export const LESSONS: readonly {
     stage: "band",
     title: "Rule your realm's year",
     words:
-      "Once a realm holds your line's land: in your line's story, Its year. Choose one thing for your realm to do (build, court, fight or make peace), each with what it costs, then let the year pass and see what it came to.",
+      "Once a realm holds your line's land: in your line's story, Its year. Choose one thing for your realm to do (build, court, a law, fight or make peace), each with what it costs, then let the year pass and see what it came to. Rule it three ways over three years, and its stars open.",
     show: ".line-name",
   },
   {

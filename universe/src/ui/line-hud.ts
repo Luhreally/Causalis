@@ -26,6 +26,15 @@ export const put = (e: HTMLElement, text: string): void => {
 };
 
 export type HudOffer = { icon: string; label: string; can: boolean; words: string };
+/** A goal on the top's checklist: its icon, its count in a few characters, met or not, the generation's dare or not. */
+export type HudGoal = {
+  icon: string;
+  text: string;
+  done: boolean;
+  dare?: boolean;
+  missed?: boolean;
+  title: string;
+};
 
 export class LineHud {
   readonly element = el("div", "line-hud");
@@ -36,9 +45,12 @@ export class LineHud {
   readonly help = el("button", "line-help", "?");
   readonly guideButton = el("button", "line-guide-button", "📘 Guide");
   readonly wake = el("button", "line-wake", "☀️ Wake");
-  readonly clock = el("div", "line-clock");
+  /** The stage's way on: its bar (the share of the stage earned), the step it earns, and its goals as a checklist. */
+  readonly clock = el("button", "line-clock");
   private readonly clockFill = el("span", "line-clock-fill");
   private readonly clockWords = el("span", "line-clock-words");
+  private readonly chips = el("span", "line-chips");
+  private chipsSaid = "";
   readonly strip = el("div", "line-strip");
   private readonly stripWords = el("span", "line-strip-words");
   private readonly full = el("span", "line-full");
@@ -73,6 +85,8 @@ export class LineHud {
   onGuide: () => void = () => {};
   onNow: () => void = () => {};
   onStripHelp: () => void = () => {};
+  /** The stage's bar pressed: its goals' page. */
+  onGoals: () => void = () => {};
   /** A key while the mode is on that is not the stick's or an act's (Escape, a ? …): true if taken. */
   onKey: (code: string) => boolean = () => false;
   private readonly key = (e: KeyboardEvent) => {
@@ -117,7 +131,9 @@ export class LineHud {
     const who = el("span", "line-who");
     who.append(this.name, this.when);
     this.bar.append(who, right);
-    this.clock.append(this.clockFill, this.clockWords);
+    this.clock.title = "Your line's way on: what it must do to earn its next step";
+    this.chips.hidden = true;
+    this.clock.append(this.clockFill, this.clockWords, this.chips);
     this.full.append(this.fullFill);
     this.grip.append(this.gripFill);
     this.grip.hidden = true;
@@ -154,6 +170,7 @@ export class LineHud {
     this.guideButton.onclick = () => this.onGuide();
     this.now.onclick = () => this.onNow();
     this.stripHelp.onclick = () => this.onStripHelp();
+    this.clock.onclick = () => this.onGoals();
     // The stick: where the thumb comes down in its zone, a knob pushed as far as it is dragged.
     this.zone.addEventListener("pointerdown", (e) => {
       e.preventDefault();
@@ -288,11 +305,13 @@ export class LineHud {
       strip: string;
       full: number;
       meter: string;
+      goals?: readonly HudGoal[];
     } | null,
   ): void {
     this.far = false;
     if (!top) return;
     this.head(top.name, top.when, top.through, top.words);
+    this.goals(top.goals ?? []);
     this.cell(top.strip, top.full);
     this.full.classList.remove("ready");
     this.full.title = top.meter;
@@ -307,6 +326,29 @@ export class LineHud {
     const w = `${Math.round(Math.max(0, Math.min(1, through)) * 1000) / 10}%`;
     if (this.clockFill.style.width !== w) this.clockFill.style.width = w;
     put(this.clockWords, clockWords);
+  }
+
+  /**
+   * The step's goals as a checklist under its bar: each its icon and its count, ticked when met; the generation's dare
+   * last, marked as its own. Drawn only when it changes.
+   */
+  goals(list: readonly HudGoal[]): void {
+    if (this.far) return;
+    const said = JSON.stringify(list);
+    if (said === this.chipsSaid) return;
+    this.chipsSaid = said;
+    this.chips.hidden = !list.length;
+    this.chips.replaceChildren(
+      ...list.map((g) => {
+        const c = el(
+          "span",
+          `line-chip${g.done ? " done" : ""}${g.dare ? " dare" : ""}${g.missed ? " missed" : ""}`,
+          `${g.done ? "✓" : g.missed ? "✗" : g.icon} ${g.text}`,
+        );
+        c.title = g.title;
+        return c;
+      }),
+    );
   }
 
   /** The strip: its words, and how near it is to dividing (0 … 1). */

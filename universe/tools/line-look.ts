@@ -212,6 +212,8 @@ for (const view of [
     );
     await page.waitForTimeout(800);
     await k("globalThis.causalis.lineMode.close()");
+    // (Its stars open once its realm's years are ruled: the realm's goals counted as met, a look tool's shortcut.)
+    await k("globalThis.causalis.lineMode.ruled()");
     type Stars = {
       realm: { name: string } | null;
       wants: string[];

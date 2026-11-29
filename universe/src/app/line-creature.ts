@@ -170,6 +170,8 @@ export class LineCreature {
     line: LineBody,
     my: number,
     sea: readonly MeadowPlan["lineages"][number][] | null,
+    /** Which generation of the line this is in its age: each its own meadow of that age, never the same twice. */
+    gen = 0,
   ): string | null {
     this.mass = line.genome.mass;
     this.shallows = !!sea;
@@ -213,7 +215,7 @@ export class LineCreature {
       lineages = [lineage, ...others],
       look = plan.lifeLook ? { lifeLook: plan.lifeLook } : {},
       p: MeadowPlan = { seed: plan.seed, ages: plan.ages, lineages, ...look },
-      seed = `${plan.seed} line ${Math.round(my * 10)}`;
+      seed = `${plan.seed} line ${Math.round(my * 10)}${gen ? ` ${gen}` : ""}`;
     this.bodies = lineages.map((l) => l.body);
     const m = newMeadow(sea ? { ...p, lineages: [lineage] } : p, age, seed, !sea);
     if (sea) {
@@ -583,6 +585,61 @@ export class LineCreature {
     return { courting: this.courting, nest: this.nest };
   }
 
+  /** Whether something hunts the line's beast now: the shallows' hunter on it, or one of the meadow's after it. */
+  chased(): boolean {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null;
+    if (!m || !held) return false;
+    if (this.danger !== null) return true;
+    return m.beasts.some(
+      (b) => b.target === held.b.id && (b.doing === "chasing" || b.doing === "stalking"),
+    );
+  }
+
+  /**
+   * A generation's happening in its age (view/line-goals.ts bodyHap): a good season (its grass or its water's food
+   * thicker), a lean one (thinner), or a hunter come near, one that would take its kind (true: one came).
+   */
+  happen(id: string): boolean {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null;
+    if (!m || !held) return false;
+    if (id === "plenty" || id === "lean") {
+      const k = id === "plenty" ? 1.6 : 0.45;
+      for (let i = 0; i < m.grass.length; i++)
+        if (m.grass[i]! > 0) m.grass[i] = Math.min(1, m.grass[i]! * k);
+      if (m.pond) m.pond.food = Math.max(0.2, Math.min(2, m.pond.food * k));
+      return true;
+    }
+    if (id !== "hunter") return false;
+    // (The shallows' hunter hungry again and come near; on land, the nearest beast that hunts its kind, come within sight.)
+    const o = this.hunter.id >= 0 ? m.beasts.find((x) => x.id === this.hunter.id) : undefined,
+      hunter =
+        o ??
+        m.beasts
+          .filter((b) => b !== held.b && m.kinds[b.kind] && prey(m.kinds[b.kind]!, held.k))
+          .sort(
+            (a, b) =>
+              Math.hypot(a.x - held.b.x, a.z - held.b.z) -
+              Math.hypot(b.x - held.b.x, b.z - held.b.z),
+          )[0];
+    if (!hunter) return false;
+    if (o) this.hunter.fed = 0;
+    const a = held.b.heading + Math.PI * 0.75,
+      r = o ? SENSE * 0.8 : 16;
+    hunter.x = Math.max(-MEADOW_W / 2 + 3, Math.min(MEADOW_W / 2 - 3, held.b.x + Math.sin(a) * r));
+    hunter.z = Math.max(-MEADOW_H / 2 + 3, Math.min(MEADOW_H / 2 - 3, held.b.z + Math.cos(a) * r));
+    hunter.energy = Math.min(hunter.energy, 0.3);
+    hunter.full = 0;
+    return true;
+  }
+
+  /** A dare met: the beast fed a share of what it needs (0 … 1), nearer to young. */
+  boost(x: number): void {
+    const held = this.meadow ? meadowHeld(this.meadow) : null;
+    if (held) held.b.energy = Math.min(1, held.b.energy + x);
+  }
+
   /** The shallows' hunter's step: to the line's beast where it senses it, gripping it, taking it. */
   private hunt(dt: number): void {
     const m = this.meadow,
@@ -670,7 +727,16 @@ export class LineCreature {
   }
 
   /** The strip's words, and how fed the one held is (0 … 1). */
-  strip(): { words: string; fed: number; x: number; z: number; ate: number; young: number } | null {
+  strip(): {
+    words: string;
+    fed: number;
+    x: number;
+    z: number;
+    ate: number;
+    young: number;
+    killed: number;
+    called: number;
+  } | null {
     const m = this.meadow,
       held = m ? meadowHeld(m) : null;
     if (!held) return null;
@@ -682,6 +748,8 @@ export class LineCreature {
       z: held.b.z,
       ate: held.h.ate,
       young: held.h.young,
+      killed: held.h.killed,
+      called: held.h.called,
     };
   }
 
