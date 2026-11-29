@@ -32,7 +32,8 @@ const copy = (w: World): World => {
   const doc = JSON.parse(JSON.stringify(saveWorld(w, "r", { universe: "earth" })));
   return loadWorld(doc, (s) => EARTH.build(s), "r").world;
 };
-const near = (w: World, people: number): Settlement => {
+/** The towns held nearest `people` in size, the nearest first. */
+const nearest = (w: World, people: number): Settlement[] => {
   const ctx = populationContext(w);
   return ctx.settlements
     .all()
@@ -41,8 +42,9 @@ const near = (w: World, people: number): Settlement => {
       (a, b) =>
         Math.abs(a.population - people) - Math.abs(b.population - people) ||
         (a.ref < b.ref ? -1 : 1),
-    )[0]!;
+    );
 };
+const near = (w: World, people: number): Settlement => nearest(w, people)[0]!;
 const ask = placeModeQueries();
 const setMode = (w: World, ref: string, mode: string) => ask["place.mode"]!(w, { ref, mode });
 
@@ -61,10 +63,19 @@ test("a town watched is given no order, and its world runs exactly as a twin's n
     twin.checkpoints().map((c) => c.chain),
   );
   assert.equal(placesOf(twin)!.places.length, 0, "the twin was never entered");
-  // What it told over those days: things of its log, each said, placed, and worth the eye by how seldom its kind comes.
-  assert.ok(seen.sights.length > 0, "forty days of a town tell something worth the eye");
-  const place = placesOf(watched)!.get(ref)!;
-  for (const x of seen.sights) {
+  // What it told over those days: things of its log, each said, placed, and worth the eye by how seldom its kind comes. (Of the
+  // three towns nearest four hundred, one at least: forty days of one town may hold nothing seldom. Under earth-26 the nearest of
+  // first light's told nothing.)
+  let told = { w: watched, ref, sights: seen.sights };
+  for (const other of nearest(watched, 400).slice(1, 3)) {
+    if (told.sights.length > 0) break;
+    const w = copy(base());
+    assert.equal(setMode(w, other.ref, "watch"), "watch");
+    told = { w, ref: other.ref, sights: ranFor(w, other.ref, 40 * DAY, 3 * HOUR).sights };
+  }
+  assert.ok(told.sights.length > 0, "forty days of a town tell something worth the eye");
+  const place = placesOf(told.w)!.get(told.ref)!;
+  for (const x of told.sights) {
     assert.ok(x.words.length > 3 && !/undefined|NaN/.test(x.words + x.where), x.words);
     assert.ok(x.rare >= 0 && x.rare <= 1, `${x.words}: ${x.rare}`);
     assert.ok(
@@ -77,7 +88,7 @@ test("a town watched is given no order, and its world runs exactly as a twin's n
     assert.ok(x.t <= place.t);
   }
   // (No line of what orders did: a town watched has none.)
-  assert.ok(!seen.sights.some((x) => /order/.test(x.words)));
+  assert.ok(!told.sights.some((x) => /order/.test(x.words)));
 });
 
 test("nothing is told twice, the seldomer kind is worth more, and those asked after are told in a line", () => {

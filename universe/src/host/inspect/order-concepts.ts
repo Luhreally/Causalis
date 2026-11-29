@@ -248,4 +248,9 @@ export const ORDER_CONCEPT_OF: Readonly<Record<string, string>> = {
   "Law of bondage": "abolition",
   "Its realm's law": "abolition",
   Cowed: "rising",
+  // (What else a realm keeps, host/inspect/order.ts keepsBlock: its word is weighed in its regard among realms, its cover is
+  // against war's strikes, its schools pass on what is known.)
+  "Its word among its peers": "diplomacy",
+  "Cover from strikes": "war",
+  "Its schools teach": "lore",
 };

@@ -337,6 +337,17 @@ test("a battle's tally of a town's men names who fell and who came home wounded"
           pick = { town: s.ref, fell: t[1], hurt: t[2] };
       }
   assert.ok(pick, "a town's men were in a battle at the turn of year 150");
+  // (Its men in every battle of that year: a place tells the fallen and wounded of all of them, host/place.ts warYear, and one
+  // battle's tally alone fell short of what was told: five told fallen against two.)
+  pick = { ...pick!, fell: 0, hurt: 0 };
+  for (const { b } of battlesOfYear(ahead, 150))
+    for (const side of [0, 1] as const) {
+      const t = townTally(ahead, b, side, pick.town);
+      if (t && t[0] > 0) {
+        pick.fell += t[1];
+        pick.hurt += t[2];
+      }
+    }
   const town = pick!.town,
     s = ctx.settlements.get(town as never)!;
   w.runTo(151 * YEAR - 2 * DAY);

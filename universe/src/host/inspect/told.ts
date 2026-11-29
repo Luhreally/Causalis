@@ -1711,7 +1711,8 @@ function sectionsOf(
         : text
           ? [text]
           : [];
-    if (!all.length && !said.length) continue;
+    // (A side of life whose only lines were told already, as the year's lead, is not shown empty.)
+    if (!all.some((x) => !skip.has(x.t)) && !said.length) continue;
     out.push({
       id: s.id,
       icon: s.icon,

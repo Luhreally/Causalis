@@ -92,20 +92,23 @@ const KIND_ROWS = new Set([
 // (Re-recorded once the six rounds were merged and calibrated, 2026-11-16: the world at 300 is another history, so its
 // tools, stuff, ground, arms, workshops and camps are other ones, and the principles, substances and reactions pages are
 // the merged rounds' (new principles and matter). No page's words for an unchanged world were meant to move.)
+// (Re-recorded for the release pass, earth-26, 2026-11-29: lands break from their realms only as far as they have the means,
+// beaten rulers swear oaths, a land's villages are lived in and its towns build one year in three; Earth's history moves from
+// its first realms and towns on, and with it the early camps and every page of 700. The guide to matter stays.)
 const BEFORE: Record<string, string> = {
-  tools: "936b7197:17600",
-  stuff: "c74db51c:13680",
-  ground: "ccdbfe35:79882",
-  deposits: "988f23e8:97869",
-  arms: "e2375070:24146",
-  designs: "76540508:31691",
-  workshops: "efa1293:452806",
-  substances: "9f8f9828:139216",
-  reactions: "b5e799e5:72059",
+  tools: "33f0460c:15536",
+  stuff: "753dd742:13106",
+  ground: "aca8b52:81676",
+  deposits: "deb9cb36:97874",
+  arms: "f640e5aa:24650",
+  designs: "b09f806b:32294",
+  workshops: "c9f57ae:550028",
+  substances: "df2cebce:139228",
+  reactions: "566d7a8:72029",
   // (Its pages no longer list what only a people of the water could find: F1, canBeFoundHere.)
-  principles: "71255680:175906",
+  principles: "3f03186a:175163",
   guide: "ced49326:17137",
-  camps: "9335c139:315906",
+  camps: "b3aeee51:414097",
 };
 
 /**
