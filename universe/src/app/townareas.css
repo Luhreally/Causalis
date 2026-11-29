@@ -1,0 +1,129 @@
+/* The allowed areas (town mode, U16): their page, the People sheet's 📍 Area, and an alert's order key. Every key a
+   fingertip's size, its words wrapped rather than cut. */
+.place-hud .place-area-key,
+.place-hud .place-pick-area-to,
+.place-hud .place-pick-area-free,
+.place-hud .place-notice-act,
+.place-hud .place-people-areas {
+  min-height: 44px;
+  white-space: normal;
+  text-align: center;
+}
+.place-area-card,
+.place-area-new,
+.place-area-picking,
+.place-area-danger {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.place-area-danger {
+  border-color: rgba(255, 140, 80, 0.7);
+  background: rgba(120, 40, 10, 0.35);
+}
+.place-area-picking {
+  border-color: rgba(255, 255, 140, 0.8);
+}
+.place-area-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.place-area-name {
+  overflow-wrap: anywhere;
+}
+.place-area-swatch {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+.place-area-kept {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0;
+}
+.place-area-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.place-area-who {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.place-area-row .place-area-key {
+  flex: 0 0 auto;
+}
+.place-area-keys,
+.place-area-groups,
+.place-area-confirm,
+.place-pick-area-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
+.place-area-groups > p,
+.place-area-confirm > p,
+.place-pick-area-box > p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.place-area-keys .place-area-key,
+.place-area-groups .place-area-key,
+.place-area-confirm .place-area-key,
+.place-pick-area-box button {
+  flex: 1 1 auto;
+  min-width: 96px;
+}
+.place-area-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin: 4px 0 6px;
+  padding: 0 10px;
+  font: inherit;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 4px;
+}
+.place-hud .place-area-said {
+  color: var(--place-amber, #ffc94a);
+  font-weight: 600;
+}
+.place-people-kept {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.place-people-kept > span {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.place-hud .place-notice-act {
+  margin: 2px 2px 4px;
+  padding: 0 10px;
+}
+/* An alert's order key beside it: a desk's alone (on a phone it is in the alert's notice line, under its words). */
+.place-hud .place-alert-act {
+  display: none;
+}
+@media (min-width: 900px) {
+  .place-hud .place-alert-act {
+    display: flex;
+    flex: 0 0 auto;
+    min-width: 56px;
+    padding: 0 4px;
+  }
+}

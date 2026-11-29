@@ -36,6 +36,7 @@ import { lotWords, placeWho, siteOf } from "./placeplan.ts";
 import { raiseWords, stewardHead } from "./steward.ts";
 import { OWN_NAMES, hoursWords, isHours, prioWords } from "./placehours.ts";
 import { partyAsked } from "./placevisitors.ts";
+import { areaOrderWords } from "./placeareas.ts";
 
 /** The most orders a town's ledger keeps: the oldest let go first. */
 export const LEDGER_MOST = 60;
@@ -83,6 +84,8 @@ const PERSON_ORDERS: ReadonlySet<string> = new Set([
   "place.hours",
   "place.own",
   "place.healer",
+  // (Kept to an area, U16, those picked.)
+  "place.keep",
 ]);
 /** The answers a town may be held to, in words. */
 const ANSWER_WORDS: Readonly<Record<string, string>> = {
@@ -327,6 +330,12 @@ export function orderWords(
           : `Put a crew of ${num(args.hands) ?? "?"} to the work by your hand at ${lot(args.lot)}`,
         null,
       );
+    // (Allowed areas, U16: an area named and its lots, who keeps to one.)
+    case "place.area":
+    case "place.keep": {
+      const x = areaOrderWords(world, place, type, args);
+      return say(x.words, PAST.mood, x.many);
+    }
     case "town.ask":
       return args.kind === "first"
         ? say(

@@ -147,6 +147,12 @@ import {
   FURNISH,
   placeHandAt,
   type PlaceHandWork,
+  DANGER_WHILE,
+  placeIndoorsAct,
+  placeKeptFrom,
+  placeKeptName,
+  placeKeptOf,
+  placeKeptWords,
 } from "./place.ts";
 import { townRoster } from "./roster.ts";
 import { HOUR_WORDS, OWN_NAMES, OWN_WORDS, hourNow } from "./placehours.ts";
@@ -498,6 +504,26 @@ export function whyWords(world: World, place: Place, i: number): string {
           : now?.kind === HOURS.work
             ? `Their hours, as you set them, say work${run}, but no work is worth going to now: at home${going}`
             : `Kept to the hours you set them${going}`;
+    }
+    case WHY.kept: {
+      // (Kept to an area by your order, U16: where they meant to go, and what came of being kept from it.)
+      const x = placeKeptOf(world, place, i),
+        keep = x >= 0 ? place.areas!.keep[x]! : null,
+        name = placeKeptName(world, place, i),
+        from = placeKeptFrom(place, p.id[i]!),
+        to = name === null ? "an area" : name === "Indoors" ? "indoors" : `to ${name}`,
+        held = keep?.while ? ` ${DANGER_WHILE[keep.while]}` : "",
+        came =
+          from === null
+            ? "they keep within it"
+            : p.act[i] === ACT.visit
+              ? `${lotWords(place, from)} lies outside it, so they keep company at the nearest of it instead`
+              : from === p.work[i]
+                ? `their work at ${lotWords(place, from)} lies outside it, so it is not done, and they rest at home`
+                : `${lotWords(place, from)} lies outside it, so they stay at home`;
+      return keep
+        ? `Kept ${to} by your order${held}: ${came}${going}`
+        : `Their area is let go of: they go where they would from their next turn${going}`;
     }
     case WHY.herbs: {
       const h = placeHealer(place);
@@ -861,7 +887,13 @@ export function placeNotices(world: World, place: Place): PlaceNotice[] {
       level: number,
       words: string,
       hap: number,
-      at: { n?: number; lot?: number | null; id?: number | null; ref?: string | null },
+      at: {
+        n?: number;
+        lot?: number | null;
+        id?: number | null;
+        ref?: string | null;
+        act?: PlaceNotice["act"];
+      },
     ): void => {
       out.push({
         key,
@@ -873,6 +905,8 @@ export function placeNotices(world: World, place: Place): PlaceNotice[] {
         id: at.id ?? null,
         ref: at.ref ?? null,
         rare: rare(hap),
+        // (A key that gives an order at once, U16: the young kept indoors while a danger lasts.)
+        ...(at.act ? { act: at.act } : {}),
       });
     };
   let bleeding = 0,
@@ -936,6 +970,7 @@ export function placeNotices(world: World, place: Place): PlaceNotice[] {
       n: fire.fighting,
       lot: fire.lot,
       ref: fire.lot === AT.square ? null : placeLotRef(place.town, fire.lot),
+      act: placeIndoorsAct(place, "fire"),
     });
   if (place.matched.sieged)
     add(
@@ -944,7 +979,7 @@ export function placeNotices(world: World, place: Place): PlaceNotice[] {
       3,
       "A siege lies about the town: no one goes out to its fields",
       HAP.mustered,
-      { lot: AT.square },
+      { lot: AT.square, act: placeIndoorsAct(place, "siege") },
     );
   // (Raiders at the gate, its alarm raised, for the hour they stand there; and a brawl at its market, for an hour: U15.)
   for (const r of place.towns?.raids ?? [])
@@ -1554,6 +1589,9 @@ export function peopleSheet(
     most,
     only: onlyN,
     groups,
+    // (Its allowed areas, U16: for one order to those picked, and who keeps to which.)
+    areas: (place.areas?.list ?? []).map((x, k) => ({ k, name: x.name })),
+    kept: placeKeptWords(place),
     rows: shown.map((i) => {
       const needs = [0, 1, 2, 3].map((q) => p.needs[i * 4 + q]! / 65535),
         age = (place.t / DAY - p.born[i]!) / 365,
@@ -1600,6 +1638,7 @@ export function peopleSheet(
                 ? "held at their work by another order"
                 : null,
         group: keys ? keys.get(i)! : null,
+        kept: place.areas ? placeKeptName(world, place, i) : null,
       };
     }),
   };

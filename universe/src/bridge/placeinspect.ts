@@ -132,6 +132,8 @@ export type PlaceInspectPerson = {
    */
   readonly hours: string | null;
   readonly hoursWords: string;
+  /** U16. The area they are kept to, said (why, and what of their day it keeps them from), and its page (null: none). */
+  readonly kept: { readonly words: string; readonly ref: string } | null;
   readonly own: readonly (number | null)[];
   readonly healer: boolean;
   readonly healerNot: string | null;
@@ -1095,8 +1097,45 @@ export type PlaceInspectHistory = {
   readonly orders: readonly PlaceHistoryOrder[];
 };
 
+/**
+ * U16. A town's allowed areas: each named, its lots (lit on the town, each area its own shade: AREA_SHADES' place), who
+ * keeps to it and since when or for how long, each with Let go; the ready-made Indoors (their own home) likewise; the
+ * groups one can be kept to an area as (with how many each holds now); and the danger standing over the town now, where
+ * the young can be kept indoors for as long as it lasts. Asked once as it opens, and again after an order.
+ */
+export type PlaceInspectAreas = {
+  readonly kind: "areas";
+  readonly ref: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly sub: string;
+  readonly words: string;
+  readonly areas: readonly {
+    /** Its number (AREA_INDOORS, -1: Indoors), its name, its lots, and its lots said. */
+    readonly k: number;
+    readonly name: string;
+    readonly lots: readonly number[];
+    readonly lotsWords: string;
+    readonly kept: readonly {
+      readonly who: string;
+      readonly words: string;
+      /** For as long as a danger lasts, said, and the danger (null: for good). */
+      readonly while: string | null;
+      readonly danger: string | null;
+    }[];
+  }[];
+  readonly groups: readonly { readonly who: string; readonly name: string; readonly n: number }[];
+  readonly danger: { readonly key: string; readonly words: string } | null;
+  /** How many areas it may have, and why not more where it has them all (null: it may). */
+  readonly most: number;
+  readonly full: string | null;
+  /** What its head makes of it, where its head runs the town (null: you run it). */
+  readonly head: string | null;
+};
+
 export type PlaceInspect =
   | PlaceInspectPick
+  | PlaceInspectAreas
   | PlaceInspectFurnish
   | PlaceInspectHistory
   // (A fight seen in the street, U13: bridge/placefight.ts.)

@@ -161,6 +161,16 @@ export const LESSONS: readonly Lesson[] = [
     ways: HAND,
   },
   {
+    // (U16: a few lots named, and a group kept to them; the young indoors while a danger lasts.)
+    id: "areas",
+    title: "Keep them to an area",
+    words:
+      "📍 Allowed areas, among 🏘️ Town's pages: ➕ New area, tap its lots on the town, ✔ Done; then Keep… a group to it. Those kept go only there and home. In a fire or a siege, the alert's 🏠 key keeps the young indoors till it is over.",
+    show: '.place-area-make, .place-tab[data-tab="town"], .place-menu-key',
+    first: "Open 🏘️ Town at the foot first: Allowed areas is among its pages.",
+    ways: RUN,
+  },
+  {
     id: "build",
     title: "Put up a building",
     words:
@@ -277,7 +287,7 @@ export const LESSONS: readonly Lesson[] = [
     id: "town",
     title: "The town's own pages",
     words:
-      "🏘️ Town at the foot lists the town's own pages: below ground, its legends, its gate, its neighbours, its bound, its faith, what it lives on, its works and orders, its beasts, its court, its history. Each is a tap away.",
+      "🏘️ Town at the foot lists the town's own pages: below ground, its legends, its gate, its neighbours, its bound, its faith, what it lives on, its works and orders, its beasts, its court, its history, its allowed areas. Each is a tap away.",
     wordsBy: {
       watch:
         "The town's own pages, in ≡: below ground, its legends, its gate, its neighbours, its bound, its faith, what it lives on, its works and orders, its beasts, its history. Each is a tap away.",

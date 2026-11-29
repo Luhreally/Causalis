@@ -174,8 +174,8 @@ export const ANSWERED = { gate: 1, arms: 2, walls: 4 } as const;
 const AGAINST: ReadonlySet<PlaceStanding> = new Set(["war", "feud", "rivals"]);
 
 /**
- * U16's allowed areas, set where they are loaded: whether the town's young can be kept indoors as raiders come. Absent
- * (as now): no area can be set, and the answer is said to wait on them.
+ * U16's allowed areas, set where they are loaded (host/placeareas.ts): whether the town's young are kept indoors now, and
+ * so whether they can be kept so as raiders come. Absent: no area can be set, and the answer is said to wait on them.
  */
 export const TOWN_AREAS: { indoors: ((world: World, place: Place) => boolean) | null } = {
   indoors: null,
@@ -1166,10 +1166,11 @@ export function placeRaidPage(world: World, place: Place, ref: string): PlaceIns
       key: "indoors",
       icon: "🏠",
       label: "Keep the young indoors",
-      words: "The young kept within doors while raiders are about.",
+      words:
+        "The young kept within doors, their own home and nowhere else, till you let them go (among the town's Allowed areas). The timid and the young run indoors of themselves.",
       on: !!TOWN_AREAS.indoors?.(world, place),
-      order: null,
-      undo: null,
+      order: TOWN_AREAS.indoors ? { type: "place.keep", args: { who: "young", area: -1 } } : null,
+      undo: TOWN_AREAS.indoors ? { type: "place.keep", args: { who: "young", area: null } } : null,
       why: TOWN_AREAS.indoors
         ? null
         : "Not yet: it needs areas the town's people may be kept to, which cannot be set yet. The timid and the young run indoors of themselves.",

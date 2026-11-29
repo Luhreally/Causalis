@@ -106,6 +106,7 @@ import {
   PLACE_AT,
   PLACE_HOUR_SIGNS,
   placeFieldOf,
+  type PlaceNotice,
 } from "../bridge/index.ts";
 import {
   BANDS,
@@ -397,6 +398,11 @@ export const WHY = {
   watch: 35,
   /** U10: kept to the hours you set them, free or asleep at this hour (or at home in an hour of work too dark to work by). */
   hours: 36,
+  /**
+   * U16: kept to an area by your order: where they were going lies outside it, so they went to the lot of it nearest,
+   * or stayed at home (and work outside it is not done).
+   */
+  kept: 37,
 } as const;
 
 /**
@@ -1547,6 +1553,12 @@ export type Place = {
    * nothing raised or made by hand (a save from before U12 has none).
    */
   hand?: PlaceHand;
+  /**
+   * U16. Its allowed areas (PlaceAreas): a few named, each its lots, and who of it keeps to which. Kept with it and in its
+   * save, out of its world's hash; in its digest only where any is set; read where one of its people picks where to go
+   * (go), and only where anyone is kept to one. Absent: none set (a save from before U16 has none).
+   */
+  areas?: PlaceAreas;
 };
 
 /**
@@ -2598,12 +2610,14 @@ function setSaved(p: Place): Record<string, unknown> {
   if (p.owe?.some((x) => x > 0)) out.owe = [...p.owe];
   // (Its own hand, U12: kept only where anything is raised or made by it.)
   if (p.hand) out.hand = structuredClone(p.hand);
+  // (Its allowed areas, U16: kept only where any is set.)
+  if (p.areas) out.areas = structuredClone(p.areas);
   return out;
 }
 function setLoaded(
   raw: Record<string, unknown>,
-): Pick<Place, "hours" | "own" | "answers" | "owe" | "hand"> {
-  const out: Pick<Place, "hours" | "own" | "answers" | "owe" | "hand"> = {},
+): Pick<Place, "hours" | "own" | "answers" | "owe" | "hand" | "areas"> {
+  const out: Pick<Place, "hours" | "own" | "answers" | "owe" | "hand" | "areas"> = {},
     h = raw.hours as { id?: number[]; at?: string } | undefined;
   if (h?.id?.length && typeof h.at === "string") {
     const hours = new Map<number, Uint8Array>();
@@ -2632,6 +2646,22 @@ function setLoaded(
   const hd = raw.hand as Partial<PlaceHand> | undefined;
   if (hd && Array.isArray(hd.work) && Array.isArray(hd.homes) && Array.isArray(hd.things))
     out.hand = structuredClone({ work: hd.work, homes: hd.homes, things: hd.things });
+  // (A save from before U16 keeps none: no area set.)
+  const ar = raw.areas as Partial<PlaceAreas> | undefined;
+  if (ar && Array.isArray(ar.list) && Array.isArray(ar.keep))
+    out.areas = {
+      list: ar.list
+        .filter((x) => typeof x?.name === "string" && Array.isArray(x.lots))
+        .map((x) => ({ name: x.name, lots: x.lots.filter((l) => Number.isInteger(l)) })),
+      keep: ar.keep
+        .filter((x) => typeof x?.who === "string" && Number.isInteger(x.area))
+        .map((x) => ({
+          who: x.who,
+          area: x.area,
+          t: Number(x.t) || 0,
+          ...(x.while && PLACE_DANGERS.includes(x.while) ? { while: x.while } : {}),
+        })),
+    };
   return out;
 }
 /** U13. A place's fights as its save keeps them, made its own (a copy: the save's lists are not the place's). */
@@ -2861,6 +2891,18 @@ export function placeDigest(p: Place): string {
         .int(x.stuff)
         .int(x.brought);
     for (const x of [...p.hand.homes, -1, ...p.hand.things]) h.int(x);
+  }
+  // (Its allowed areas, U16: hashed only where any is set, so a place with none is told as it was.)
+  if (p.areas) {
+    for (const x of p.areas.list) {
+      h.string(x.name).int(x.lots.length);
+      for (const l of x.lots) h.int(l);
+    }
+    for (const x of p.areas.keep)
+      h.string(x.who)
+        .int(x.area)
+        .int(x.t)
+        .string(x.while ?? "");
   }
   h.string(p.ordered)
     .string(p.sited)
@@ -8200,6 +8242,9 @@ export function actWords(p: Place["people"], i: number): string {
 
 function go(place: Place, i: number, to: number, world: World | null = null): void {
   const p = place.people;
+  // (Kept to an area by your order, U16: where they go is asked of it here, where they pick it, and only where anyone of
+  // the town is kept to one.)
+  if (place.areas?.keep.length && world) to = keptTo(world, place, i, to);
   p.to[i] = to;
   let ticks = ticksBetween(place, p.at[i]!, to, i);
   // (A leg left lame, or bound while it mends, goes at a limp: by the legs they have left to go on.)
@@ -8420,6 +8465,8 @@ function tickCx(world: World, place: Place, f: Frame) {
     if (place.breaks || place.held) pruneGone(place);
     if (place.pins) prunePins(place);
     if (place.hours || place.own) pruneSet(place);
+    // (U16. Keepings set for a danger that is over, or of those gone, let go of.)
+    if (place.areas) areasDay(place);
     place.madeDay.fill(0);
     place.usedDay.fill(0);
     place.cameDay.fill(0);
@@ -9870,6 +9917,254 @@ export function placeZone(
 export function placeMeetFor(world: World, place: Place, home: number): number {
   const zones = ordersOf(world, place.town)?.zones;
   return zones?.length ? meetFor(place, zonesOf(place, zones), home) : AT.square;
+}
+
+// —— U16. Allowed areas ————————————————————————————————————————————————————————————————————————————————————————————
+
+/**
+ * U16. A town's allowed areas as you set them (host/placeareas.ts gives the orders and the pages): a few named, each a set
+ * of its lots (its square, PLACE_AT.square, among them where it is picked); and who keeps to which. A keeping is of a
+ * group of its people (`who`): "all" of them, "young" those not yet grown, "old" the grown who keep no trade (most of
+ * them old), "sick" those hurt or sick (abed, or up with a wound bound), a household ("h" and its key), or one of them
+ * ("p" and their number). Its area is its place in `list`, or AREA_INDOORS (their own home and nowhere else); `t` when it
+ * was set (the place's clock); `while` the danger it is set for as long as it lasts (absent: for good).
+ */
+export type PlaceAreas = {
+  list: { name: string; lots: number[] }[];
+  keep: PlaceKeep[];
+};
+export type PlaceKeep = { who: string; area: number; t: number; while?: PlaceDanger };
+/** U16. A danger a keeping is set for: a fire burning in the town (of a fire, fire from the sky or a raid), a siege about it. */
+export type PlaceDanger = "fire" | "siege";
+export const PLACE_DANGERS: readonly PlaceDanger[] = ["fire", "siege"];
+/** U16. The ready-made area: their own home. */
+export const AREA_INDOORS = -1;
+/** U16. Whether a danger stands over a place now. */
+export function placeDangerOn(place: Place, d: PlaceDanger): boolean {
+  return d === "fire" ? place.fire.length > 0 && place.t < place.fire[1]! : !!place.matched.sieged;
+}
+/**
+ * U16. A place's keepings as read once for each setting of them: the lots of each area, and the keepings of each group
+ * (of one by their number, of a household by its key; those set for a danger first), so one's area is a lookup or two
+ * where they pick where to go; and, as asked, the lot of an area nearest each place they were going, by the streets.
+ */
+type Kept = {
+  readonly of: PlaceAreas;
+  readonly grown: number;
+  readonly sets: readonly ReadonlySet<number>[];
+  readonly byId: ReadonlyMap<number, readonly number[]>;
+  readonly byHouse: ReadonlyMap<number, readonly number[]>;
+  readonly groups: Readonly<Record<"sick" | "young" | "old" | "all", readonly number[]>>;
+  readonly near: Map<number, number>;
+};
+const KEPT = new WeakMap<Place, Kept>();
+/** U16. Where each of a place's people last meant to go and were kept from (their number: the lot). Its view's own memory. */
+const SKIPPED = new WeakMap<Place, Map<number, number>>();
+function keptOf(world: World, place: Place): Kept {
+  const a = place.areas!,
+    was = KEPT.get(place);
+  if (was && was.of === a) return was;
+  const byId = new Map<number, number[]>(),
+    byHouse = new Map<number, number[]>(),
+    groups = {
+      sick: [] as number[],
+      young: [] as number[],
+      old: [] as number[],
+      all: [] as number[],
+    },
+    add = (m: Map<number, number[]>, key: number, k: number): void => {
+      const list = m.get(key);
+      if (list) list.push(k);
+      else m.set(key, [k]);
+    };
+  // (Those set for a danger first: while it lasts they come before one set for good.)
+  const order = a.keep
+    .map((_, k) => k)
+    .sort((x, y) => Number(!a.keep[x]!.while) - Number(!a.keep[y]!.while) || x - y);
+  for (const k of order) {
+    const who = a.keep[k]!.who;
+    if (who.charAt(0) === "p") add(byId, Number(who.slice(1)), k);
+    else if (who.charAt(0) === "h") add(byHouse, Number(who.slice(1)), k);
+    else if (who in groups) groups[who as keyof typeof groups].push(k);
+  }
+  const k: Kept = {
+    of: a,
+    grown: lifeOf(world).adulthood,
+    sets: a.list.map((x) => new Set(x.lots)),
+    byId,
+    byHouse,
+    groups,
+    near: new Map(),
+  };
+  KEPT.set(place, k);
+  return k;
+}
+/**
+ * U16. The keeping that holds for one of a place's people now (its place in Place.areas.keep; -1: none): the most
+ * particular of those that hold, one's own first, then their household's, then the sick's, the young's or the old's,
+ * then all of the town's. One set for a danger holds only while it lasts.
+ */
+export function placeKeptOf(world: World, place: Place, i: number): number {
+  if (!place.areas?.keep.length) return -1;
+  const k = keptOf(world, place),
+    p = place.people,
+    keep = place.areas.keep,
+    first = (list: readonly number[] | undefined): number => {
+      for (const x of list ?? []) {
+        const d = keep[x]!.while;
+        if (!d || placeDangerOn(place, d)) return x;
+      }
+      return -1;
+    },
+    young = (place.t / DAY - p.born[i]!) / 365 < k.grown;
+  let x = first(k.byId.get(p.id[i]!));
+  if (x < 0) x = first(k.byHouse.get(place.houses.key[p.house[i]!]!));
+  if (x < 0 && p.health[i]) x = first(k.groups.sick);
+  if (x < 0 && young) x = first(k.groups.young);
+  if (x < 0 && !young && occOf(p, i) === OCC.dependent) x = first(k.groups.old);
+  if (x < 0) x = first(k.groups.all);
+  return x;
+}
+/** U16. The name of the area one of a place's people is kept to now ("Indoors" for their own home; null: none). */
+export function placeKeptName(world: World, place: Place, i: number): string | null {
+  const x = placeKeptOf(world, place, i);
+  if (x < 0) return null;
+  const a = place.areas!.keep[x]!.area;
+  return a === AREA_INDOORS ? "Indoors" : (place.areas!.list[a]?.name ?? null);
+}
+/** U16. What each group a keeping is of is called, in a line ("the young"); of a household or one by name, the page says. */
+export const KEEP_GROUP_WORDS: Readonly<Record<string, string>> = {
+  all: "everyone",
+  young: "the young",
+  old: "the old",
+  sick: "the hurt and sick",
+};
+/** U16. How a keeping set for a danger is said: for as long as it lasts. */
+export const DANGER_WHILE: Readonly<Record<PlaceDanger, string>> = {
+  fire: "while the fire burns",
+  siege: "while the siege lies",
+};
+/** U16. Who of a place is kept to its areas, in a line for its People sheet (null: no one). */
+export function placeKeptWords(place: Place): string | null {
+  const keep = place.areas?.keep.filter((x) => !x.while || placeDangerOn(place, x.while));
+  if (!keep?.length) return null;
+  const name = (a: number) =>
+      a === AREA_INDOORS ? "indoors" : `to ${place.areas!.list[a]?.name ?? "an area"}`,
+    groups = keep
+      .filter((x) => KEEP_GROUP_WORDS[x.who])
+      .map(
+        (x) =>
+          `${KEEP_GROUP_WORDS[x.who]} kept ${name(x.area)}${x.while ? ` ${DANGER_WHILE[x.while]}` : ""}`,
+      ),
+    houses = keep.filter((x) => x.who.charAt(0) === "h").length,
+    ones = keep.filter((x) => x.who.charAt(0) === "p").length;
+  if (houses) groups.push(`${houses} ${houses === 1 ? "household" : "households"} kept to an area`);
+  if (ones) groups.push(`${ones} by name kept to an area`);
+  const line = groups.join("; ");
+  return `${line.charAt(0).toUpperCase()}${line.slice(1)}, by your order`;
+}
+/**
+ * U16. The key an alert of a danger gives (host/placeplan.ts placeNotices): the young kept indoors for as long as it lasts,
+ * where they are not so kept already (absent then).
+ */
+export function placeIndoorsAct(place: Place, d: PlaceDanger): PlaceNotice["act"] | undefined {
+  if (place.areas?.keep.some((x) => x.who === "young" && x.area === AREA_INDOORS && x.while === d))
+    return undefined;
+  return {
+    words: "Keep the young indoors",
+    type: "place.keep",
+    args: { who: "young", area: AREA_INDOORS, while: d },
+  };
+}
+/** U16. Where one of a place's people last meant to go and were kept from by their area (null: nowhere yet). */
+export function placeKeptFrom(place: Place, id: number): number | null {
+  return SKIPPED.get(place)?.get(id) ?? null;
+}
+/**
+ * U16. Where one goes, as their area lets them (go): where they meant to, if it lies in their area, or it is their own
+ * home, or nothing keeps them; else, for company or their games, the lot of their area nearest it by the streets; else
+ * their own home, where they rest (so work outside their area is not done). Not kept: one standing to arms where an order
+ * puts them, one held or at labour by the town's justice, one broken down (none of these goes where they choose).
+ */
+function keptTo(world: World, place: Place, i: number, to: number): number {
+  const p = place.people,
+    home = place.houses.home[p.house[i]!]!;
+  if (
+    to === home ||
+    p.act[i] === ACT.guard ||
+    p.why[i] === WHY.held ||
+    p.why[i] === WHY.labour ||
+    p.why[i] === WHY.broke
+  )
+    return to;
+  const x = placeKeptOf(world, place, i);
+  if (x < 0) return to;
+  const k = keptOf(world, place),
+    area = place.areas!.keep[x]!.area,
+    set = area >= 0 ? k.sets[area] : undefined;
+  if (set?.has(to)) return to;
+  let skipped = SKIPPED.get(place);
+  if (!skipped) SKIPPED.set(place, (skipped = new Map()));
+  skipped.set(p.id[i]!, to);
+  p.why[i] = WHY.kept;
+  if (p.act[i] === ACT.visit && set?.size) {
+    const key = (area + 1) * 8192 + to + 8;
+    let near = k.near.get(key);
+    if (near === undefined) {
+      let best = Infinity;
+      near = home;
+      for (const lot of set) {
+        const d = streetLength(place, to, lot);
+        if (d < best || (d === best && lot < near)) {
+          best = d;
+          near = lot;
+        }
+      }
+      k.near.set(key, near);
+    }
+    return near;
+  }
+  p.act[i] = ACT.idle;
+  return home;
+}
+/**
+ * U16. Those of a place kept to an area who stand or are going outside it as a keeping is set, sent where it lets them at
+ * once (keptTo), so none of them keeps at work or at the square outside it till their next turn. How many were sent.
+ * Asked by the order that sets a keeping, never by the tick.
+ */
+export function placeKeepNow(world: World, place: Place): number {
+  if (!place.areas?.keep.length) return 0;
+  const p = place.people;
+  let n = 0;
+  for (let i = 0; i < p.n; i++) {
+    const to = p.to[i]!,
+      now = keptTo(world, place, i, to);
+    if (now === to) continue;
+    go(place, i, now, world);
+    n++;
+  }
+  return n;
+}
+/**
+ * U16. A place's keepings at the day's turn: those set for a danger that is over let go of, and those of one gone from it
+ * or of a household no longer in it. Absent once it holds no area and no keeping.
+ */
+function areasDay(place: Place): void {
+  const a = place.areas!,
+    houses = new Set<number>();
+  for (let k = 0; k < place.houses.n; k++)
+    if (place.houses.members[k]! > 0) houses.add(place.houses.key[k]!);
+  const keep = a.keep.filter((x) => {
+    if (x.while && !placeDangerOn(place, x.while)) return false;
+    if (x.who.charAt(0) === "p") return placeIndexOf(place, Number(x.who.slice(1))) >= 0;
+    if (x.who.charAt(0) === "h") return houses.has(Number(x.who.slice(1)));
+    return true;
+  });
+  if (keep.length === a.keep.length) return;
+  if (!keep.length && !a.list.length) delete place.areas;
+  else place.areas = { list: a.list, keep };
+  // (Where those now let go meant to go is said no more.)
+  if (!place.areas?.keep.length) SKIPPED.delete(place);
 }
 /** A lot's floor as its grid lays it (O3): tiles a metre square, across and deep, less its yard, for a building over `lots`. */
 export function lotGrid(lots = 1): { w: number; d: number } {

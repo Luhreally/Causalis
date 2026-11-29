@@ -98,6 +98,8 @@ export type PlaceHistoryRange = (typeof PLACE_HISTORY_RANGES)[number];
  */
 export const placePickRef = (town: string, what: string): string => `plce:${town}|${what}`;
 export const placeFurnishRef = (town: string, lot: number): string => `plco:${town}:${lot + 3}`;
+/** U16. A town's allowed areas: each with its lots lit on the town, and who keeps to it. */
+export const placeAreasRef = (town: string): string => `plcu:${town}`;
 /** The town's own pages listed (U3: below ground, its legends, its gate, … each a tap away). */
 export const placeTownRef = (town: string): string => `plct:${town}`;
 /** A ref for a thing one of a town's people holds (O5: its own page), by its holder's number and its kind (one of each). */
@@ -196,6 +198,12 @@ export type PlaceNotice = {
   readonly lot: number | null;
   readonly id: number | null;
   readonly rare: number;
+  /** U16. An order a key on the alert gives at once, said (absent: none): "Keep the young indoors" in a fire or a siege. */
+  readonly act?: {
+    readonly words: string;
+    readonly type: string;
+    readonly args: Readonly<Record<string, unknown>>;
+  };
 };
 
 /** The trades an order can put hands to, in the order its shares are given (sim/town/managed.ts MANAGED_TRADES). */
@@ -224,6 +232,9 @@ export const PLACE_KEPT_ORDERS: ReadonlySet<string> = new Set([
   "place.raise",
   "place.furnish",
   "place.handwork",
+  // (Allowed areas, U16: an area named and its lots, and who keeps to one.)
+  "place.area",
+  "place.keep",
 ]);
 
 /**
@@ -283,6 +294,8 @@ export type PlacePersonRow = {
   readonly undraftable: string | null;
   /** The group they are under where the sheet is grouped (PlacePeopleSheet.groups' key; null: not grouped). */
   readonly group: number | null;
+  /** U16. The area they are kept to now, by name (null: none). */
+  readonly kept: string | null;
 };
 /** How the People sheet can be ordered (U5): what wants the eye most, by name, by mood, by age, by trade. */
 export const PEOPLE_SORTS = ["eye", "name", "mood", "age", "trade"] as const;
@@ -340,6 +353,9 @@ export type PlacePeopleSheet = {
   readonly only: readonly number[];
   /** The groups its rows are under, in their order, each with how many of all that match it holds. */
   readonly groups: readonly { readonly key: number; readonly name: string; readonly n: number }[];
+  /** U16. Its allowed areas, by their number and name, for an order to those picked; and who is kept to which, said. */
+  readonly areas: readonly { readonly k: number; readonly name: string }[];
+  readonly kept: string | null;
 };
 /** One good on its Stocks sheet. */
 export type PlaceStockRow = {

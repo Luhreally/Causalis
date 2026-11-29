@@ -38,6 +38,7 @@ import type {
   PlaceInspectLot,
   PlaceInspectPick,
   PlaceInspectFurnish,
+  PlaceInspectAreas,
   PlaceInspectPerson,
   PlaceNamed,
   PlaceNeed,
@@ -54,6 +55,7 @@ import { captioned } from "./place-hud.ts";
 import { glossaryEl, helpFootEl } from "./place-guide.ts";
 import { lineChart, linesChart, type ChartOptions } from "./chart.ts";
 import { NO_HOURS, hoursStrip } from "./place-hours.ts";
+import { PlaceAreasPage } from "./place-areas.ts";
 import { courtEl, fightEl } from "./place-fight.ts";
 import { neighboursEl, raidEl } from "./place-towns.ts";
 import type { VillagePlan } from "../bridge/index.ts";
@@ -168,6 +170,8 @@ export class PlaceInspector {
   private raising: string | null = null;
   /** U12. On the picker's page: what a tap on a lot not lit was told (null: none yet). */
   private pickSaid: string | null = null;
+  /** U16. The allowed areas page: its lots picked on the town, its keys (its owner lights the lots). */
+  readonly areas = new PlaceAreasPage();
   private drawn = "";
   private pictured = "";
   /** Whether orders may be given (by hand or by its head: not in a town watched). */
@@ -221,6 +225,11 @@ export class PlaceInspector {
   >();
 
   constructor(root: HTMLElement) {
+    // (U16. The areas page drawn again as its picking or its keys change.)
+    this.areas.redraw = () => {
+      this.drawn = "";
+      this.redraw();
+    };
     this.handle.title = "Taller or shorter";
     this.handleWords();
     this.handle.onclick = () =>
@@ -394,6 +403,7 @@ export class PlaceInspector {
       this.following,
       this.raising,
       this.pickSaid,
+      x.kind === "areas" ? this.areas.state() : "",
     ]);
     if (key === this.drawn) return;
     this.drawn = key;
@@ -487,6 +497,7 @@ export class PlaceInspector {
       );
     } else if (x.kind === "pick") this.pickPage(x);
     else if (x.kind === "furnish") this.furnishPage(x);
+    else if (x.kind === "areas") this.areasPage(x);
     else this.lot(x);
   }
 
@@ -531,6 +542,16 @@ export class PlaceInspector {
           el("p", "place-insp-why place-insp-reason", "🏛 They run the town as its head."),
           k,
         );
+        body.push(row);
+      }
+      // (Kept to an area by your order, U16: why, and its page a tap away.)
+      if (x.kept) {
+        const kept = x.kept,
+          row = el("div", "place-insp-whyline place-insp-keptline"),
+          k = el("button", "place-insp-whykey place-insp-keptkey", "Areas ▸");
+        k.setAttribute("aria-label", "Open the allowed areas");
+        k.onclick = () => this.onInspect(kept.ref);
+        row.append(el("p", "place-insp-why place-insp-reason", `📍 ${kept.words}`), k);
         body.push(row);
       }
     }
@@ -2612,6 +2633,15 @@ export class PlaceInspector {
       body.push(el("p", "place-insp-label", "Nearest the square"), box);
     }
     this.body.replaceChildren(...body);
+  }
+
+  /** U16. The allowed areas page (ui/place-areas.ts draws its body). */
+  private areasPage(x: PlaceInspectAreas): void {
+    this.picture(x);
+    const title = `${x.icon} ${x.name}`;
+    if (this.title.textContent !== title) this.title.textContent = title;
+    this.sub.textContent = x.sub;
+    this.body.replaceChildren(...this.areas.body(x, this.orders));
   }
 
   /** U12. A home's or a building's things made by your hand: what is made, what is being made, what can be made. */
