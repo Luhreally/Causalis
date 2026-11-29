@@ -2166,6 +2166,159 @@ for (const view of [
     "no overlay once put away",
   );
 
+  // Built by hand (U12): Build's Pick a lot lights every open lot on the town; a tap on a lit one opens its raise there,
+  // asking with what it takes; one not lit says why; a home raised, a room furnished, each page with its Back.
+  {
+    const pickKind = () => k<string>('document.querySelector(".place-insp")?.dataset.kind ?? ""');
+    /** Of the points given, those a finger meets the town's ground at (not under the HUD). */
+    const onGround = (spots: { x: number; y: number }[]) =>
+      k<{ x: number; y: number }[]>(
+        `${JSON.stringify(spots)}.filter((s) => document.elementFromPoint(s.x, s.y)?.tagName === "CANVAS")`,
+      );
+    await k('globalThis.causalis.place.inspectHeight("peek")');
+    await press('.place-tab[data-tab="build"]', "the Build tab, for a home by your hand");
+    await until("the Build sheet", async () => (await shown(".place-pick-home")) > 0, 8000);
+    const keys = await k<number[]>(
+      '[...document.querySelectorAll(".place-pick-lot")].filter((e) => e.getBoundingClientRect().height > 0).map((e) => Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height))',
+    );
+    check(
+      keys.length > 0 && keys.every((x) => x >= 44),
+      `Build's Pick a lot keys 44 px: ${keys.join(", ")}`,
+    );
+    await press(".place-pick-home", "🏠 Pick a lot, for a home");
+    await until(
+      "the picker's lots lit",
+      async () => (await k<number>("globalThis.causalis.place.picking()?.lit ?? 0")) > 0,
+      10000,
+    );
+    await page.waitForTimeout(1200);
+    const picked = await k<{
+      what: string;
+      lit: number;
+      fits: number;
+      spots: { i: number; x: number; y: number }[];
+      misses: { x: number; y: number; lot: number }[];
+      ms: number;
+    } | null>("globalThis.causalis.place.picking()");
+    say(
+      `picker: ${picked?.lit ?? 0} lots lit for ${picked?.fits ?? 0} places, ${picked?.spots.length ?? 0} on the screen; laid in ${picked?.ms.toFixed(2) ?? "?"} ms`,
+    );
+    check((await pickKind()) === "pick", "the picker's page open");
+    check((picked?.lit ?? 0) > 0, "the picker lights the lots a home fits");
+    check(
+      (await k<number>("globalThis.causalis.place.overlaid().lots")) === (picked?.lit ?? -1),
+      "the lots lit are the ones it fits, no more",
+    );
+    await look("23-pick-home", "the picker, the lots a home fits lit on the town");
+    // (A lot not lit: told why, on the picker's page, and the picker stays.)
+    const miss = (await onGround(picked?.misses ?? []))[0];
+    if (miss) {
+      await tap(miss.x, miss.y);
+      await page.waitForTimeout(600);
+      const said = await text(".place-pick-said");
+      check(
+        (await pickKind()) === "pick" && /^Lot \d+: .{8,}/.test(said),
+        `a tap on a lot not lit says why: "${said}"`,
+      );
+      await look("23b-pick-unlit", "the picker, a lot not lit told why");
+    } else say("no lot not lit on the screen to tap");
+    // (A lit lot: its page, the raise asking with what it takes before its key.)
+    const lit = (await onGround(picked?.spots ?? []))[0];
+    check(!!lit, "a lit lot on the screen to tap");
+    if (lit) {
+      await tap(lit.x, lit.y);
+      await until("the lit lot's page", async () => (await pickKind()) === "lot", 8000);
+      await page.waitForTimeout(600);
+      check(
+        (await k<number>("globalThis.causalis.place.overlaid().lots")) === 0,
+        "the lights put away as the lot's page opens",
+      );
+      const ask = await text(".place-insp-raise-sure");
+      check(
+        (await shown(".place-insp-raise-yes")) === 1 && /^Raise a home here\?/.test(ask),
+        `a tap on a lit lot opens its raise there, asking: "${ask}"`,
+      );
+      const sure = await k<number[]>(
+        '[...document.querySelectorAll(".place-insp-raise-yes, .place-insp-raise-no")].map((e) => Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height))',
+      );
+      check(
+        sure.length === 2 && sure.every((x) => x >= 44),
+        `its Raise and Cancel 44 px: ${sure.join(", ")}`,
+      );
+      await look("23c-pick-raise", "a lit lot's page, its raise asked");
+      // (Back: to the picker, its lots lit again.)
+      await press(".place-insp-back", "‹ Back to the picker");
+      await until("the picker again", async () => (await pickKind()) === "pick", 8000);
+      await until(
+        "its lots lit again",
+        async () => (await k<number>("globalThis.causalis.place.overlaid().lots")) > 0,
+        8000,
+      );
+      check((await pickKind()) === "pick", "Back from the lot's page comes to the picker, lit");
+      await press(".place-insp-ahead", "Forward to the lot's page");
+      await until("the lot's page again", async () => (await pickKind()) === "lot", 8000);
+    }
+    // (Raised, from its page's list as a tap would: the home going up by the town's own hands.)
+    const at = await k<number | null>(
+      `globalThis.causalis.client.query({ type: "place.inspect", args: { ref: ${JSON.stringify(town.ref)}, of: ${JSON.stringify(`plce:${town.ref}|home`)} } }).then((x) => x?.fits?.[0] ?? null, () => null)`,
+    );
+    if (at !== null) {
+      await k(`globalThis.causalis.place.inspect(${JSON.stringify(`plcl:${town.ref}:${at + 3}`)})`);
+      await until("the open lot's page", async () => (await pickKind()) === "lot", 8000);
+      await page.waitForTimeout(500);
+      if ((await shown(".place-insp-raise-home")) > 0) {
+        await press(".place-insp-raise-home", "Raise here, a home by your hand");
+        await page.waitForTimeout(400);
+        if ((await shown(".place-insp-raise-yes")) > 0)
+          await press(".place-insp-raise-yes", "Raise, the home by your hand");
+        await until("the home going up", async () => (await shown(".place-insp-hand")) > 0, 10000);
+        check(
+          /raising a home|going up by your hand/i.test(await text(".place-insp-hand")),
+          `the home going up, on its page: "${await text(".place-insp-hand")}"`,
+        );
+        check((await shown(".place-insp-handwork")) === 1, "its Stop the work key");
+        await look("23d-hand-home", "a home going up by your hand");
+      } else say(`nothing offered on lot ${at} now`);
+    }
+    // (A room furnished: a home's Its things ▸, its page, a thing made, Back to the home.)
+    const homeLot = await k<number | null>(
+      `globalThis.causalis.client.query({ type: "place.overlay", args: { ref: ${JSON.stringify(town.ref)}, of: "room" } }).then((o) => o?.lots?.find((l) => /^[1-9]/.test(l.words))?.lot ?? null)`,
+    );
+    if (homeLot !== null) {
+      await k(
+        `globalThis.causalis.place.inspect(${JSON.stringify(`plcl:${town.ref}:${homeLot + 3}`)})`,
+      );
+      await until("a home's page", async () => (await shown(".place-insp-furnish")) > 0, 8000);
+      await press(".place-insp-furnish", "🪑 Its things ▸");
+      await until("its things' page", async () => (await pickKind()) === "furnish", 8000);
+      await page.waitForTimeout(500);
+      say(`its things: ${(await text(".place-insp-body")).slice(0, 300)}`);
+      await look("23e-furnish", "a home's things, what can be made");
+      if ((await shown(".place-furnish-make")) > 0) {
+        await press(".place-furnish-make", "Make, a thing for the home");
+        await until(
+          "the thing being made",
+          async () => /Being made/.test(await text(".place-insp-body")),
+          10000,
+        );
+        check(/Being made/.test(await text(".place-insp-body")), "a thing being made for the home");
+        await look("23f-furnished", "a home's things, one being made");
+      } else say("nothing the town holds enough for, to make for this home");
+      await press(".place-insp-back", "‹ Back to the home's page");
+      await until("the home's page again", async () => (await pickKind()) === "lot", 8000);
+      check((await pickKind()) === "lot", "Back from its things comes to the home's page");
+    } else say("no home lived in, to furnish");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    check(
+      (await k<number>("globalThis.causalis.place.overlaid().lots")) === 0 &&
+        (await k<unknown>("globalThis.causalis.place.picking()")) === null,
+      "the picker draws nothing once shut",
+    );
+    if ((await shown(".place-sheet-shut")) > 0)
+      await press(".place-sheet-shut", "the sheet's close, after building by hand");
+  }
+
   // The people bar's pins in the town's People sheet (asked 2026-11-26: "people i have pinned from that town should be in
   // the people tab"): one of its people pinned on the bar and one pinned who is no one of it; the Pinned chip first,
   // the one of it first in All, marked, followed in full; the other greyed under the chip; each let go of by its key.

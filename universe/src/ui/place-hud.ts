@@ -17,6 +17,7 @@
 import {
   PEOPLE_ONLY,
   PLACE_TRADES,
+  placePickRef,
   type PeopleGroup,
   type PeopleOnly,
   type PeopleSort,
@@ -3072,20 +3073,47 @@ export class PlaceHud {
         body.push(b);
       }
     }
+    // (U12. A home by your hand, on a lot you pick: every open lot lit on the town. The town's own, not asked of its world.)
+    {
+      const row = el("div", "place-line place-build-row place-build-home"),
+        pick = el("button", "place-order place-pick-lot place-pick-home", "🏠 Pick a lot"),
+        words = el("span", "place-line-words");
+      pick.setAttribute(
+        "aria-label",
+        "Pick a lot for a home: every open lot lights up on the town",
+      );
+      pick.onclick = () => this.onOpen(placePickRef(o.town, "home"));
+      words.append(
+        el("span", "place-row-name", "🏠 A home, by your hand"),
+        el(
+          "span",
+          "place-row-what",
+          "On an open lot you pick: the town's willing grown build it, and those without a roof move in first",
+        ),
+      );
+      row.append(words, pick);
+      body.push(row);
+    }
     body.push(el("h3", "place-sub", `Can be raised now (${o.raises.length})`));
     if (!o.raises.length)
       body.push(el("p", "place-more", "Nothing, now: see below for why each is not."));
     for (const r of o.raises) {
       const row = el("div", "place-line place-build-row"),
+        keys = el("span", "place-build-keys"),
         go = el("button", "place-order", "Raise"),
+        // (U12. Where: the lots it fits lit on the town, a tap on one raising it there.)
+        pick = el("button", "place-order place-pick-lot", "Pick a lot"),
         words = el("span", "place-line-words");
-      go.setAttribute("aria-label", `Raise ${r.name}`);
+      go.setAttribute("aria-label", `Raise ${r.name}, where the town sites it`);
       go.onclick = () => this.onOrder("town.ask", { kind: "raise", what: r.what });
+      pick.setAttribute("aria-label", `Pick the lots for ${r.name}: those it fits light up`);
+      pick.onclick = () => this.onOpen(placePickRef(o.town, r.what));
       words.append(
         el("span", "place-row-name", `${r.icon} ${r.name}`),
         el("span", "place-row-what", r.note),
       );
-      row.append(words, go);
+      keys.append(go, pick);
+      row.append(words, keys);
       body.push(row);
     }
     if (o.no.length) {

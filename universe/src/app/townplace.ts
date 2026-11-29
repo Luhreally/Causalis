@@ -34,6 +34,7 @@ import {
   type PlaceNotice,
   type PlaceInspect,
   type PlaceInspectHelp,
+  type PlaceInspectPick,
   type PlaceOverlay,
   type PlaceWatch,
   type PlaceChronicle,
@@ -162,6 +163,19 @@ export type PlaceFlow = {
    * `on` false, its parties as its place tells them again.
    */
   gateFolkTry(on?: boolean): boolean;
+  /**
+   * U12. The picker open (the look tools): what it raises, how many lots it lights and places it fits, where the lit lots
+   * stand on the screen, and what lighting them cost when it opened (ms); null where it is shut.
+   */
+  picking(): {
+    what: string;
+    lit: number;
+    fits: number;
+    spots: { i: number; x: number; y: number; shade: number }[];
+    /** Points of the screen over lots it does not light, a few, with the lot under each (for a tap told why not). */
+    misses: { x: number; y: number; lot: number }[];
+    ms: number;
+  } | null;
 };
 
 /** The eye over a town entered (world units; as a life's: app/life.ts): a few homes across. */
@@ -206,6 +220,13 @@ const EYE_NEAR = 9,
   NIGHT_TO = 5,
   HURRY_PACE = 3600;
 
+/** The town's own orders by your hand (U12): kept in it only, as the hours are, but no lesson of the hours. */
+const HAND_ORDERS: ReadonlySet<string> = new Set([
+  "place.raise",
+  "place.furnish",
+  "place.handwork",
+]);
+
 export function installPlace(d: PlaceDeps): PlaceFlow {
   // (What the mode's chrome costs the page: its alerts, clock and sky as a frame is told, its ring and name each frame.)
   let uiMs = 0,
@@ -239,6 +260,74 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
   }
   // (Its overlay on the lots' ground in the scene, read again each second while it is shown; its words by the pointer.)
   const overlay = new PlaceOverlayLayer(d.village);
+  /**
+   * U12. The picker: the lots a raise fits lit on the lots' ground (the overlay's own layer, render/towntint.ts), green
+   * where it clears no home and amber where it does, laid once as its page is told and put away as the page is left: it
+   * draws nothing while shut, and nothing of it is reckoned a frame. Each lit lot's place among those laid, to the first
+   * lot it raises from; and what a lot not lit was told, for a tap on it.
+   */
+  let picking: {
+    x: PlaceInspectPick;
+    at: number[];
+    ms: number;
+  } | null = null;
+  const PICK_SHADES: readonly (readonly [number, number, number])[] = [
+    [0.3, 0.9, 0.45],
+    [1, 0.72, 0.2],
+  ];
+  const pickShow = (x: PlaceInspectPick | null): void => {
+    if (!x) {
+      if (picking) d.village.tintShow([], []);
+      picking = null;
+      return;
+    }
+    if (picking && JSON.stringify(picking.x) === JSON.stringify(x)) return;
+    const t0 = performance.now();
+    // (The lens's overlay put away: one reading on the ground at a time. The eye drawn back over the town, as for one.)
+    if (hud.lens) hud.setLens(null);
+    if (!picking) {
+      d.rig.follow = null;
+      d.rig.flyTo(
+        { target: { x: 0, y: 0, z: 0 }, distance: EYE_NEAR * EYE_OVERLAY, pitch: EYE_PITCH },
+        0.8,
+      );
+    }
+    const lots: { x: number; z: number; yaw: number; w: number; d: number; shade: number }[] = [],
+      at: number[] = [];
+    for (let k = 0; k + 1 < x.fits.length; k += 2)
+      for (let q = x.fits[k]!; q < x.fits[k]! + x.lots; q++) {
+        const box = d.village.townLotBox(q);
+        if (!box) continue;
+        lots.push({ ...box, shade: x.fits[k + 1]! > 0 ? 1 : 0 });
+        at.push(x.fits[k]!);
+      }
+    d.village.tintShow(lots, PICK_SHADES as [number, number, number][]);
+    picking = { x, at, ms: performance.now() - t0 };
+  };
+  /** U12. A few points of the screen over lots not lit (the look tools only: a coarse sweep, asked, never a frame). */
+  const pickMisses = (): { x: number; y: number; lot: number }[] => {
+    const out: { x: number; y: number; lot: number }[] = [],
+      w = window.innerWidth,
+      h = window.innerHeight;
+    for (let gy = 1; gy < 24 && out.length < 12; gy++)
+      for (let gx = 1; gx < 12 && out.length < 12; gx++) {
+        const x = (gx * w) / 12,
+          y = (gy * h) / 24;
+        if (d.village.tintPick(x, y) !== null) continue;
+        const thing = d.townThing(x, y),
+          lot = thing?.kind === "civic" ? thing.at : thing?.kind === "lot" ? thing.lot : -1;
+        if (lot >= 0) out.push({ x, y, lot });
+      }
+    return out;
+  };
+  /** U12. A place the picker lit chosen: that raise opened on its lot's page, asking with what it takes. */
+  const picked = (at: number): void => {
+    const p = picking;
+    if (!p || !town) return;
+    const ref = placeLotRef(town, at);
+    inspect(ref);
+    inspector.raiseAt(`${ref}|${p.x.what}|${at}`);
+  };
   let stopOverlay: (() => void) | null = null;
   marks.append(overlay.tip, ...bubbles, ring, tag);
   addEventListener(
@@ -290,6 +379,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     /** The sites it had in hand when last told, and when its plan was last read again for them (the page's clock, ms). */
     sited = "",
     replanned = 0,
+    /** U12. The lots of its homes raised by your hand as last told (null: none told yet since it was entered). */
+    built: string | null = null,
     /** How it is run (the place's own to keep: asked on entering). */
     mode: PlaceMode = "hand";
   const watch = installWatch({
@@ -484,6 +575,12 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
           if (f.managed && (f.unsettled > 0 || f.sites.length > 0)) void settle();
         }
         sites(f);
+        // (Its homes raised by your hand, U12: the town drawn again when one comes to stand, or is let go.)
+        if ((f.built ?? "") !== built) {
+          const was = built;
+          built = f.built ?? "";
+          if (was !== null && town) void d.reload(town);
+        }
       },
     );
   };
@@ -696,7 +793,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     stopInspect = null;
     if (
       ref &&
-      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|folk|person):/.test(
+      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|plce|plco|folk|person):/.test(
         ref,
       )
     ) {
@@ -704,6 +801,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       return;
     }
     d.pages.close();
+    // (U12. The picker's lights put away as its page is left: a tap on a lit lot, Back, or anything else opened.)
+    if (!ref?.startsWith("plce:")) pickShow(null);
     // (Back: another opened over one shown is a step to go back by; the first opened keeps where the eye began; closed,
     // none is kept.)
     // (Opened anew by any way, the map, a sheet's row, a thought's source, a name, an alert: nothing ahead to go
@@ -733,7 +832,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       return;
     }
     const id = placedId(ref);
-    if (/^plc[ligbwyafcmsvhnqzxdrtkjp]:/.test(ref)) choose(null);
+    if (/^plc[ligbwyafcmsvhnqzxdrtkjpeo]:/.test(ref)) choose(null);
     else if (id !== null) choose(id);
     // (Any page but one of its people opens at half the screen on a phone, U3: at a peek it was cut mid-sentence. Not over
     // a sheet open, whose place it would take, nor from an alert, whose words are told above a peek.)
@@ -769,8 +868,15 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
         }
         if (x?.kind === "person" && chosen !== x.id) choose(x.id);
         if (answered === null && x) answered = Math.round(performance.now() - askedAt);
+        // (The picker's lots lit as its page is told, U12.)
+        if (x?.kind === "pick") timed(() => pickShow(x));
         timed(() => inspector.show(x));
       };
+    // (The picker is asked once as it opens, U12, never again while it stands: what fits is read off the town as it is.)
+    if (asked.startsWith("plce:")) {
+      void d.client.query<PlaceInspect | null>(query).then(told, () => undefined);
+      return;
+    }
     // (Asked at once, then kept: a subscription's first answer waits on the host's round of them.)
     void d.client.query<PlaceInspect | null>(query).then(told, () => undefined);
     stopInspect = d.client.subscribe<PlaceInspect | null>(query, INSPECT_EVERY, told);
@@ -1125,6 +1231,9 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       // (Lessons done by it, G1.)
       if (type === "place.zone" && args.zone !== null) hud.lesson("zone");
       if (type === "town.ask" && args.kind === "raise") hud.lesson("build");
+      // (By your hand, U12: a home raised, a thing made.)
+      if (type === "place.raise") hud.lesson("home");
+      if (type === "place.furnish") hud.lesson("furnish");
       if (!byHead) ordersLearned(type, args);
       noted(type, args, byHead);
       ordered();
@@ -1176,7 +1285,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
    */
   const ordersLearned = (type: string, args: Record<string, unknown>): void => {
     if (type === "place.prio") hud.lesson("prio");
-    if (PLACE_KEPT_ORDERS.has(type) && type !== "place.answer") hud.lesson("hours");
+    if (PLACE_KEPT_ORDERS.has(type) && !HAND_ORDERS.has(type) && type !== "place.answer")
+      hud.lesson("hours");
     if (type === "place.bill") hud.lesson("bills");
     if (type === "place.draft" && args.at !== null) hud.lesson("draft");
     if (type === "place.gate" || type === "place.answer") hud.lesson("gate");
@@ -1210,6 +1320,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     town = null;
     d.rig.dragLetsGo = false;
     sited = "";
+    built = null;
     ran("hand");
     inspect(null);
     framed = false;
@@ -1349,6 +1460,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
   hud.onGo = goTo;
   hud.onWhy = (id) => town && inspect(placeWhyRef(town, id));
   hud.onLens = (lens) => {
+    // (An overlay turned on takes the lots' ground from the picker's lights, U12: the picker's page then lights nothing.)
+    if (lens) pickShow(null);
     const was = overlay.on;
     stopOverlay?.();
     stopOverlay = null;
@@ -1397,6 +1510,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
   inspector.onBack = () => goBack();
   inspector.onAhead = () => goAhead();
   inspector.onInspect = (ref) => inspect(ref);
+  inspector.onPicked = (at) => picked(at);
   inspector.plan = d.plan;
   inspector.lotAt = (lot) => lotPoint(lot);
   inspector.onPage = (ref) => void d.pages.open(ref);
@@ -1540,6 +1654,27 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       // game's, whose chrome is away. Found by the look: a tap beside one of its people opened its land's page.)
       const plan = d.plan();
       if (!body || !plan || plan.ref !== town) return true;
+      // (The picker open, U12: a lit lot opens its raise there; one not lit is told why not, on the picker's page.)
+      if (picking && inspector.ref?.startsWith("plce:")) {
+        const i = d.village.tintPick(x, y);
+        if (i !== null && picking.at[i] !== undefined) {
+          picked(picking.at[i]!);
+          return true;
+        }
+        const thing = d.townThing(x, y),
+          lot = thing?.kind === "civic" ? thing.at : thing?.kind === "lot" ? thing.lot : -1,
+          code = lot >= 0 ? picking.x.lit.charCodeAt(lot) - 97 : -1;
+        inspector.pickTold(
+          lot < 0
+            ? "Not a lot of the town: tap a lit one."
+            : code >= 0
+              ? `Lot ${lot}: ${picking.x.whys[code] ?? "it does not fit there"}.`
+              : lot >= picking.x.lit.length
+                ? `Lot ${lot}: it lies past the town as it is laid.`
+                : `Lot ${lot}: it fits; tap its light.`,
+        );
+        return true;
+      }
       // The nearest of the place's own people within a fingertip (of those the plan draws, never one of the town
       // view's own figures drawn beside them).
       let person: (typeof plan.people)[number] | undefined,
@@ -1658,6 +1793,17 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     },
     inspectHeight: (h) => inspector.setHeight(h),
     overlaid: () => ({ lots: d.village.tintCount, spots: d.village.tintSpots() }),
+    picking: () =>
+      picking
+        ? {
+            what: picking.x.what,
+            lit: d.village.tintCount,
+            fits: picking.x.fits.length / 2,
+            spots: d.village.tintSpots(),
+            misses: pickMisses(),
+            ms: picking.ms,
+          }
+        : null,
     gateFolk: () => {
       const v = gate?.told ?? [],
         out = {

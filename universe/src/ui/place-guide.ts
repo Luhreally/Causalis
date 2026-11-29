@@ -170,6 +170,26 @@ export const LESSONS: readonly Lesson[] = [
     ways: HAND,
   },
   {
+    // (U12: a home on a lot you pick, every lot it fits lit on the town.)
+    id: "home",
+    title: "Raise a home",
+    words:
+      "On Build, 🏠 Pick a lot beside A home lights every open lot on the town. Tap a lit one, then Raise: the town's willing grown build it, and those without a roof move in first.",
+    show: ".place-pick-home",
+    first: "Open Build at the foot first: A home is at its top.",
+    ways: HAND,
+  },
+  {
+    // (U12: things for a home or building, made by the town's hands and read at the day's turn.)
+    id: "furnish",
+    title: "Furnish a room",
+    words:
+      "On a home's or a building's page, Its things ▸ lists what the town can make for it: a bed, a chair, a rug and more. Each takes what the town holds, and cheers those who live or work there.",
+    show: ".place-insp-furnish",
+    first: "Tap a home or a building in the town first: Its things ▸ is on its page.",
+    ways: HAND,
+  },
+  {
     id: "prio",
     title: "Say who works first",
     words:

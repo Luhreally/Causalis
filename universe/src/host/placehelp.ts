@@ -256,6 +256,47 @@ export const HELP: Readonly<Record<string, Help>> = {
       "Look inside.",
       "Make it a meeting place or keep it clear.",
       "Stop its work, or post the guard here.",
+      "On an open lot, raise a home by your hand; on a home or building, Its things ▸ to furnish it.",
+    ],
+  },
+  "page:pick": {
+    title: "Where to raise it",
+    what: "Every lot of the town it fits is lit on the town: a home on any open lot, a building on lots in step with its size, under no other building.",
+    numbers: [
+      ["Green", "It fits there and clears no one's home."],
+      [
+        "Amber",
+        "It fits there, but clears the homes of the households on those lots: said before you raise it.",
+      ],
+      [
+        "Days",
+        "How long its crew takes at their usual hours, at the least: they also fetch what it is built of.",
+      ],
+    ],
+    can: [
+      "Tap a lit lot on the town: its page opens with the raise there, and what it takes, before the key.",
+      "Tap a lot not lit: the page says why it does not fit there.",
+      "‹ Back or × puts the lights away.",
+    ],
+  },
+  "page:furnish": {
+    title: "Its things",
+    what: "What the town has made for this home or building by your hand, what is being made, and what more it can make.",
+    numbers: [
+      [
+        "+1 mood",
+        "What a thing is worth to the mood of those who live or work there, read at each one's day's turn. All of a lot's at most +4.",
+      ],
+      ["A bed", "A bed more under its roof: one fewer sleeps on the floor, so its room is better."],
+      [
+        "Takes",
+        "What it takes of the town's stores (taken as you give the order) and of its land (fetched by its crew).",
+      ],
+    ],
+    can: [
+      "Make: the town's willing grown make it, one thing at a time here.",
+      "A person's Why? and Mood tabs say what their home's things give them.",
+      "‹ Back goes to the building's page.",
     ],
   },
   "page:inside": {
@@ -489,6 +530,12 @@ export const GLOSSARY: readonly {
     line: "A wound not yet dressed loses blood every ten minutes, until a healer or one of their own dresses it.",
   },
   {
+    key: "byhand",
+    word: "By your hand",
+    line: "Raised or made by the town's own people because you picked it: a home on a lot you chose, a thing for a home or building. Kept with the town only.",
+    finds: /by your hand/i,
+  },
+  {
     key: "chronicle",
     word: "Chronicle",
     line: "The town's days told: at each day's turn in a town watched, the day's few most telling happenings, the rarest first, each a tap from where it was.",
@@ -596,6 +643,12 @@ export const GLOSSARY: readonly {
     finds: /\bledger\b/i,
   },
   {
+    key: "lit",
+    word: "Lit lots",
+    line: "Where you pick a raise, the lots it fits are lit: green, or amber where it clears homes. Tap one to raise it there; one not lit says why not.",
+    finds: /\blit\b/i,
+  },
+  {
     key: "lot",
     word: "Lot",
     line: "A plot of the town's ground with a number: a home, a workshop, a field's edge, or bare.",
@@ -622,6 +675,12 @@ export const GLOSSARY: readonly {
     word: "Not heeding orders",
     line: "Below the red tick on the mood bar a person no longer does as they are told, till their mood comes up.",
     finds: /heeding orders|heed orders|follow orders|doing as they are told/i,
+  },
+  {
+    key: "openlot",
+    word: "Open lot",
+    line: "A lot of the town's plan with nothing on it: no home, no building, no ash. A home can be raised there by your hand.",
+    finds: /open lot|lies open/i,
   },
   {
     key: "overlay",
@@ -682,6 +741,12 @@ export const GLOSSARY: readonly {
     key: "take",
     word: "Taking over",
     line: "An order of yours on a matter the head had set: the head leaves it to you from then, and says so in the Log. Give back on their desk returns it.",
+  },
+  {
+    key: "things",
+    word: "Things",
+    line: "A bed, chair, rug, hanging, shrine or long table made by your hand for a home or building: a little to the mood of those there, at their day's turn.",
+    finds: /its things|furnish/i,
   },
   {
     key: "thread",

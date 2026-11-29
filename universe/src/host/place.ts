@@ -119,6 +119,8 @@ import {
   HEAL_DAYS,
   HEAL_TENDED,
   HOLDS,
+  HOME_MONTHS,
+  GOOD_MATTER,
   MEMBERS,
   OUR_STATURE,
   anatomyOf,
@@ -488,6 +490,11 @@ export const HAP = {
   gate: 44,
   /** Seized by a strange mood (P8): they made a masterwork, `a` the lot it is kept at. */
   inspired: 45,
+  /** U12: moved with their household into a home raised by your hand (`a`: its lot; `b`: the home they left, -1 none). */
+  handHome: 46,
+  /** U12: made a thing for a home or building by your hand (`a`: its lot; `b`: FURNISH's place); and a home raised. */
+  handMade: 47,
+  handRaised: 48,
 } as const;
 /** On a gate's line (HAP.gate): those who asked to live in the town turned away, its gate shut to them by order. */
 export const GATE_TURNED = 1 << 20;
@@ -549,6 +556,9 @@ const HAP_WORDS = [
   "was caught stealing by the watch",
   "came to the gate",
   "was seized by a strange mood",
+  "moved with their household into a home raised by your hand",
+  "made a thing for a building, by your hand",
+  "raised a home, by your hand",
 ];
 
 /** The place's draws: through the world's Rng, on a stream no registry holds (it is no part of the ruleset's identity). */
@@ -1242,7 +1252,144 @@ export type Place = {
    */
   answers?: Map<string, number>;
   owe?: number[];
+  /**
+   * U12. What the town raises and makes by your hand (PlaceHand): homes on lots you pick, and things made for its homes
+   * and buildings. Kept with it and in its save, out of its world's hash; in its digest only where any is set. Absent:
+   * nothing raised or made by hand (a save from before U12 has none).
+   */
+  hand?: PlaceHand;
 };
+
+/**
+ * U12. Work the town does by your hand at a lot: a home raised (`what` -1, at `level`), or one of FURNISH's things made
+ * for what stands there (`what` its place in FURNISH). It is a site of the place's own, worked as one is (PlaceSite's
+ * columns: `n` is -1, no asking of its world's behind it): a crew of its grown put to it, bringing what it is built of
+ * from outside the town a load at a time, building it in at the site's rate. `need` is all it takes, in thousandths of
+ * a tick of work (as `ticks` counts it); `hands` the crew it is given (0: stopped by your order).
+ */
+export type PlaceHandWork = {
+  readonly n: number;
+  readonly lot: number;
+  readonly what: number;
+  readonly level: number;
+  readonly need: number;
+  /** When it was given (the place's clock). */
+  readonly t: number;
+  hands: number;
+  ticks: number;
+  from: number;
+  stuff: number;
+  brought: number;
+};
+/**
+ * U12. The town's own hand, kept with it: the work under way, in the order given (one at a time at a lot, the first given
+ * first); the homes it raised by your hand that stand, three numbers each (the lot, its level, when it was done); and
+ * the things it made by your hand, three each (the lot, FURNISH's place, when it was done).
+ */
+export type PlaceHand = {
+  work: PlaceHandWork[];
+  homes: number[];
+  things: number[];
+};
+/**
+ * U12. What the town can make for one of its homes or buildings by your hand: a small set, each of what the town holds
+ * (its stores' goods, taken as the work is given: `goods`, units of the market's measure) and of what its land gives
+ * outside the town (`kg` of timber, or of stone for a shrine, brought in by its crew a load at a time, as a site's is:
+ * the town's stores keep no timber or stone, its land's do). Each takes the work a site's bill gives so much stuff (the
+ * world's own: SITE_TONNES a person-month), and two hands. A bed is a bed more under a home's roof (its room: NeedsDay);
+ * each other thing is `worth` to the mood of those whose home it is, or who work there, at their day's turn, and all of a
+ * lot's together at most FURNISH_MOST (est.: as much as a home's room to spare gives, roomTerm's most). One of each a lot,
+ * but beds, up to BEDS_MOST.
+ */
+export const FURNISH = [
+  {
+    key: "bed",
+    icon: "🛏️",
+    name: "A bed",
+    words: "a bed more under its roof, so one fewer sleeps on the floor",
+    kg: 30,
+    goods: [[G.wool, 3]],
+    worth: 0,
+    home: true,
+    hall: false,
+  },
+  {
+    key: "chair",
+    icon: "🪑",
+    name: "A chair by the hearth",
+    words: "a seat of timber and hide by the fire",
+    kg: 10,
+    goods: [[G.hides, 1]],
+    worth: 1,
+    home: true,
+    hall: true,
+  },
+  {
+    key: "rug",
+    icon: "🧶",
+    name: "A rug",
+    words: "a woven rug on the floor, warm underfoot",
+    kg: 0,
+    goods: [[G.wool, 4]],
+    worth: 1,
+    home: true,
+    hall: true,
+  },
+  {
+    key: "hanging",
+    icon: "🎏",
+    name: "A hanging",
+    words: "a cloth hung on the wall, something to rest the eye on",
+    kg: 0,
+    goods: [[G.clothing, 2]],
+    worth: 1,
+    home: true,
+    hall: true,
+  },
+  {
+    key: "shrine",
+    icon: "🕯️",
+    name: "A shrine",
+    words: "a niche of stone with a lamp and a bowl, for its own rites",
+    kg: 40,
+    goods: [[G.pottery, 1]],
+    worth: 1,
+    home: true,
+    hall: true,
+  },
+  {
+    key: "table",
+    icon: "🍽️",
+    name: "A long table",
+    words: "a table for those who work there to eat and talk at",
+    kg: 40,
+    goods: [],
+    worth: 1,
+    home: false,
+    hall: true,
+  },
+] as const satisfies readonly {
+  key: string;
+  icon: string;
+  name: string;
+  words: string;
+  kg: number;
+  goods: readonly (readonly [number, number])[];
+  worth: number;
+  home: boolean;
+  hall: boolean;
+}[];
+/** U12. The most a lot's things are worth to a mood together, and the most beds made for one home by hand. */
+export const FURNISH_MOST = 4,
+  BEDS_MOST = 4;
+/**
+ * U12. Hands a home raised by hand is given, and at most (a crew of four: est., the grown of a household and two of its
+ * neighbours); the hands a thing is made by. A home takes the months its level takes (HOME_MONTHS) of a crew of
+ * HOME_HANDS at its work share.
+ */
+export const HOME_HANDS = 4,
+  HAND_MOST = 12,
+  FURNISH_HANDS = 2;
 
 /**
  * U9. What a place's day's turn keeps of it, a list each, in this order: the day; its people; the days its food lasts them
@@ -2148,10 +2295,14 @@ function setSaved(p: Place): Record<string, unknown> {
   if (p.answers?.size)
     out.answers = [...p.answers.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
   if (p.owe?.some((x) => x > 0)) out.owe = [...p.owe];
+  // (Its own hand, U12: kept only where anything is raised or made by it.)
+  if (p.hand) out.hand = structuredClone(p.hand);
   return out;
 }
-function setLoaded(raw: Record<string, unknown>): Pick<Place, "hours" | "own" | "answers" | "owe"> {
-  const out: Pick<Place, "hours" | "own" | "answers" | "owe"> = {},
+function setLoaded(
+  raw: Record<string, unknown>,
+): Pick<Place, "hours" | "own" | "answers" | "owe" | "hand"> {
+  const out: Pick<Place, "hours" | "own" | "answers" | "owe" | "hand"> = {},
     h = raw.hours as { id?: number[]; at?: string } | undefined;
   if (h?.id?.length && typeof h.at === "string") {
     const hours = new Map<number, Uint8Array>();
@@ -2176,6 +2327,10 @@ function setLoaded(raw: Record<string, unknown>): Pick<Place, "hours" | "own" | 
       a.filter((x) => typeof x[0] === "string" && x[1]).map((x) => [x[0], x[1]]),
     );
   if (Array.isArray(raw.owe)) out.owe = [...(raw.owe as number[])];
+  // (A save from before U12 keeps none: nothing raised or made by hand.)
+  const hd = raw.hand as Partial<PlaceHand> | undefined;
+  if (hd && Array.isArray(hd.work) && Array.isArray(hd.homes) && Array.isArray(hd.things))
+    out.hand = structuredClone({ work: hd.work, homes: hd.homes, things: hd.things });
   return out;
 }
 /** U10. Those with hours or the town's own work set who are gone from it, let go of (each day, where any is set). */
@@ -2310,6 +2465,21 @@ export function placeDigest(p: Place): string {
     for (const [k, v] of [...p.answers.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)))
       h.string(k).int(v);
   if (p.owe?.some((x) => x > 0)) for (const x of p.owe) h.int(x);
+  // (Its own hand, U12: hashed only where anything is raised or made by it, so a place with none is told as it was.)
+  if (p.hand) {
+    for (const x of p.hand.work)
+      h.int(x.lot)
+        .int(x.what)
+        .int(x.level)
+        .int(x.need)
+        .int(x.t)
+        .int(x.hands)
+        .int(x.ticks)
+        .int(x.from)
+        .int(x.stuff)
+        .int(x.brought);
+    for (const x of [...p.hand.homes, -1, ...p.hand.things]) h.int(x);
+  }
   h.string(p.ordered)
     .string(p.sited)
     .string(p.plague)
@@ -4080,7 +4250,12 @@ function rehome(world: World, place: Place, f: Frame, cause: number): number[] {
       to = Math.min(fab.next, from + 4096),
       levels = to > from ? levelsOf(fab, from, to) : null;
     for (; k < sorted.length && sorted[k]! < from + 4096; k++)
-      if (!levels || sorted[k]! >= to || levels[sorted[k]! - from]! < 0) gone.add(sorted[k]!);
+      if (
+        (!levels || sorted[k]! >= to || levels[sorted[k]! - from]! < 0) &&
+        // (U12. A home raised by your hand stands though the town's plan has none there.)
+        placeHandHome(place, sorted[k]!) < 0
+      )
+        gone.add(sorted[k]!);
   }
   if (!gone.size && !sheltering.length && !roofless.length) return [];
   const orders = managedOf(world)?.get(place.town),
@@ -4671,6 +4846,8 @@ function crewSites(world: World, place: Place, f: Frame): void {
       note(place, HAP.uncrew, p.id[i]!);
     };
   for (const x of place.sites) want.set(x.lot, asks[x.n]?.work?.hands ?? 0);
+  // (U12. The work by your hand at each lot: the first given there, with the hands you gave it.)
+  if (place.hand) for (const x of place.hand.work) if (!want.has(x.lot)) want.set(x.lot, x.hands);
   for (let i = 0; i < p.n; i++) {
     if (p.bound[i] !== BOUND_SITE) continue;
     if (!want.has(p.work[i]!)) release(i);
@@ -4681,14 +4858,17 @@ function crewSites(world: World, place: Place, f: Frame): void {
     const crew = have.get(lot) ?? [];
     while (crew.length > n) release(crew.pop()!);
     if (crew.length >= n) continue;
-    const free: number[] = [];
+    const free: number[] = [],
+      handLot = !!place.hand?.work.some((x) => x.lot === lot);
     for (let i = 0; i < p.n; i++)
       if (
         // (Held by no order; or only to the trade their priorities name, which say besides whether they build.)
         (!p.bound[i] || (p.bound[i]! < BOUND_ARMS - 1 && !!prios?.has(p.id[i]!))) &&
         !p.ill[i] &&
         CREW_FROM.includes(occOf(p, i)) &&
-        ageOf(p, i, place.t) >= f.life.adulthood
+        ageOf(p, i, place.t) >= f.life.adulthood &&
+        // (U12. Work by your hand is taken up by the willing: none too low in mood to heed an order.)
+        (!handLot || p.mood[i]! >= MOOD_UNHEEDING)
       )
         free.push(i);
     // (Those set to building first, by how high; one set never to build is not taken. Then its fields' hands, as before.)
@@ -4721,6 +4901,340 @@ function crewSites(world: World, place: Place, f: Frame): void {
       const site = place.sites.find((x) => x.lot === lot);
       if (site) byHead(place, `site:${site.n}`);
     }
+  }
+}
+
+// —— Your hand (U12) ——————————————————————————————————————————————————————————————————————————————————————————————
+
+/** U12. The work by your hand under way at a lot: the first given there (undefined: none). */
+export function placeHandAt(place: Place, lot: number): PlaceHandWork | undefined {
+  return place.hand?.work.find((x) => x.lot === lot);
+}
+/** U12. A home raised by your hand standing on a lot: its level (-1: none stands). */
+export function placeHandHome(place: Place, lot: number): number {
+  const homes = place.hand?.homes;
+  if (homes)
+    for (let k = 0; k + 2 < homes.length; k += 3) if (homes[k] === lot) return homes[k + 1]!;
+  return -1;
+}
+/** U12. The things made by your hand for a lot, and those going up there: FURNISH's places, made first. */
+export function placeHandThings(place: Place, lot: number): { made: number[]; going: number[] } {
+  const made: number[] = [],
+    going: number[] = [],
+    hand = place.hand;
+  if (hand) {
+    for (let k = 0; k + 2 < hand.things.length; k += 3)
+      if (hand.things[k] === lot) made.push(hand.things[k + 1]!);
+    for (const x of hand.work) if (x.lot === lot && x.what >= 0) going.push(x.what);
+  }
+  return { made, going };
+}
+/** Whether lot x lies in one of a fabric's open runs (taken once and open again: fallen, razed, passed over; no ash). */
+function openAt(f: { readonly open: readonly number[] }, x: number): boolean {
+  const o = f.open;
+  let lo = 0,
+    hi = o.length >> 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (o[2 * mid + 1]! <= x) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < o.length >> 1 && o[2 * lo]! <= x;
+}
+/**
+ * U12. Why a home cannot be raised by your hand on a lot (null: it can): it must be a lot of the town as it is laid,
+ * open (no home of the town's on it, no building standing or going up over it, its ground not in ash: the fabric's own
+ * open runs), and none of yours there already. A lot of the plan is laid off its water and its streets, beside no other
+ * (bridge/town.ts townLots), so a home on it sits on its lot as the town's own do.
+ */
+export function placeHomeProblem(world: World, place: Place, lot: number): string | null {
+  const f = townsOf(world).get(place.town);
+  if (!f) return "the town has no plan of lots";
+  if (!Number.isInteger(lot) || lot < 0) return "it is no lot of the town's";
+  if (lot >= f.next) return "it lies past the town as it is laid";
+  if (placeHandHome(place, lot) >= 0) return "a home raised by your hand stands there";
+  if (placeHandAt(place, lot)) return "a home is going up there by your hand";
+  if (levelsOf(f, lot, lot + 1)[0]! >= 0) return "a home of the town's stands there";
+  const year = Math.floor(place.t / YEAR);
+  if (
+    place.bldgs.lot.includes(lot) ||
+    f.civics.some((c) => (c.fell === null || c.fell > year) && c.at <= lot && lot < c.at + c.lots)
+  )
+    return "another building stands there, or is going up";
+  if (!openAt(f, lot)) return "its ground lies in ash, not to be built on yet";
+  return null;
+}
+/**
+ * U12. The level a home raised by your hand on a lot is raised at: the town's own homes about it, the level most of its
+ * block stands at, else the nearest block's that has homes, else a hut. (What its land builds now, as its neighbours are.)
+ */
+export function placeHandLevel(world: World, place: Place, lot: number): number {
+  const f = townsOf(world).get(place.town);
+  if (!f || f.next <= 0) return 0;
+  const block = Math.floor(lot / 8);
+  for (let d = 0; d < 16; d++)
+    for (const b of d ? [block - d, block + d] : [block]) {
+      const from = b * 8,
+        to = Math.min(f.next, from + 8);
+      if (from < 0 || from >= to) continue;
+      const count = new Map<number, number>();
+      for (const v of levelsOf(f, from, to)) if (v >= 0) count.set(v, (count.get(v) ?? 0) + 1);
+      let best = -1;
+      for (const [v, n] of count)
+        if (best < 0 || n > count.get(best)! || (n === count.get(best) && v < best)) best = v;
+      if (best >= 0) return best;
+    }
+  return 0;
+}
+/** U12. Ticks of work a home of a level takes by hand (thousandths): its level's months of HOME_HANDS at their work share. */
+export const handHomeNeed = (level: number): number =>
+  (HOME_MONTHS[level] ?? 3) * HOME_HANDS * TICKS_PM * 1000;
+/** The weight of a unit of each good (kg: rules/matter.ts GOOD_MATTER's), for what a thing is made of. */
+const GOOD_KG: readonly number[] = GOODS.map((g) => GOOD_MATTER[g.id]?.unitKg ?? 1);
+/** U12. A thing's weight in all (grams): what its land gives and what the town's stores give of it. */
+export function handThingGrams(k: number): number {
+  const x = FURNISH[k]!;
+  let g = x.kg * 1000;
+  for (const [good, n] of x.goods) g += n * (GOOD_KG[good] ?? 1) * 1000;
+  return g;
+}
+/** U12. Ticks of work a thing takes by hand (thousandths): its weight built in at a site's rate (SITE_USE a tick). */
+export const handThingNeed = (k: number): number => Math.ceil(handThingGrams(k) / SITE_USE) * 1000;
+
+/** U12. The work given by your hand put in the town's order, and its crews made up. */
+function handGiven(world: World, place: Place, x: PlaceHandWork): void {
+  (place.hand ??= { work: [], homes: [], things: [] }).work.push(x);
+  crewSites(world, place, frameOf(world, place.cell));
+}
+/** U12. A home raised by your hand on a lot (why not, or null): a site of the town's own, with so many hands. */
+export function placeHandRaise(
+  world: World,
+  place: Place,
+  lot: number,
+  hands: number = HOME_HANDS,
+): string | null {
+  const why = placeHomeProblem(world, place, lot);
+  if (why) return why;
+  const level = placeHandLevel(world, place, lot);
+  handGiven(world, place, {
+    n: -1,
+    lot,
+    what: -1,
+    level,
+    need: handHomeNeed(level),
+    t: place.t,
+    hands: Math.max(1, Math.min(HAND_MOST, Math.round(hands))),
+    ticks: 0,
+    from: place.t,
+    stuff: 0,
+    brought: 0,
+  });
+  return null;
+}
+/**
+ * U12. What a lot can be furnished as (null: it cannot): a home (one a household lives in, or a home of the town's or of
+ * your hand standing), or a building of the town's standing (not a site, not the square or the fields).
+ */
+export function placeFurnishable(world: World, place: Place, lot: number): "home" | "hall" | null {
+  if (lot < 0) return null;
+  const b = bldgAt(place, lot);
+  if (b > 0) return place.bldgs.site[b] ? null : "hall";
+  if (placeHandHome(place, lot) >= 0) return "home";
+  if (place.houses.home.some((x, h) => x === lot && place.houses.members[h]! > 0)) return "home";
+  const f = townsOf(world).get(place.town);
+  return f && lot < f.next && levelsOf(f, lot, lot + 1)[0]! >= 0 ? "home" : null;
+}
+/** U12. Why a thing cannot be made for a lot by your hand now (null: it can). */
+export function placeFurnishProblem(
+  world: World,
+  place: Place,
+  lot: number,
+  k: number,
+): string | null {
+  const x = FURNISH[k];
+  if (!x) return "no such thing";
+  const as = placeFurnishable(world, place, lot);
+  if (!as)
+    return placeHandAt(place, lot)?.what === -1
+      ? "the home is still going up"
+      : "nothing stands there to furnish";
+  if (as === "home" && !x.home)
+    return `${x.name.toLowerCase()} is for a building's hall, not a home`;
+  if (as === "hall" && !x.hall) return `${x.name.toLowerCase()} is for a home, not a building`;
+  const { made, going } = placeHandThings(place, lot),
+    has = [...made, ...going].filter((y) => y === k).length;
+  if (has >= (k === 0 ? BEDS_MOST : 1))
+    return k === 0
+      ? `it has ${BEDS_MOST} beds made by your hand already`
+      : `it has ${x.name.toLowerCase()} already`;
+  const held = placeStocks(place);
+  for (const [good, n] of x.goods)
+    if (held[good]! < n * MICRO)
+      return `the town holds ${Math.floor(held[good]! / MICRO)} of the ${n} ${GOODS[good]!.name} it takes`;
+  return null;
+}
+/**
+ * U12. A thing made for a lot by your hand (why not, or null): what it takes of the town's stores taken now, from its
+ * market first, then its other buildings and the square (as the month's matching takes from them, matchStocks); its
+ * timber or stone brought in by its crew, as a site's is.
+ */
+export function placeHandFurnish(
+  world: World,
+  place: Place,
+  lot: number,
+  k: number,
+): string | null {
+  const why = placeFurnishProblem(world, place, lot, k);
+  if (why) return why;
+  const x = FURNISH[k]!,
+    { bldgs } = place,
+    store = buildingOf(place, ["market"]),
+    order = [store, ...bldgs.lot.map((_, b) => b).filter((b) => b !== store)];
+  let grams = 0;
+  for (const [good, n] of x.goods) {
+    let want = n * MICRO;
+    for (const b of order) {
+      const take = Math.min(bldgs.stock[b * GOOD_COUNT + good]!, want);
+      bldgs.stock[b * GOOD_COUNT + good]! -= take;
+      want -= take;
+      if (want <= 0) break;
+    }
+    grams += n * (GOOD_KG[good] ?? 1) * 1000;
+  }
+  const need = handThingNeed(k);
+  handGiven(world, place, {
+    n: -1,
+    lot,
+    what: k,
+    level: -1,
+    need,
+    t: place.t,
+    hands: FURNISH_HANDS,
+    ticks: 0,
+    from: place.t,
+    // (What the stores gave lies at the site at once; a thing of theirs alone has nothing fetched from outside.)
+    stuff: x.kg > 0 ? grams : (need / 1000) * SITE_USE,
+    brought: 0,
+  });
+  return null;
+}
+/** U12. The hands at the work by your hand at a lot set (0: stopped), or why not. */
+export function placeHandHands(
+  world: World,
+  place: Place,
+  lot: number,
+  hands: number,
+): string | null {
+  const x = placeHandAt(place, lot);
+  if (!x) return "nothing is going up there by your hand";
+  x.hands = Math.max(0, Math.min(HAND_MOST, Math.round(hands)));
+  crewSites(world, place, frameOf(world, place.cell));
+  return null;
+}
+
+/**
+ * U12. The work by your hand looked to on the hour: what is done stands (a home, its households moved in; a thing, in
+ * its place) and is told in the log, by one of its crew; the next at its lot taken up, and the crews made up.
+ */
+function handHour(world: World, place: Place): void {
+  const hand = place.hand!,
+    p = place.people;
+  let done = false;
+  for (let k = 0; k < hand.work.length; k++) {
+    const x = hand.work[k]!;
+    if (x.ticks < x.need || hand.work.findIndex((y) => y.lot === x.lot) !== k) continue;
+    let by = 0;
+    for (let i = 0; i < p.n && !by; i++)
+      if (p.bound[i] === BOUND_SITE && p.work[i] === x.lot) by = p.id[i]!;
+    if (x.what < 0) {
+      hand.homes.push(x.lot, x.level, place.t);
+      if (by) note(place, HAP.handRaised, by, x.lot, x.level);
+      handHouse(world, place, x.lot);
+    } else {
+      hand.things.push(x.lot, x.what, place.t);
+      if (by) note(place, HAP.handMade, by, x.lot, x.what);
+    }
+    hand.work.splice(k--, 1);
+    done = true;
+  }
+  if (done) crewSites(world, place, frameOf(world, place.cell));
+}
+/**
+ * U12. Households moved into a home raised by your hand, as many as its beds hold: those without a roof first, the largest
+ * that fits first (as the head's "house the roofless" looks to them first); then, while it has room, a household of the
+ * most crowded of the town's homes (the fewest beds a head, as the day's turn read them), never the last of its home.
+ */
+function handHouse(world: World, place: Place, lot: number): void {
+  const h = place.houses,
+    p = place.people,
+    level = placeHandHome(place, lot),
+    nd = needsDay(world, place),
+    day = Math.floor(place.t / DAY);
+  let left = HOLDS[level] ?? 5;
+  for (let k = 0; k < h.n; k++) if (h.home[k] === lot) left -= h.members[k]!;
+  const under = new Map<number, number>();
+  for (let k = 0; k < h.n; k++)
+    if (h.members[k]! > 0) under.set(h.home[k]!, (under.get(h.home[k]!) ?? 0) + 1);
+  const roofless: number[] = [],
+    crowded: number[] = [];
+  for (let k = 0; k < h.n; k++) {
+    if (h.members[k]! <= 0 || h.home[k] === lot) continue;
+    if (h.home[k]! < 0) roofless.push(k);
+    else if ((nd.room[k] ?? 1) < 1 && (under.get(h.home[k]!) ?? 0) > 1) crowded.push(k);
+  }
+  roofless.sort((a, b) => h.members[b]! - h.members[a]! || a - b);
+  crowded.sort(
+    (a, b) => (nd.room[a] ?? 1) - (nd.room[b] ?? 1) || h.members[b]! - h.members[a]! || a - b,
+  );
+  for (const k of [...roofless, ...crowded]) {
+    if (left <= 0) break;
+    if (h.members[k]! > left) continue;
+    if (h.home[k]! >= 0 && (under.get(h.home[k]!) ?? 0) <= 1) continue;
+    const old = h.home[k]!;
+    under.set(old, (under.get(old) ?? 1) - 1);
+    h.home[k] = lot;
+    h.fresh[k] = day;
+    left -= h.members[k]!;
+    let told = false;
+    for (let i = 0; i < p.n; i++) {
+      if (p.house[i] !== k) continue;
+      if (!told) note(place, HAP.handHome, p.id[i]!, lot, old);
+      told = true;
+      if (p.work[i] === old) p.work[i] = lot;
+      if (p.at[i] === old && !p.eta[i]) p.at[i] = p.to[i] = lot;
+    }
+  }
+  layLots(world, place);
+}
+/**
+ * U12. The homes raised by your hand looked to at the day's turn: one the town has since raised a home of its own on is
+ * its own now (its households stay); one a building of the town's has come over is cleared, its households rehoused as
+ * any whose home is cleared are (rehome); one standing empty takes in those without a roof, or the most crowded.
+ */
+function handDay(world: World, place: Place, f: Frame): void {
+  const hand = place.hand!,
+    fab = townsOf(world).get(place.town),
+    year = Math.floor(place.t / YEAR);
+  if (!fab || !hand.homes.length) return;
+  let cleared = false;
+  const keep: number[] = [];
+  for (let k = 0; k + 2 < hand.homes.length; k += 3) {
+    const lot = hand.homes[k]!,
+      own = lot < fab.next && levelsOf(fab, lot, lot + 1)[0]! >= 0,
+      under =
+        place.bldgs.lot.includes(lot) ||
+        fab.civics.some(
+          (c) => (c.fell === null || c.fell > year) && c.at <= lot && lot < c.at + c.lots,
+        );
+    if (under) cleared = true;
+    if (!own && !under) keep.push(lot, hand.homes[k + 1]!, hand.homes[k + 2]!);
+  }
+  hand.homes = keep;
+  if (cleared) rehome(world, place, f, CAUSE.none);
+  for (let k = 0; k + 2 < hand.homes.length; k += 3) {
+    const lot = hand.homes[k]!;
+    if (!place.houses.home.some((x, h) => x === lot && place.houses.members[h]! > 0))
+      handHouse(world, place, lot);
   }
 }
 
@@ -6396,6 +6910,9 @@ export const COND = {
   rite: 15,
   /** P7: one of rank (a leader by trade, one of its realm's key figures): a hall befitting it, or none, as their people hold rank. */
   rank: 16,
+  /** U12: the things made by your hand for their home, and for the building they work in (FURNISH: read at the day's turn). */
+  homeThings: 17,
+  workThings: 18,
 } as const;
 /**
  * P7. What the town gives its faith and its rank, read once a day a place: its land's faith (sim/belief) and how devout and
@@ -6562,6 +7079,8 @@ type NeedsDay = {
   readonly fine: Int8Array;
   /** U9. Those of its households with no roof, counted as its homes are gone through (absent: a reading kept from a save). */
   readonly bare?: number;
+  /** U12. What the things made by your hand at each lot are worth to a mood (handSnug; absent: none made). */
+  readonly snug?: ReadonlyMap<number, number>;
 };
 const NEEDS_DAY = new WeakMap<Place, NeedsDay>();
 /**
@@ -6582,12 +7101,22 @@ function needsDayOf(world: World, place: Place): NeedsDay {
     const lot = houses.home[p.house[i]!]!;
     if (lot >= 0) sleepers.set(lot, (sleepers.get(lot) ?? 0) + 1);
   }
-  const beds = new Map<number, number>();
+  const beds = new Map<number, number>(),
+    hand = place.hand;
   if (fab)
     for (const lot of sleepers.keys()) {
       const level = lot < fab.next ? levelsOf(fab, lot, lot + 1)[0]! : -1;
       beds.set(lot, level >= 0 ? (HOLDS[level] ?? 5) : 0);
     }
+  // (U12. A home raised by your hand holds as many as its level's; a bed made by hand is a bed more under its roof.)
+  if (hand) {
+    for (let k = 0; k + 2 < hand.homes.length; k += 3)
+      if (sleepers.has(hand.homes[k]!) && !beds.get(hand.homes[k]!))
+        beds.set(hand.homes[k]!, HOLDS[hand.homes[k + 1]!] ?? 5);
+    for (let k = 0; k + 2 < hand.things.length; k += 3)
+      if (hand.things[k + 1] === 0 && beds.get(hand.things[k]!))
+        beds.set(hand.things[k]!, beds.get(hand.things[k]!)! + 1);
+  }
   let bare = 0;
   for (let h = 0; h < n; h++) {
     const lot = houses.home[h]!,
@@ -6617,7 +7146,28 @@ function needsDayOf(world: World, place: Place): NeedsDay {
         }
       }
   }
-  return { day: Math.floor(place.t / DAY), room, seen, fine, bare };
+  return {
+    day: Math.floor(place.t / DAY),
+    room,
+    seen,
+    fine,
+    bare,
+    ...(hand?.things.length ? { snug: handSnug(hand, place.t) } : {}),
+  };
+}
+/**
+ * U12. What the things made by your hand at each lot are worth to a mood, together (FURNISH's worth, beds none: a bed
+ * is room), at most FURNISH_MOST: read at the day's turn with its homes' comfort (NeedsDay), from the place's own hand.
+ */
+function handSnug(hand: PlaceHand, by: number): Map<number, number> {
+  const out = new Map<number, number>();
+  for (let k = 0; k + 2 < hand.things.length; k += 3) {
+    // (Those made by the moment it is read: a thing made later in the day is read at the next day's turn.)
+    const worth = hand.things[k + 2]! <= by ? (FURNISH[hand.things[k + 1]!]?.worth ?? 0) : 0;
+    if (worth > 0)
+      out.set(hand.things[k]!, Math.min(FURNISH_MOST, (out.get(hand.things[k]!) ?? 0) + worth));
+  }
+  return out;
 }
 /** The day's reading of its homes' comfort and beauty: kept by the tick, else read for the asking. */
 function needsDay(world: World, place: Place, keep = false): NeedsDay {
@@ -6690,6 +7240,8 @@ function readingsLoaded(place: Place, raw: Record<string, unknown>): void {
       room: Float32Array.from(nd.slice(1, 1 + n)),
       seen: Int32Array.from(nd.slice(1 + n, 1 + 2 * n)),
       fine: Int8Array.from(nd.slice(1 + 2 * n)),
+      // (U12. What its things are worth is the place's own hand's, read again as its day's turn read it: kept in its save.)
+      ...(place.hand?.things.length ? { snug: handSnug(place.hand, nd[0]! * DAY) } : {}),
     });
   }
 }
@@ -6868,6 +7420,17 @@ function moodTerms(
         days: null,
         src: srcLot(nd.seen[h]!),
       });
+    // (U12. The things made by your hand for their home, and for the building they work in, as the day's turn read them.)
+    if (nd.snug) {
+      const mine = home >= 0 ? nd.snug.get(home) : undefined,
+        work = p.work[i]!,
+        there =
+          work >= 0 && work !== home && bldgAt(place, work) > 0 ? nd.snug.get(work) : undefined;
+      if (mine)
+        out.push({ bit: 0, cond: COND.homeThings, size: mine, days: null, src: srcLot(home) });
+      if (there && ageOf(p, i, place.t) >= fk.life.adulthood)
+        out.push({ bit: 0, cond: COND.workThings, size: there, days: null, src: srcLot(work) });
+    }
   }
   if (lackDays >= 0.25)
     out.push({
@@ -7372,9 +7935,19 @@ function tickCx(world: World, place: Place, f: Frame) {
   // Its sites in hand, by their lot: what each has yet to be worked (thousandths of a tick), and whether it is stopped.
   let sitesNow: Map<number, { site: PlaceSite; b: number; left: number; stopped: boolean }> | null =
     null;
-  if (place.sites.length) {
+  if (place.sites.length || place.hand?.work.length) {
     const asks = asksIn(world, place.town);
     sitesNow = new Map();
+    // (U12. The work by your hand at each lot, the first given there: worked as a site is, stopped where it has no hands.)
+    if (place.hand)
+      for (const x of place.hand.work)
+        if (!sitesNow.has(x.lot))
+          sitesNow.set(x.lot, {
+            site: x,
+            b: bldgAt(place, x.lot),
+            left: x.need - x.ticks,
+            stopped: x.hands <= 0,
+          });
     for (const site of place.sites) {
       const w = asks[site.n]?.work;
       if (!w || w.done !== null || w.left) continue;
@@ -10413,7 +10986,7 @@ function applyOrders(world: World, place: Place, f: Frame): void {
     }
   }
   // (One of a site's crew put elsewhere by name is made up for; those standing to arms made up, or stood down.)
-  if (place.sites.length) crewSites(world, place, f);
+  if (place.sites.length || place.hand?.work.length) crewSites(world, place, f);
   armsCrew(world, place, f);
   reckonMeans(world, place);
 }
@@ -10619,6 +11192,9 @@ export function advancePlace(world: World, place: Place): number {
     }
     reconcile(world, place, s, f, month);
     unworked(place);
+    // (U12. What its hand did while it was away stands, and its homes are looked to.)
+    if (place.hand?.work.length) handHour(world, place);
+    if (place.hand) handDay(world, place, f);
     // (What struck it while it was away is in its land's count already, matched just now: none of it is read again.)
     place.seen = world.now;
     place.fire = [];
@@ -10648,7 +11224,11 @@ export function advancePlace(world: World, place: Place): number {
     if (place.t % DAY === 0) {
       vitalDay(world, place, f);
       gateDay(world, place);
+      // (U12. The homes raised by your hand looked to: only where any is.)
+      if (place.hand) handDay(world, place, f);
     }
+    // (U12. What is done by your hand stands on the hour: only where any work by it is under way.)
+    if (place.hand?.work.length && place.t % HOUR === 0) handHour(world, place);
     if (place.due.length && place.due[0]! <= place.t) liveDue(world, place, f);
     tick(world, place, f);
     ticks++;

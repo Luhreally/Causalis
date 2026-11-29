@@ -1,11 +1,12 @@
-// Inside a building of a town kept in detail (town mode, O3: all interiors). Every lot is laid on a grid of tiles a metre
-// square over its own ground (the lot as its town's plan measures it, a building over as many lots as it takes), and
-// what is inside is set on those tiles from what the place holds, never made up: a home's rooms are its households', a
-// bed for each its room gives them (E's NeedsDay), the hearth, the table and the pantry with what it holds; a building's
-// hall has a bench for each who works there, as many as its floor takes, and its goods heaped by what it holds; the
-// town's works made here hang on its walls. Those here now stand where they are at: abed in their bed, at work at a
-// bench, else about the room. Nothing lies over another thing, nothing past its room's walls, none two on one tile. The
-// place is only read: nothing of this is kept, and the tick never asks for it.
+// Inside a building of a town kept in detail (town mode, O3: all interiors). Every lot is laid on a grid of tiles a
+// metre square over its own ground (the lot as its town's plan measures it, a building over as many lots as it takes),
+// and what is inside is set on those tiles from what the place holds, never made up: a home's rooms are its
+// households', a bed for each its room gives them (E's NeedsDay), the hearth, the table and the pantry with what it
+// holds; a building's hall has a bench for each who works there, as many as its floor takes, and its goods heaped by
+// what it holds; the town's works made here hang on its walls, and the things made for it by your hand (U12) stand in
+// its first room. Those here now stand where they are at: abed in their bed, at work at a bench, else about the room.
+// Nothing lies over another thing, nothing past its room's walls, none two on one tile. The place is only read: nothing
+// of this is kept, and the tick never asks for it.
 import { DAY, type World } from "../kernel/index.ts";
 import { FOODS, GOODS, OCC, gradeOf } from "../rules/index.ts";
 import {
@@ -34,6 +35,8 @@ import {
   GEAR,
   placeFieldCount,
   placeGear,
+  placeHandThings,
+  FURNISH,
   type Place,
 } from "./place.ts";
 import { lotWords, placeDay, placeWho, tradeWords } from "./placeplan.ts";
@@ -364,6 +367,24 @@ export function placeInside(world: World, place: Place, lot: number): PlaceInspe
       },
       true,
     );
+  // (U12. The things made by your hand, in its first room: a bed made is a bed more, laid above with the room it gives.)
+  for (const k of placeHandThings(place, lot).made) {
+    const x = FURNISH[k];
+    if (!x || k === 0 || !rooms[0]) continue;
+    const big = x.key === "table" || x.key === "rug";
+    floor.set(
+      rooms[0],
+      {
+        kind: x.key,
+        glyph: x.icon,
+        name: x.name,
+        w: big ? 2 : 1,
+        d: 1,
+        words: `Made by your hand: ${x.words}`,
+      },
+      x.key === "hanging" || x.key === "shrine",
+    );
+  }
   // Those here now: abed in their bed, at work at their bench, else about the room, none two on one tile.
   const stood = new Set<number>(),
     people: PlaceInspectInside["people"][number][] = [];

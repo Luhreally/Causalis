@@ -77,6 +77,7 @@ import { placeBeasts } from "./placebeasts.ts";
 import { placeHelp, placeTownPages } from "./placehelp.ts";
 import { placeWhatNow } from "./placewhatnow.ts";
 import { placeDesk } from "./placedesk.ts";
+import { homeOffer, lotHand, placeFurnishPage, placePick } from "./placehand.ts";
 import { placeChroniclePage } from "./placestory.ts";
 import { placeHistory } from "./placepast.ts";
 import { stewardHead } from "./steward.ts";
@@ -231,6 +232,8 @@ const COND_WORDS: Readonly<Record<number, readonly [string, string]>> = {
   [COND.garment]: ["🧥", "What they wear"],
   [COND.pot]: ["🍯", "Their household's pot"],
   [COND.room]: ["🛏️", "Their home's room"],
+  [COND.homeThings]: ["🪑", "Their home's things, made by your hand"],
+  [COND.workThings]: ["🪑", "The things where they work, made by your hand"],
   [COND.beauty]: ["🗿", "A fine work in sight of their door"],
 };
 /** Their household's table and what they take (P4): the foods its pantry holds; what their land takes, where they need it. */
@@ -1037,6 +1040,8 @@ export function inspectLot(world: World, place: Place, lot: number): PlaceInspec
     ...lotZone(world, place, lot),
     ...lotPost(world, place, lot),
     raiseHere: raiseHere(world, place, lot),
+    // (U12. What goes up here by your hand, and its things.)
+    ...lotHand(world, place, lot),
     warmth:
       lot < 0
         ? null
@@ -1071,6 +1076,8 @@ const OFFERS = new WeakMap<Place, { day: number; o: ReturnType<typeof townOffers
 function raiseHere(world: World, place: Place, lot: number): PlaceInspectLot["raiseHere"] {
   const f = townsOf(world).get(place.town);
   if (lot < 0 || !f) return [];
+  // (U12. A home by your hand where the lot lies open, after the buildings: the town's own plan, none of its world's askings.)
+  const home = homeOffer(world, place, lot);
   const day = Math.floor(place.t / DAY);
   let was = OFFERS.get(place);
   if (!was || was.day !== day) OFFERS.set(place, (was = { day, o: townOffers(world, place.town) }));
@@ -1088,7 +1095,7 @@ function raiseHere(world: World, place: Place, lot: number): PlaceInspectLot["ra
     }
     out.push({ what: r.what, icon: r.icon, name: r.name, note: r.note, at, lots, clears });
   }
-  return out;
+  return home ? [...out, home] : out;
 }
 /** The homes within a cry of a guard's post (O7), counted once a day a post: as the watch at it would hear them. */
 const WATCH_COUNT = new WeakMap<Place, { key: string; n: number }>();
@@ -1186,6 +1193,12 @@ export function placeInspect(world: World, town: string, ref: string): PlaceInsp
     return x ? placeWhy(world, place, id, x) : null;
   }
   if (ref.startsWith("plcn:")) return placeWhatNow(world, place);
+  // (U12. The picker of the lots a raise fits, after a bar; a lot's things made by your hand.)
+  if (ref.startsWith("plce:")) return placePick(world, place, ref.slice(ref.lastIndexOf("|") + 1));
+  if (ref.startsWith("plco:")) {
+    const n = Number(ref.slice(ref.lastIndexOf(":") + 1));
+    return Number.isInteger(n) ? placeFurnishPage(world, place, n - 3) : null;
+  }
   // (The head's desk, U7: read only.)
   if (ref.startsWith("plck:")) return placeDesk(world, place);
   // (Its history in numbers and its ledger, U9: drawn over the range after a bar. Read only.)
