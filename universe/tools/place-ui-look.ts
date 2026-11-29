@@ -1573,9 +1573,133 @@ for (const view of [
       await until("the gate open", async () => (await pressed()) === "false", 8000);
       check((await pressed()) === "false", "its gate opened again by its key");
     } else say("no order can be given the town watched");
+    // The gate answered (U11): today's parties first, each a key to its own page; one opened, turned away by its key and
+    // the answer taken back again, its page saying each; Back to the gate's page; every key a fingertip, nothing over
+    // anything (look).
+    {
+      const opened = () => k<string | null>("globalThis.causalis.place.state().inspected.ref"),
+        parties = await shown(".place-gate-party");
+      check(
+        parties > 0 || (await text(".place-insp")).includes("No one comes"),
+        `its parties listed, each a key to its own page (${parties})`,
+      );
+      if (parties > 0) {
+        // (One still to come, where any is, so that it can be answered; else the first.)
+        await k(
+          `(() => { const rows = [...document.querySelectorAll(".place-gate-party")]; const e = rows.find((r) => /Comes |to come/.test(r.textContent ?? "")) ?? rows[0]; e?.classList.add("look-party"); })()`,
+        );
+        await press(".look-party", "a party at the gate, to its own page");
+        await until("the party's page", async () => ((await opened()) ?? "").includes("|"), 8000);
+        await page.waitForTimeout(500);
+        say(`party: ${(await text(".place-insp-body")).slice(0, 400)}`);
+        check((await kind()) === "gate", "a party's page is the gate's, opened on it");
+        await look("20k2-party", "a party at the gate on its own page");
+        if ((await shown(".place-gate-answer")) === 3) {
+          const on = () =>
+            k<string | null>(
+              `document.querySelector('.place-gate-answer[aria-pressed="true"]')?.dataset.answer ?? null`,
+            );
+          check((await on()) === "order", "unanswered, it is left to the gate's order");
+          await press('.place-gate-answer[data-answer="away"]', "🚫 Turn away, for this party");
+          await until("the party turned away", async () => (await on()) === "away", 8000);
+          check((await on()) === "away", "the party turned away by its key");
+          check(
+            /Turn away:/.test(await text(".place-gate-does li.on")),
+            "what turning them away does, said under the keys",
+          );
+          await look("20k3-refused", "a party turned away at the gate");
+          await press(
+            '.place-gate-answer[data-answer="order"]',
+            "🚪 As the gate's order: the answer taken back",
+          );
+          await until("the answer taken back", async () => (await on()) === "order", 8000);
+          check((await on()) === "order", "the answer taken back by its key");
+        } else say("this party has come in already, or the town is watched: it is given no answer");
+        await press(".place-insp-back", "‹ Back to the gate's page from the party");
+        await until(
+          "the gate's page from the party",
+          async () => (await kind()) === "gate" && !((await opened()) ?? "|").includes("|"),
+          8000,
+        );
+        check(
+          (await kind()) === "gate" && !((await opened()) ?? "|").includes("|"),
+          "Back from a party comes to the gate's page",
+        );
+        await press(".place-insp-ahead", "› Forward to the party again");
+        await until("the party again", async () => ((await opened()) ?? "").includes("|"), 8000);
+        check(((await opened()) ?? "").includes("|"), "Forward goes to the party again");
+        await press(".place-insp-back", "‹ Back to the gate's page once more");
+        await until("the gate's page once more", async () => (await kind()) === "gate", 8000);
+      }
+    }
     await press(".place-insp-back", "‹ Back to the square's page from its gate");
     await until("the square's page from its gate", async () => (await kind()) === "lot", 8000);
     check((await kind()) === "lot", "Back from its gate comes to the square's page");
+    // Those come to its gate seen passing (U11): the next party told drawn as come in a while ago (the view's own: the place
+    // untouched), on the town's ground in the town's own figure, a dozen at the most and cheap a frame; a tap on one opens
+    // its party's page, and Back closes it.
+    {
+      type Folk = {
+        visits: number;
+        drawn: number;
+        onScreen: { ref: string; x: number; y: number }[];
+        where: { x: number; z: number }[];
+        ms: number;
+        frames: number;
+      };
+      const folk = () => k<Folk>("globalThis.causalis.place.gateFolk()");
+      await k("globalThis.causalis.place.inspect(null)");
+      if (phone) await k('globalThis.causalis.place.inspectHeight("peek")');
+      const eyeWas = await k<unknown>("globalThis.causalis.rig.view");
+      if (await k<boolean>("globalThis.causalis.place.gateFolkTry()")) {
+        await until("those come to the gate drawn", async () => (await folk()).drawn > 0, 15000);
+        const first = (await folk()).where[0];
+        // (The eye over them, near enough to tell them apart.)
+        if (first)
+          await k(
+            `globalThis.causalis.rig.flyTo({ target: { x: ${first.x * 0.1}, y: 0, z: ${first.z * 0.1} }, distance: 9, pitch: -48 }, 0.2)`,
+          );
+        await page.waitForTimeout(1500);
+        await folk();
+        await page.waitForTimeout(1000);
+        const g = await folk(),
+          each = g.ms / Math.max(1, g.frames);
+        say(
+          `gate folk: ${g.drawn} drawn of ${g.visits} told, ${each.toFixed(3)} ms a frame to pose`,
+        );
+        check(
+          g.drawn > 0 && g.drawn <= 12,
+          `those come to the gate drawn, a dozen at most (${g.drawn})`,
+        );
+        check(each < 0.1, `posing them is cheap (${each.toFixed(3)} ms a frame)`);
+        await look("20k4-visitors", "those come to the gate, drawn in the town");
+        const W = await k<number>("innerWidth"),
+          H = await k<number>("innerHeight"),
+          one = g.onScreen.find((s) => s.x > 50 && s.x < W - 50 && s.y > 150 && s.y < H - 200);
+        if (one) {
+          await tap(one.x, one.y);
+          await until(
+            "a party's page from a tap on one of them",
+            async () =>
+              (await k<string | null>("globalThis.causalis.place.state().inspected.ref")) ===
+              one.ref,
+            8000,
+          );
+          check(
+            (await k<string | null>("globalThis.causalis.place.state().inspected.ref")) === one.ref,
+            "a tap on one come to the gate opens their party's page",
+          );
+          await look("20k5-visitor-page", "a party's page, from a tap on one of them");
+          await press(".place-insp-back", "‹ Back from the party's page");
+          await page.waitForTimeout(400);
+        } else
+          problems.push(`${view.name}: none of those come to the gate stood on the screen to tap`);
+        // (Its parties as its place tells them again, and the eye where it was: what is looked at next is as it was.)
+        await k("globalThis.causalis.place.gateFolkTry(false)");
+        await k(`globalThis.causalis.rig.flyTo(${JSON.stringify(eyeWas)}, 0.2)`);
+        await page.waitForTimeout(600);
+      } else say("no party comes to the gate in these days: none drawn");
+    }
     // Its history (U9): from the Town key's pages and from ≡, Back to the pages each way; its six charts drawn and named,
     // the axis in words; a range key draws another range in the page's place; an order just given in its ledger, with its
     // day; every key a fingertip, nothing over anything.

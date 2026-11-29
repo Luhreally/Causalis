@@ -197,11 +197,12 @@ export const LESSONS: readonly Lesson[] = [
     ways: HAND,
   },
   {
+    // (U11: each party answered by word, before it comes; or the gate shut to every newcomer.)
     id: "gate",
     title: "Answer the gate",
     words:
-      "🏘️ Town, then At the gate: who has come and who comes. Shut it to newcomers, or open it again.",
-    show: ".place-insp-gate-key",
+      "🏘️ Town, then At the gate: who has come and who comes. Tap a party (or one walking in) and Let in or Turn away before it comes; or shut the gate to all newcomers.",
+    show: ".place-gate-party, .place-insp-gate-key",
     first: "Open 🏘️ Town at the foot first, then At the gate.",
     ways: HAND,
   },

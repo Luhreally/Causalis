@@ -29,6 +29,7 @@ import type {
   PlaceInspectDead,
   PlaceInspectFamily,
   PlaceInspectGate,
+  PlaceGateParty,
   PlaceInspectLegends,
   PlaceInspectWork,
   PlaceInspectFields,
@@ -1882,9 +1883,13 @@ export class PlaceInspector {
     } else body.push(el("p", "place-insp-why", "No memory weighed on them at the end."));
     this.body.replaceChildren(...body);
   }
-  /** A town's gate (P2): who came and who comes, each a key to what sent them; its order, shut to newcomers or open. */
+  /**
+   * A town's gate (P2): who came and who comes, each a key to what sent them; its order, shut to newcomers or open. Today's
+   * parties first, with where each is now (U11), each a key to its own page, where it is answered.
+   */
   private gate(x: PlaceInspectGate): void {
     this.picture(x);
+    if (x.party) return this.gateParty(x, x.party);
     const title = `${x.icon} ${x.name}`;
     if (this.title.textContent !== title) this.title.textContent = title;
     const came = x.arrivals.filter((a) => a.past).length;
@@ -1902,22 +1907,103 @@ export class PlaceInspector {
     }
     body.push(el("p", "place-insp-why", x.orderWords));
     for (const [label, rows] of [
-      ["Come lately", x.arrivals.filter((a) => a.past)],
-      ["To come", x.arrivals.filter((a) => !a.past)],
+      ["Today", x.arrivals.filter((a) => a.today)],
+      ["To come", x.arrivals.filter((a) => !a.past && !a.today)],
+      ["Come lately", x.arrivals.filter((a) => a.past && !a.today)],
     ] as const) {
       if (!rows.length) continue;
       const box = el("div", "place-insp-people");
       for (const r of rows) {
-        const b = el(r.ref ? "button" : "div", "place-insp-person place-gate-row");
+        // (A party's own page where it has one, U11; else what sent them.)
+        const to = r.party ?? r.ref,
+          b = el(
+            to ? "button" : "div",
+            `place-insp-person place-gate-row${r.party ? " place-gate-party" : ""}`,
+          ),
+          said =
+            r.answer === "in"
+              ? " · let in by you"
+              : r.answer === "away"
+                ? " · turned away by you"
+                : "";
         b.append(
-          el("span", "place-row-name", `${r.icon} ${r.who}`),
-          el("span", "place-row-what", `${r.when}: ${r.words}`),
+          el("span", "place-row-name", `${r.icon} ${r.who}${said}`),
+          el("span", "place-row-what", `${r.state ?? r.when}: ${r.words}`),
         );
-        if (r.ref) (b as HTMLButtonElement).onclick = () => this.onInspect(r.ref!);
+        if (to) (b as HTMLButtonElement).onclick = () => this.onInspect(to);
         box.append(b);
       }
       body.push(el("p", "place-insp-label", label), box);
     }
+    this.body.replaceChildren(...body);
+  }
+  /**
+   * One party at the gate (U11): who, from where and why, where it is now; before it comes, Let in, Turn away, or As the
+   * gate's order, each saying what it does; a caravan's goods each way at the town's market prices while it is in the town.
+   */
+  private gateParty(x: PlaceInspectGate, p: PlaceGateParty): void {
+    const title = `${p.icon} ${p.who}`;
+    if (this.title.textContent !== title) this.title.textContent = title;
+    this.sub.textContent = p.stateWords;
+    const body: HTMLElement[] = [
+      el("p", "place-insp-why", `${p.words}. ${p.when}.`),
+      el("p", "place-insp-why place-gate-state", p.stateWords),
+    ];
+    if (p.answerable && this.orders) {
+      body.push(el("p", "place-insp-label", "Your answer, before they come"));
+      const row = el("div", "place-insp-orders place-gate-answers");
+      for (const [answer, words] of [
+        ["in", "✅ Let in"],
+        ["away", "🚫 Turn away"],
+        [null, "🚪 As the gate's order"],
+      ] as const) {
+        const key = el("button", "place-insp-order place-gate-answer", words);
+        key.dataset.answer = answer ?? "order";
+        key.setAttribute("aria-pressed", String(p.answer === answer));
+        key.onclick = () => this.onOrder("place.answer", { party: p.id, answer });
+        row.append(key);
+      }
+      body.push(row);
+      const what = el("ul", "place-insp-life place-gate-does");
+      for (const [answer, label, words] of [
+        ["in", "Let in", p.answers.in],
+        ["away", "Turn away", p.answers.away],
+        [null, "As the gate's order", p.answers.order],
+      ] as const) {
+        const li = el("li", p.answer === answer ? "on" : "", `${label}: ${words}`);
+        what.append(li);
+      }
+      body.push(what);
+    } else if (p.notWhy) body.push(el("p", "place-insp-why", p.notWhy));
+    else if (!this.orders)
+      body.push(el("p", "place-insp-why", "The town is watched: no answer is given it from here."));
+    if (p.barter) {
+      for (const [label, rows] of [
+        ["What they bring", p.barter.brings],
+        ["What they would take back", p.barter.wants],
+      ] as const) {
+        if (!rows.length) continue;
+        const box = el("div", "place-insp-people place-gate-goods");
+        for (const g of rows) {
+          const r = el("div", "place-insp-person place-gate-good");
+          r.append(el("span", "place-row-name", g.name), el("span", "place-row-what", g.words));
+          box.append(r);
+        }
+        body.push(el("p", "place-insp-label", label), box);
+      }
+      body.push(
+        el("p", "place-insp-why", p.barter.worth),
+        el("p", "place-insp-why place-gate-market", p.barter.words),
+      );
+    } else if (p.barterLater) body.push(el("p", "place-insp-why", p.barterLater));
+    if (p.eventRef) {
+      const why = el("button", "place-insp-order place-gate-why", "What sent them ▸");
+      why.onclick = () => this.onInspect(p.eventRef!);
+      body.push(why);
+    }
+    const all = el("button", "place-insp-order place-gate-all", "Everyone at the gate ▸");
+    all.onclick = () => this.onInspect(x.ref);
+    body.push(all);
     this.body.replaceChildren(...body);
   }
   /** A town's legends (O9): its works, its battles, the seldomest of what it keeps; each a key. */

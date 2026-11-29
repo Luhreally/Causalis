@@ -34,6 +34,7 @@ import {
 import { lotWords, placeWho, siteOf } from "./placeplan.ts";
 import { raiseWords, stewardHead } from "./steward.ts";
 import { OWN_NAMES, hoursWords, isHours, prioWords } from "./placehours.ts";
+import { partyAsked } from "./placevisitors.ts";
 
 /** The most orders a town's ledger keeps: the oldest let go first. */
 export const LEDGER_MOST = 60;
@@ -271,6 +272,21 @@ export function orderWords(
         args.shut ? "Shut the gate to newcomers" : "Opened the gate to newcomers",
         PAST.people,
       );
+    case "place.answer": {
+      // (A party at the gate answered by word, U11: who they were, as the gate's page named them.)
+      const p = typeof args.party === "string" ? partyAsked(world, place, args.party) : null,
+        who = p
+          ? `${p.who.charAt(0).toLowerCase()}${p.who.slice(1)} from ${p.from}`
+          : "a party at the gate";
+      return say(
+        args.answer === "in"
+          ? `Let in ${who}`
+          : args.answer === "away"
+            ? `Turned away ${who} at the gate`
+            : `Left ${who} to the gate's order`,
+        p?.asks ? PAST.people : null,
+      );
+    }
     case "place.shelter":
       return say(
         typeof args.lot === "number"

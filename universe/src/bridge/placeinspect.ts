@@ -446,7 +446,58 @@ export type PlaceInspectGate = {
     readonly ref: string | null;
     readonly past: boolean;
     readonly asks: boolean;
+    /** U11: its own page (null: none), whether it comes today, where it is now (today's only), and its answer by word. */
+    readonly party: string | null;
+    readonly today: boolean;
+    readonly state: string | null;
+    readonly answer: "in" | "away" | null;
   }[];
+  readonly words: string;
+  /** U11. The party the page is opened on (a tap on them in the town, or on their row), else null. */
+  readonly party: PlaceGateParty | null;
+};
+
+/** Where a party at the gate is (U11): to come, in the town, being turned away, turned away, let in to live, gone on. */
+export type PlaceGateState = "coming" | "in" | "turning" | "turned" | "taken" | "gone";
+/**
+ * U11. One party at a town's gate: who, from where and why, when it comes, where it is now, its answer by word and what each
+ * answer would do (or why it can be given none now), and a caravan's barter while it is in the town.
+ */
+export type PlaceGateParty = {
+  readonly id: string;
+  readonly ref: string;
+  readonly kind: string;
+  readonly icon: string;
+  readonly who: string;
+  readonly words: string;
+  readonly when: string;
+  readonly state: PlaceGateState;
+  readonly stateWords: string;
+  readonly answer: "in" | "away" | null;
+  readonly answerable: boolean;
+  readonly notWhy: string | null;
+  readonly answers: { readonly in: string; readonly away: string; readonly order: string };
+  readonly barter: PlaceGateBarter | null;
+  readonly barterLater: string | null;
+  /** The event behind it (a migration, an envoy's), for its page; null: none kept. */
+  readonly eventRef: string | null;
+};
+/** A caravan's goods each way at the town's land's market prices, beside what the town holds (U11): read only. */
+export type PlaceGateBarter = {
+  readonly brings: readonly PlaceGateGoods[];
+  readonly wants: readonly PlaceGateGoods[];
+  readonly worth: string;
+  readonly words: string;
+};
+export type PlaceGateGoods = {
+  readonly good: number;
+  readonly name: string;
+  /** How many (units), what a unit is, its price a unit and theirs in all (coin), and what the town holds of it (units). */
+  readonly n: number;
+  readonly unit: string;
+  readonly price: number;
+  readonly coin: number;
+  readonly held: number;
   readonly words: string;
 };
 

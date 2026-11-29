@@ -189,6 +189,8 @@ import { WET } from "./compound.ts";
 import { FlierLayer } from "./fliers.ts";
 import { FaunaLayer, type PickedBeast } from "./fauna.ts";
 import { VisitorsLayer } from "./visitors.ts";
+import { GateFolkLayer } from "./gatefolk.ts";
+import type { GateFolkPose } from "../view/gatefolk.ts";
 import { WorkLayer, type Carrier } from "./work.ts";
 import { ColonyLayer } from "./colony.ts";
 import { TownLayer } from "./town.ts";
@@ -5005,6 +5007,28 @@ export class VillageScene {
   visitorsOnScreen(): ReturnType<VisitorsLayer["onScreen"]> {
     return this.visitors.onScreen();
   }
+  /**
+   * Those come to the gate of a town entered, drawn where the town mode poses them this frame (U11: view/gatefolk.ts; `size`:
+   * as many times the town view's as the place's own people). Made the first time it is asked: no other scale draws them.
+   */
+  gateFolk(poses: readonly GateFolkPose[], n: number, size: number): void {
+    const plan = this.plan;
+    if (!plan) return;
+    if (!this.gateLayer && n <= 0) return;
+    (this.gateLayer ??= new GateFolkLayer(this.stage, this.root)).draw(
+      plan,
+      poses,
+      n,
+      this.stage.quality.detail,
+      performance.now() / 1000,
+      size,
+    );
+  }
+  /** Where each of those come to the gate stands on the screen, and of which party (for a tap). */
+  gateFolkOnScreen(): { visit: number; x: number; y: number }[] {
+    return this.gateLayer?.onScreen() ?? [];
+  }
+  private gateLayer: GateFolkLayer | null = null;
   /** Those who came to a people's town, a film's while (Phase 69): laid about it, or gone. */
   comers(v: Visitor | null): void {
     const plan = this.plan;

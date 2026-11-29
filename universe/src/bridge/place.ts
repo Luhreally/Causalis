@@ -68,8 +68,9 @@ export const placeFamilyRef = (town: string, id: number): string => `plcf:${town
 export const placeCharacterRef = (town: string, id: number): string => `plcc:${town}:${id}`;
 /** One's body and what it is written in (R4). */
 export const placeBodyRef = (town: string, id: number): string => `plcm:${town}:${id}`;
-/** A town's gate (P2): who has come to it this year, and who comes. */
-export const placeGateRef = (town: string): string => `plca:${town}`;
+/** A town's gate (P2): who has come to it this year, and who comes; opened on one party (U11), after a bar. */
+export const placeGateRef = (town: string, party?: string): string =>
+  party === undefined ? `plca:${town}` : `plca:${town}|${party}`;
 export const placeLegendsRef = (town: string): string => `plcy:${town}`;
 /** A ref for what lies below a town and the water it draws (O8). */
 export const placeBelowRef = (town: string): string => `plcb:${town}`;
@@ -204,7 +205,29 @@ export const PLACE_KEPT_ORDERS: ReadonlySet<string> = new Set([
   "place.own",
   "place.hours",
   "place.healer",
+  // (A party at the gate answered by word, U11.)
+  "place.answer",
 ]);
+
+/**
+ * U11. One of a town's parties at its gate as its view draws them passing (host/placevisitors.ts placeVisits): its name and
+ * page, what it is, how many of it are drawn, when it comes to the gate and when it has gone (its clock's seconds), where it
+ * goes (its market's lot for a caravan, where it has one; else the square, PLACE_AT.square), and whether it is turned away
+ * at the gate or taken in to live in the town.
+ */
+export type PlaceVisit = {
+  readonly id: string;
+  readonly ref: string;
+  readonly kind: string;
+  readonly icon: string;
+  readonly who: string;
+  readonly drawn: number;
+  readonly at: number;
+  readonly until: number;
+  readonly lot: number;
+  readonly turned: boolean;
+  readonly taken: boolean;
+};
 
 /** One of a place's people on its People sheet. */
 export type PlacePersonRow = {

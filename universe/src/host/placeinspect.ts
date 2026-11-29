@@ -1175,7 +1175,7 @@ export function placeInspect(world: World, town: string, ref: string): PlaceInsp
   if (ref.startsWith("plcz:")) return placeLevels(world, place);
   if (ref.startsWith("plcx:")) return placeBeasts(world, place);
   if (ref.startsWith("plcy:")) return placeLegends(world, place);
-  if (ref.startsWith("plca:")) return placeGate(world, place);
+  if (ref.startsWith("plca:")) return placeGate(world, place, ref);
   if (ref.startsWith("plcd:")) return placeBound(world, place);
   if (ref.startsWith("plcr:")) return placeFaith(world, place);
   if (ref.startsWith("plcs:")) return placeMaking(world, place);

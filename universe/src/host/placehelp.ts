@@ -296,9 +296,19 @@ export const HELP: Readonly<Record<string, Help>> = {
   },
   "page:gate": {
     title: "The gate",
-    what: "Who comes to the town: traders, envoys, newcomers, raiders.",
-    numbers: [],
-    can: ["Shut the gate to newcomers, or open it."],
+    what: "Who comes to the town: traders, envoys, newcomers, raiders. Each party is seen walking in by the road, and has a page of its own.",
+    numbers: [
+      ["Today", "The parties of today: where each is now, to come, in the town, or gone on."],
+      [
+        "A caravan's goods",
+        "What it brings and would take back, at the town's market prices, beside what the town holds. Read only.",
+      ],
+    ],
+    can: [
+      "Shut the gate to newcomers, or open it.",
+      "Tap a party, or one of them walking in the town, to open its page.",
+      "Before a party comes: Let in or Turn away, whatever the gate's order. Each answer goes in the History's orders.",
+    ],
   },
   "page:family": {
     title: "Family",
@@ -521,6 +531,24 @@ export const GLOSSARY: readonly {
     key: "gate",
     word: "The gate",
     line: "Where traders, envoys, newcomers and raiders come to the town. It can be shut to newcomers.",
+  },
+  {
+    key: "party",
+    word: "A party at the gate",
+    line: "Those who come to the gate together: a caravan, an envoy, or those asking to live in the town. Tap one walking in to open its page.",
+    finds: /party|parties/i,
+  },
+  {
+    key: "gateanswer",
+    word: "Let in, Turn away",
+    line: "Your word on one party, given before it comes, whatever the gate's order. Those asking to live in the town are taken in or sent on.",
+    finds: /let in|turn away/i,
+  },
+  {
+    key: "barter",
+    word: "A caravan's goods",
+    line: "What a caravan brings and would take back, at the town's market prices. Read only: the town's own market decides what it buys and sells.",
+    finds: /caravan's goods/i,
   },
   {
     key: "granary",
