@@ -36,7 +36,7 @@ import {
   warsOf,
 } from "../src/sim/index.ts";
 import { seatTownOf } from "../src/host/leaders.ts";
-import { COURT } from "../src/rules/index.ts";
+import { COURT, REIGN } from "../src/rules/index.ts";
 import type { ReignNow } from "../src/bridge/index.ts";
 
 const argv = process.argv.slice(2),
@@ -181,38 +181,47 @@ function forge(
     rest = usable.filter((p) => p !== lookP),
     diesP = withHeir.find((p) => p !== lookP) ?? rest[0]!,
     left = rest.filter((p) => p !== diesP),
-    [foundP, wonP, answerP] = [left[0]!, left[1]!, left[2]!],
+    [foundP, wonP] = [left[0]!, left[1]!],
+    // (A plot answered by touch, seized or bought off, under a ruler whose word carries: below the word line no one lays a hand on
+    // a plotter (sim/court/court.ts answerProblem), as first light's third at 450 under earth-26, 29 in a hundred holding it.)
+    answerP =
+      left.slice(2).find((p) => orders.of(p.ref)!.legitimacy >= REIGN.wordLine + 0.05) ?? left[2]!,
     // (An heir's death has a window only where the heir is not the voices' choosing, and a name to give
     // only where another is grown at court. It needs no rival, so any realm will do.)
-    // (At peace and the greatest there is: a land alone at war can fall before an old heir dies.)
+    // (At peace and the greatest there is: a land alone at war can fall before an old heir dies. Five stand by, and the scene
+    // is the first whose heir died while its ruler held, as the forging ran on: under earth-26 first light's greatest at peace
+    // lost its ruler to its army's move before its old heir died.)
+    bereftTries = [...realms.living()]
+      .filter((p) => {
+        const c = courts.of(p.ref);
+        return (
+          !!c &&
+          !!orders.of(p.ref) &&
+          !c.plot &&
+          ![lookP, diesP, foundP, wonP, answerP].includes(p) &&
+          c.heirBy !== "voices" &&
+          adult(fig(c, c.heir)) &&
+          c.figures.some((f) => f.id !== c.heir && adult(f)) &&
+          now - p.ruler.born >= grown &&
+          !!seatTownOf(world, p) &&
+          p.members.length >= 1
+        );
+      })
+      .sort(
+        (a, b) =>
+          warsOf(world).fighting(a.ref).length - warsOf(world).fighting(b.ref).length ||
+          b.members.length - a.members.length ||
+          (a.ref < b.ref ? -1 : 1),
+      )
+      .slice(0, 5),
     bereftP =
-      [...realms.living()]
-        .filter((p) => {
-          const c = courts.of(p.ref);
-          return (
-            !!c &&
-            !!orders.of(p.ref) &&
-            !c.plot &&
-            ![lookP, diesP, foundP, wonP, answerP].includes(p) &&
-            c.heirBy !== "voices" &&
-            adult(fig(c, c.heir)) &&
-            c.figures.some((f) => f.id !== c.heir && adult(f)) &&
-            now - p.ruler.born >= grown &&
-            !!seatTownOf(world, p) &&
-            p.members.length >= 1
-          );
-        })
-        .sort(
-          (a, b) =>
-            warsOf(world).fighting(a.ref).length - warsOf(world).fighting(b.ref).length ||
-            b.members.length - a.members.length ||
-            (a.ref < b.ref ? -1 : 1),
-        )[0] ??
+      bereftTries[0] ??
       withHeir.find(
         (p) => p !== lookP && p !== diesP && p !== foundP && p !== wonP && p !== answerP,
       ) ??
       left[3] ??
       foundP,
+    bereftAll = bereftTries.length ? bereftTries : [bereftP],
     move = (p: Polity, won: boolean) => {
       const c = of(p),
         f = fig(c, c.rival)!,
@@ -223,28 +232,29 @@ function forge(
     };
   // A plotter can die in the year of the plot, and a ruler can, and then it comes to nothing (as Tuk Lilindis
   // did at 41, on Earth at 450). Others stand by for the scenes that need the year's end.
-  const spare = left.slice(3).filter((p) => p !== bereftP),
+  const spare = left.slice(2).filter((p) => p !== answerP && !bereftAll.includes(p)),
     foundTries = [foundP, ...spare.slice(0, 2)],
     wonTries = [wonP, ...spare.slice(2, 4)],
     scenes = new Map([...foundTries, ...wonTries].map((p) => [p, scene(p)] as const));
   const look = scene(lookP),
     dies = scene(diesP),
     answer = scene(answerP),
-    bereft = scene(bereftP);
+    bereftScenes = new Map(bereftAll.map((p) => [p, scene(p)] as const));
   foundTries.forEach((p) => move(p, false));
   wonTries.forEach((p) => move(p, true));
   move(answerP, false);
   // The one who is to die, and an heir about to, are of the oldest band a people's table has.
   diesP.ruler = { ...diesP.ruler, born: now - 3 * ctx.life.bands.at(-1)! };
-  {
-    const c = of(bereftP),
+  for (const b of bereftAll) {
+    const c = of(b),
       f = fig(c, c.heir);
     if (f) (f as { born: number }).born = now - 3 * ctx.life.bands.at(-1)!;
     // (The ruler young, held rightful and unplotted against: this one is here for the heir's death.)
-    bereftP.ruler = { ...bereftP.ruler, born: now - (grown + 5) };
-    orders.of(bereftP.ref)!.legitimacy = Math.max(orders.of(bereftP.ref)!.legitimacy, 0.6);
+    b.ruler = { ...b.ruler, born: now - (grown + 5) };
+    orders.of(b.ref)!.legitimacy = Math.max(orders.of(b.ref)!.legitimacy, 0.6);
     c.quiet = now + 60;
   }
+  const reigns = new Map(bereftAll.map((b) => [b, b.ruler.event] as const));
   const bytes = gzipSync(
       JSON.stringify(saveWorld(world, rulesetId(world, u.version), { universe: u.name })),
     ),
@@ -263,6 +273,29 @@ function forge(
       )!,
     found = cameOut(foundTries, "court.found"),
     won = cameOut(wonTries, "court.seized");
+  // (The heir's: run on, a year at a time, as the gate will; the first whose heir died with its ruler holding, held rightful.)
+  let bereftCame: Polity | undefined;
+  for (let y = 1; y <= 40 && !bereftCame; y++) {
+    world.runTo(hashAt + y * YEAR);
+    bereftCame = bereftAll.find((b) => {
+      const c = courts.of(b.ref),
+        now = realms.get(b.ref);
+      return (
+        !!c &&
+        !!now &&
+        now.ended === null &&
+        now.ruler.event === reigns.get(b) &&
+        // (And its word still carries, for an heir to be named: below the word line it stops at the seat's door.)
+        (orders.of(b.ref)?.legitimacy ?? 0) >= REIGN.wordLine + 0.05 &&
+        c.told.some((e) => {
+          const told = world.events.get(e);
+          return told?.type === "court.heirdied" && told.t > hashAt;
+        })
+      );
+    });
+    if (bereftAll.every((b) => realms.get(b.ref)?.ruler.event !== reigns.get(b))) break;
+  }
+  const bereft = bereftScenes.get(bereftCame ?? bereftAll[0]!)!;
   say(
     `${seed}: year ${now}, ${realms.living().length} realms, ${usable.length} with a rival; read ${look.town}, made in ${((performance.now() - started) / 1000).toFixed(0)} s`,
   );

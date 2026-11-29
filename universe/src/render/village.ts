@@ -5669,14 +5669,16 @@ export class VillageScene {
       out: { key: string; text: string; at: { x: number; y: number } | null; priority: number }[] =
         [];
     this.moments.forEach((m, i) => {
+      // (Moments are posed from the plan of the last frame; a plan laid since with fewer people has none for the rest.)
+      const p = plan.people[i];
+      if (!p) return;
       const text = sayOf(plan, i, m, clock, this.blazed !== null, this.mourning);
       if (!text) return;
-      const p = plan.people[i]!,
-        // (Over their heads, as high as their figure stands.)
-        tall =
-          (Math.max(...this.figure.parts.map((q) => q.y + partExtent(q)[1] / 2)) + 0.11) *
-          (p.child ? 0.7 : 1) *
-          this.figure.scale;
+      // (Over their heads, as high as their figure stands.)
+      const tall =
+        (Math.max(...this.figure.parts.map((q) => q.y + partExtent(q)[1] / 2)) + 0.11) *
+        (p.child ? 0.7 : 1) *
+        this.figure.scale;
       head.set(m.x * M, tall, m.z * M);
       const d = head.distance(eye);
       if (d > 14) return;
