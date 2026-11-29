@@ -628,6 +628,14 @@ type SavedColumns = {
   readonly civicsOf: readonly number[];
   readonly fallen: readonly number[];
   readonly fallenOf: readonly number[];
+  /**
+   * Each town's years, every year one of its runs was begun or last changed in, once each and in order, as each less the one
+   * before (the first as it is), and how many are its own. Where they are kept, a run's begun year is its place among its
+   * town's (runs[3]) and its last year how many places after it (runs[4]); in a save from before, each less the one before.
+   * First light at 3,100: 3.45 MB of its runs' years so, 2.79 this way (a town's homes go up in few years, each a block a run).
+   */
+  readonly years?: readonly number[];
+  readonly yearsOf?: readonly number[];
 };
 const HEADS = 13,
   /** (The heads of a save from before a town's form's numbers were kept.) */
@@ -651,6 +659,8 @@ type Columns = {
   civicsOf: number[];
   fallen: Laid;
   fallenOf: number[];
+  years: Laid;
+  yearsOf: number[];
 };
 
 /** The columns of towns of so many runs and buildings in all (a town's designs no more than its runs, its fallen two a building). */
@@ -666,6 +676,8 @@ function newColumns(runs: number, civics: number): Columns {
     civicsOf: [],
     fallen: laid(2 * civics),
     fallenOf: [],
+    years: laid(2 * runs),
+    yearsOf: [],
   };
 }
 
@@ -682,8 +694,13 @@ function laidOut(c: Columns) {
     civicsOf: c.civicsOf,
     fallen: out(c.fallen),
     fallenOf: c.fallenOf,
+    years: out(c.years),
+    yearsOf: c.yearsOf,
   };
 }
+
+/** (Scratch: a town's runs' years, as intoColumns gathers them.) */
+let YEARS = new Float64Array(1024);
 
 /** A town written into the columns as toColumns writes what pack gives of it, with no list of its own between. */
 function intoColumns(c: Columns, f: Fabric): void {
@@ -705,13 +722,33 @@ function intoColumns(c: Columns, f: Fabric): void {
     designs: number[] = [],
     runs = c.runs,
     at = runs[0]!.n;
-  let to = 0,
-    start = 0;
+  // (Its years, once each and in order: those its runs were begun and last changed in.)
+  if (YEARS.length < 2 * R.length) YEARS = new Float64Array(4 * R.length);
+  for (let i = 0; i < R.length; i++) {
+    const s = R.slot(i);
+    YEARS[2 * i] = R.v(s, 3);
+    YEARS[2 * i + 1] = R.v(s, 4);
+  }
+  const years = YEARS.subarray(0, 2 * R.length).sort();
+  let kinds = 0;
+  for (let k = 0; k < years.length; k++)
+    if (!k || years[k] !== years[k - 1]) years[kinds++] = years[k]!;
+  const placeOf = (year: number): number => {
+    let lo = 0,
+      hi = kinds - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (years[mid]! < year) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  let to = 0;
   for (let i = 0; i < R.length; i++) {
     const s = R.slot(i),
       a = R.v(s, 1),
       b = R.v(s, 2),
-      first = R.v(s, 3),
+      first = placeOf(R.v(s, 3)),
       design = R.v(s, 6),
       o = at + i;
     let d = designs.indexOf(design);
@@ -719,14 +756,16 @@ function intoColumns(c: Columns, f: Fabric): void {
     runs[0]!.a[o] = R.v(s, 0);
     runs[1]!.a[o] = a - to;
     runs[2]!.a[o] = b - a;
-    runs[3]!.a[o] = first - start;
-    runs[4]!.a[o] = R.v(s, 4) - first;
+    runs[3]!.a[o] = first;
+    runs[4]!.a[o] = placeOf(R.v(s, 4)) - first;
     runs[5]!.a[o] = R.v(s, 5);
     runs[6]!.a[o] = d;
     to = b;
-    start = first;
   }
   for (const r of runs) r.n += R.length;
+  c.yearsOf.push(kinds);
+  for (let k = 0; k < kinds; k++)
+    c.years.a[c.years.n++] = k ? years[k]! - years[k - 1]! : years[0]!;
   c.designsOf.push(designs.length);
   for (const d of designs) c.designs.a[c.designs.n++] = d;
   c.runsOf.push(R.length);
@@ -760,12 +799,35 @@ function fromColumns(c: SavedColumns): Saved[] {
   let d = 0,
     r = 0,
     v = 0,
-    f = 0;
+    f = 0,
+    y = 0;
+  const years: number[] = [];
   for (let n = 0; n < c.designsOf.length; n++) {
     const runs: number[] = [],
       civics: number[] = [];
-    for (let i = 0; i < c.runsOf[n]!; i++, r++)
-      for (let k = 0; k < RUN_COLUMNS; k++) runs.push(c.runs[k]![r]!);
+    if (c.years && c.yearsOf) {
+      // (A run's years by their places among its town's: as each less the one before, as unpack reads them.)
+      years.length = 0;
+      for (let k = 0; k < c.yearsOf[n]!; k++, y++)
+        years.push(c.years[y]! + (k ? years[k - 1]! : 0));
+      let start = 0;
+      for (let i = 0; i < c.runsOf[n]!; i++, r++) {
+        const first = years[c.runs[3]![r]!]!,
+          last = years[c.runs[3]![r]! + c.runs[4]![r]!]!;
+        runs.push(
+          c.runs[0]![r]!,
+          c.runs[1]![r]!,
+          c.runs[2]![r]!,
+          first - start,
+          last - first,
+          c.runs[5]![r]!,
+          c.runs[6]![r]!,
+        );
+        start = first;
+      }
+    } else
+      for (let i = 0; i < c.runsOf[n]!; i++, r++)
+        for (let k = 0; k < RUN_COLUMNS; k++) runs.push(c.runs[k]![r]!);
     let wasAt = 0,
       wasStart = 0;
     const lastOf = new Map<number, number>();
