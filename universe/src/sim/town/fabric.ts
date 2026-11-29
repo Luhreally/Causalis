@@ -257,10 +257,12 @@ export const CIVIC_EVERY = 3;
  * rebuilding their homes.
  *  `sparseBelow`: a town of fewer people than this (and some) weighs its buildings every other of its weighing years (one year
  *   in six, not three), its turns spread over the six by its name (0: off).
- *  `upgradeEvery`: a town rebuilds its homes to the level of their ring one year in so many, its own, with so many years' hands
- *   (1: every year it grows, as it does).
+ *  `growEvery`: a town short of homes builds (rebuilding its homes to their ring's level, then new ones) one year in so many,
+ *   its own, with so many years' hands (1: every year it is short, as it does). A first try, its rebuilding alone so slowed, its
+ *   new homes each year, built at its edge what the rebuilding would have: on first light from 1,300 to 1,450 it rebuilt a third
+ *   as many homes higher and built twice as many new, and its towns held 83 million homes, not 52.
  */
-export const TOWN_LEVERS = { sparseBelow: 0, upgradeEvery: 1 };
+export const TOWN_LEVERS = { sparseBelow: 0, growEvery: 1 };
 
 /** What a fold into the digest tells. */
 const FOLD = {
@@ -1879,10 +1881,12 @@ export class TownBuilder {
     design: number,
     /** Wary of floods: no new home toward its water past its heart (sim/town/sites.ts). */
     dry = false,
+    /** Years of hands it builds with (TOWN_LEVERS.growEvery). */
+    years = 1,
   ): void {
     let room = people - housingOf(f),
       // People's worth of homes a year's hands raise.
-      hands = Math.max(30, Math.round(people / 4));
+      hands = Math.max(30, Math.round(people / 4)) * years;
     if (room <= 0) return;
     const n = f.next,
       aim = top * 8 + edge;
@@ -1894,19 +1898,12 @@ export class TownBuilder {
     }
     // (No home standing below the level its next stretch's first lot is rebuilt to, the highest of the stretch: none of its lots
     // is rebuilt, and going over them it came to the stretch's end. A town builds to its edge's level alone till its heart rises.)
-    // (One year in TOWN_LEVERS.upgradeEvery, its own, with so many years' hands: its other years it rebuilds none.)
-    const every = TOWN_LEVERS.upgradeEvery,
-      rebuilds = every <= 1 || (this.year + f.phase) % every === 0;
-    if (!rebuilds) {
-      // (Not its year.)
-    } else if (f.passed < 0 && !homesBelow(f, lotLevel(f.raise, n, top, edge))) {
+    if (f.passed < 0 && !homesBelow(f, lotLevel(f.raise, n, top, edge))) {
       f.raise = Math.max(f.raise, Math.min(n, f.raise + 512));
       if (f.raise >= n) f.passed = n;
     } else if (f.passed < 0) {
       const from = f.raise,
-        span = Math.min(n, from + 512),
-        handsYear = hands;
-      if (every > 1) hands *= every;
+        span = Math.min(n, from + 512);
       // (What stands on its lots read as far as it goes over them: its first lots, then the rest of the stretch where it goes on.
       // A stretch is 512 lots, and the year's hands are spent within its first hundred on the mean: on first light from 1,300,
       // 92 of 507. What it rebuilds lies behind where it has come to, so the lots read later stand as they did.)
@@ -1976,8 +1973,6 @@ export class TownBuilder {
       done(p);
       f.raise = p;
       if (p >= n) f.passed = n;
-      // (Its new homes this year's hands at most.)
-      if (every > 1) hands = Math.min(hands, handsYear);
     }
     // New homes: on open lots first (the lowest), then at the edge.
     let run = -1,
@@ -3155,11 +3150,23 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
       store.fold(f.town, FOLD.emptied, -1);
     }
     if (people > 0 && people > housingOf(f)) {
-      const top = topIn(cell, k, people);
       f.lean = 0;
-      let dry = wary.get(cell);
-      if (dry === undefined) wary.set(cell, (dry = floodWary(world, cell, year)));
-      builder.grow(f, people, top, edgeLevel(top, city), designIn(cell), dry && f.next < DRY_MOST);
+      // (Short of homes, it builds in its year of TOWN_LEVERS.growEvery, with so many years' hands.)
+      const every = TOWN_LEVERS.growEvery;
+      if (every <= 1 || (year + f.phase) % every === 0) {
+        const top = topIn(cell, k, people);
+        let dry = wary.get(cell);
+        if (dry === undefined) wary.set(cell, (dry = floodWary(world, cell, year)));
+        builder.grow(
+          f,
+          people,
+          top,
+          edgeLevel(top, city),
+          designIn(cell),
+          dry && f.next < DRY_MOST,
+          Math.max(1, every),
+        );
+      }
     }
     // (A town with homes to spare lets them fall in its turn, once in SHRINK_EVERY years and as many years' worth at once: its
     // empty homes are gone over lot by lot, and most towns of an old world have some.)
