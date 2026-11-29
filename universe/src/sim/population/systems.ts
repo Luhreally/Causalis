@@ -167,7 +167,7 @@ import {
 import { homePlanet } from "../planet/store.ts";
 import { lightSteps, starSitesOf } from "../space/stars.ts";
 import { lateOf, remakeKey } from "../space/late-store.ts";
-import { frontierFields, frontierRain, frontierSky } from "../frontier/hooks.ts";
+import { frontierRain, frontierReader, frontierSky } from "../frontier/hooks.ts";
 import { writtenCut } from "../frontier/written.ts";
 import { engineeredKept, engineeredOf } from "../frontier/engineered.ts";
 import { siteRegion } from "../space/ground.ts";
@@ -723,9 +723,11 @@ export function foodMonth(ctx: PopulationContext, t: SimTime): void {
     offworldFrom = isProvinceWorld(ctx.generated) ? ctx.generated.offworld.base : Infinity;
   // (The month's work on what towns were asked to raise, H1: here, as an old save's agenda holds no new system.)
   asksMonth(ctx, t);
-  const rows = foodRows(world);
+  const rows = foodRows(world),
+    // (The Frontier over each land's fields: the home world's lands' read once, frontier/hooks.ts frontierReader.)
+    frontier = frontierReader(ctx);
   for (const p of ctx.provinces.all())
-    foodLand(ctx, p, t, month, markets, acts, asks, mixed, offworldFrom, rows);
+    foodLand(ctx, p, t, month, markets, acts, asks, mixed, offworldFrom, rows, frontier.fields);
 }
 
 /**
@@ -791,6 +793,7 @@ function foodLand(
   mixed: ReturnType<typeof mixOf>,
   offworldFrom: number,
   rows: FoodRows | null,
+  fieldsUnder: (cell: number) => number,
 ): void {
   const { world } = ctx,
     // (A mixed land's mouths against its first people's: read once for the month, for its work and its eating.)
@@ -838,7 +841,7 @@ function foodLand(
       veilYield(ctx, p.cell) *
       floodYield(world, p.cell) *
       // (And a great stone's dust, a burst's light: frontier/hooks.ts, exactly 1 under a clear sky.)
-      frontierFields(world, p.cell) *
+      fieldsUnder(p.cell) *
       (p.cell >= offworldFrom ? openFields(ctx, p.cell) : 1) *
       // (And what its holders have put into them, as far as it is safe and theirs: society/holding.ts. Exactly 1 where none is kept.)
       (1 +
@@ -1024,6 +1027,19 @@ function underStar(ctx: PopulationContext, cell: number): number {
   // (Halls whose star has ended live on what their own works give, in the dark and the cold.)
   return starHazard(ctx.world, star).factor * (starEnded(ctx.world, star) ? STAR_DARK : 1);
 }
+/** underStar for every land of a month's births and deaths: a land of the home world's, the same for all of them, read once. */
+function underStarReader(ctx: PopulationContext): (cell: number) => number {
+  let home = 0,
+    read = false;
+  return (cell) => {
+    if (offworldSite(ctx.generated, cell)) return underStar(ctx, cell);
+    if (!read) {
+      home = underStar(ctx, cell);
+      read = true;
+    }
+    return home;
+  };
+}
 /** How much likelier death is in halls whose star has ended. */
 const STAR_DARK = 3;
 
@@ -1192,7 +1208,10 @@ function vitalMonthRead(ctx: PopulationContext, t: SimTime): void {
     boyRisk = life.boyRisk ?? 1,
     lore = loreOf(world),
     // (A world of more than one people: sim/population/mix.ts. Null on any other, and nothing below reads it.)
-    mixed = mixOf(world);
+    mixed = mixOf(world),
+    // (Its star and the Frontier over each land: the home world's lands' read once, frontier/hooks.ts frontierReader.)
+    under = underStarReader(ctx),
+    frontier = frontierReader(ctx);
   const markets = marketsOf(world),
     acts = actsOf(world),
     month = periodIndex(t, MONTH),
@@ -1215,11 +1234,7 @@ function vitalMonthRead(ctx: PopulationContext, t: SimTime): void {
     p.vitalShort += 1000 - p.fed;
     p.vitalFed2 += p.fed * p.fed;
     p.vitalPressure += Math.round(
-      1000 *
-        (1 + 2.5 * ((1000 - p.fed) / 1000)) *
-        sickness *
-        underStar(ctx, p.cell) *
-        frontierSky(ctx, p.cell),
+      1000 * (1 + 2.5 * ((1000 - p.fed) / 1000)) * sickness * under(p.cell) * frontier.sky(p.cell),
     );
     const held = !!act || !!handOf(world).over(p.cell);
     if (!held && !yearEnd && !(quarterEnd && p.vitalShort > 0)) continue;
