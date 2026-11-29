@@ -27,6 +27,17 @@ export const TERMS = {
   yearsMost: 20,
   /** A truce's years, when neither could win. */
   truceYears: 8,
+  /**
+   * A bound realm of one land beside its lord (its vassal, or its tributary) is folded into the lord after so many years bound:
+   * a lordship of one town under an overlord's oath or tribute was taken in by the overlord, as small lordships were. 0: never.
+   */
+  foldYears: 0,
+  /**
+   * Whether a hungry realm weighs a neighbour's stores in the units it weighs the neighbour's land: the share of its people's year
+   * of food a sack would carry home (TERMS.sack of the land's grain), as the land is weighed by the share of its people it would add.
+   * Off: the stores are worth all it has (1), whatever they hold, and a hungry realm never goes for a land.
+   */
+  storesByNeed: false,
   /** The most of what a realm made that can leave it in a year, to all it owes. */
   yearMost: 0.05,
   /** Three short years in a row, and it has stopped paying. */
