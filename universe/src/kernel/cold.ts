@@ -11,7 +11,7 @@
 // as "why" tells it, all that anything reads of one: the sums it weighed to the two places they are
 // told in, and in the place of its factors' own values (a double's last digits are most of what a
 // decision weighs, and no one reads them) what each came to.
-import { packList, unpackList, Words, type Packed } from "./pack.ts";
+import { packList, unpackList, Words, wordsNamed, type Packed } from "./pack.ts";
 import type { CauseRef, CauseRole, DecisionRecord, Factor, HistoryEvent } from "./history.ts";
 import type { Ref } from "./ref.ts";
 
@@ -114,6 +114,36 @@ function text(value: unknown, words: Words): string {
 
 function read<T>(part: string, words: Words): T {
   return unpackList(JSON.parse(part) as Packed, words)[0] as T;
+}
+
+/**
+ * The words as a save spells them: those no block names left empty (each in its place, so that every number still names its
+ * word). A block forgotten in part and written again leaves behind the words only its forgotten rows named, the names and
+ * places of fifty thousand notables' deaths and such: three quarters of first light's at 3,100, a megabyte and a half of its
+ * save. What each block names is read once (an old block changes no more; one written again is a new block).
+ */
+function savedWords(
+  words: Words,
+  blocks: readonly object[],
+  named: (block: object, into: Set<number>) => void,
+): string[] {
+  const kept = new Uint8Array(words.list.length);
+  for (const block of blocks) {
+    let ids = NAMED.get(block);
+    if (!ids) {
+      const into = new Set<number>();
+      named(block, into);
+      NAMED.set(block, (ids = Int32Array.from(into)));
+    }
+    for (let k = 0; k < ids.length; k++) kept[ids[k]!] = 1;
+  }
+  return words.list.map((w, id) => (kept[id] ? w : ""));
+}
+const NAMED = new WeakMap<object, Int32Array>();
+
+/** A text of packed lists' words (textOfLists'), each added to `into`. */
+function listsNamed(part: string, into: Set<number>): void {
+  for (const p of JSON.parse(part) as Packed[]) wordsNamed(p, into);
 }
 
 /** A value's parts packed each on its own: lists of one kind, side by side in one text. */
@@ -1003,7 +1033,23 @@ export class ColdEvents {
     }
     return {
       blocks,
-      words: this.words.list,
+      words: savedWords(
+        this.words,
+        this.blocks.filter((b) => b.rows > 0),
+        (block, into) => {
+          const b = block as EventBlock,
+            head = JSON.parse(b.head) as Packed,
+            h = unpackList(head, this.words)[0] as EventHead;
+          wordsNamed(head, into);
+          // (Its rows' types and places, by number.)
+          for (const y of h.y) into.add(y);
+          for (const p of h.p) if (p >= 0) into.add(p);
+          listsNamed(b.kids, into);
+          listsNamed(b.causes, into);
+          listsNamed(b.subjects, into);
+          for (const [p] of JSON.parse(b.data) as [Packed, unknown][]) wordsNamed(p, into);
+        },
+      ),
       raised: [...this.raised].sort((a, b) => a[0] - b[0]),
     };
   }
@@ -1601,7 +1647,31 @@ export class ColdDecisions {
         dead ? [block.head, block.kids, block.body, dead] : [block.head, block.kids, block.body],
       );
     }
-    return { blocks, words: this.words.list };
+    return {
+      blocks,
+      words: savedWords(
+        this.words,
+        this.blocks.filter((b) => b.rows > 0),
+        (block, into) => {
+          const b = block as DecisionBlock,
+            head = JSON.parse(b.head) as Packed;
+          wordsNamed(head, into);
+          // (Its rows' rules, by number.)
+          for (const y of (unpackList(head, this.words)[0] as DecisionHead).y) into.add(y);
+          wordsNamed(JSON.parse(b.kids) as Packed, into);
+          for (const r of JSON.parse(b.body) as {
+            outcome: Packed;
+            factors: { name: number; source: Packed }[];
+          }[]) {
+            wordsNamed(r.outcome, into);
+            for (const f of r.factors) {
+              into.add(f.name);
+              wordsNamed(f.source, into);
+            }
+          }
+        },
+      ),
+    };
   }
 
   load(state: unknown): void {

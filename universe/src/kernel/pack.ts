@@ -757,6 +757,19 @@ function hasHoles(a: readonly unknown[]): boolean {
   return false;
 }
 
+/**
+ * The numbers of the words a list packed with them names (its plain strings and its keys), each added to `into`: what of a
+ * Words a save must spell out for the list to read back.
+ */
+export function wordsNamed(p: Packed, into: Set<number>): void {
+  if (p.s?.g !== undefined) for (const id of readVarints(p.s.g, false)) into.add(id);
+  if (p.o)
+    for (const keys of p.o) for (const key of keys) if (typeof key === "number") into.add(key);
+  if (p.c) for (const cols of p.c) for (const col of cols) wordsNamed(col, into);
+  if (p.t) for (const place of p.t) wordsNamed(place, into);
+  if (p.e) wordsNamed(p.e, into);
+}
+
 /** The values packList packed (with the words they were packed with, if any). */
 export function unpackList(p: Packed, words?: Words): unknown[] {
   const n = p.n,

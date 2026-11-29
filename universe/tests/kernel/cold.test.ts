@@ -335,3 +335,64 @@ test("the warm saved as a block, with words of their own: a save changes nothing
   odd[3] = { ...odd[3]!, id: r("dec:0:007") };
   assert.equal(c.written(odd), null);
 });
+
+test("a save spells out only the words its blocks still name, each in its place", () => {
+  const list = rows().map((e, k) =>
+      // (Each row a word of its own: a notable's name, as a death names it.)
+      e.type === "polity.succession"
+        ? { ...e, data: { ...(e.data as object), who: `Ruler ${k}` } }
+        : e,
+    ),
+    c = new ColdEvents();
+  c.freeze(list.slice(0, 140));
+  c.freeze(list.slice(140));
+  forget(c, (k) => k < 140 && k % 2 === 1);
+  assert.ok(c.tidy(Infinity, 400) >= 1, "written again without them");
+  const saved = plain(c.save()),
+    words = saved.words as string[];
+  assert.equal(words.length, c.words.list.length, "every number names its word still");
+  const left = c.words.list.filter((w, id) => w !== "" && words[id] === "");
+  assert.ok(
+    left.some((w) => w.startsWith("Ruler ")),
+    "the forgotten rows' own words left out",
+  );
+  assert.ok(
+    words.some((w) => w.startsWith("Ruler ")),
+    "the kept rows' kept",
+  );
+  const again = new ColdEvents();
+  again.load(saved);
+  assert.deepEqual(readAll(again), readAll(c), "every row reads back");
+  // (A row that names a word left out, written after: given its own number, and read back through a save.)
+  again.freeze([{ ...list[0]!, id: r("ev:0:5000"), data: { who: left[0] } }]);
+  const third = new ColdEvents();
+  third.load(plain(again.save()));
+  assert.deepEqual(readAll(third), readAll(again), "and the words given again");
+  assert.equal(plain(third.save()).words.length, plain(again.save()).words.length);
+});
+
+test("the decisions' words the same", () => {
+  const list = decisions().map((d, k) => ({ ...d, outcome: { name: `Envoy ${k}` } })),
+    c = new ColdDecisions();
+  c.freeze(list.slice(0, 30));
+  c.freeze(list.slice(30));
+  // Every other row of the first block forgotten, as a reckoning forgets them.
+  let w = 0;
+  for (let k = 0; k < c.n; k++) {
+    if (k < 30 && k % 2) {
+      c.blocks[c.block[k]!]!.dead++;
+      continue;
+    }
+    c.move(k, w++);
+  }
+  c.n = w;
+  assert.ok(c.tidy(Infinity, 400) >= 1);
+  const saved = plain(c.save()),
+    words = saved.words as string[];
+  assert.equal(words.length, c.words.list.length);
+  assert.ok(c.words.list.some((x, id) => x.startsWith("Envoy ") && words[id] === ""));
+  const again = new ColdDecisions();
+  again.load(saved);
+  const all = (d: ColdDecisions) => Array.from({ length: d.n }, (_, k) => toldAs(d.record(k)));
+  assert.deepEqual(all(again), all(c));
+});
