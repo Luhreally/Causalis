@@ -219,6 +219,22 @@ const MOVES = defineStream("pop.moves");
 const KNOW = defineStream("pop.knowledge");
 const SITES = defineStream("pop.sites");
 
+/**
+ * The share of the way to its work's shares (occupationTargets) a land's grown go in a year, a tenth of them at most: a trade is
+ * learned over years, and of those a better wage elsewhere calls most stay at their own while it is new, the young coming to
+ * work going where it calls. Gone the whole way each year, a land's hands went back and forth: the fields' wage falls fivefold
+ * as a fifth more work them, so the year after, the shares said the other way, and first light's farmers swung by a tenth of
+ * its grown every year in 364 of its 524 lands of a thousand grown at 1,300. A quarter, and one swings.
+ */
+export const WORK_TAKEN_UP = 0.25;
+/**
+ * The share of the way a land's grown go this year: all of it (a tenth of them at most) where it went hungry, below seven-tenths of
+ * its food (FAMINE) in a month of the year past. Hunger is not weighed over years: the hungry go to the fields as they are needed.
+ */
+export function workShift(p: Province): number {
+  return p.leanest < FAMINE ? 1 : WORK_TAKEN_UP;
+}
+
 /** A village holds about this many people before another is founded. */
 export const VILLAGE_SIZE = 250;
 /** How many times its trades and their kin a land's town holds (sim/population/urban.ts sets it; 1: its trades alone). */
@@ -1885,7 +1901,10 @@ export function workYear(ctx: PopulationContext, t: SimTime): void {
       deficit = current.map((c, o) => (o === 0 ? 0 : Math.max(0, desired[o]! - c))),
       totalSurplus = surplus.reduce((a, b) => a + b, 0),
       totalDeficit = deficit.reduce((a, b) => a + b, 0),
-      moving = Math.min(totalSurplus, totalDeficit, Math.ceil(grown * 0.1));
+      moving = Math.min(
+        Math.ceil(workShift(p) * Math.min(totalSurplus, totalDeficit)),
+        Math.ceil(grown * 0.1),
+      );
     if (moving <= 0) continue;
     const d = new CountDeltas(p.counts),
       out = apportion(moving, surplus, (o) => world.rng.u32(WORK, key, t, 1, o)),
@@ -2774,10 +2793,17 @@ export function settleYear(ctx: PopulationContext, t: SimTime): void {
       trades = p.occupation(OCC.crafter) + p.occupation(OCC.trader) + p.occupation(OCC.leader),
       villages = ctx.settlements.inProvince(p.cell),
       town = villages.find((v) => v.market),
+      // (Those who work its fields and flocks, and their kin, live by them, in its villages and its town alike as its ground
+      // draws them: its town draws only the rest. Drawn past them, a land's 47 villages stood empty while a million of its
+      // people farmed their fields, every other year: first light at 1,300.)
+      fieldfolk = Math.round(
+        (settled * (p.occupation(OCC.farmer) + p.occupation(OCC.herder))) /
+          Math.max(1, grown - foragers),
+      ),
       // (Its trades and their kin, times what its town draws besides: sim/population/urban.ts; 1 before it is weighed.)
       townsfolk = town
         ? Math.min(
-            settled,
+            settled - fieldfolk,
             Math.round(
               ((settled * trades) / Math.max(1, grown - foragers)) * townDrawOf(world, p.cell),
             ),

@@ -27,6 +27,24 @@ export function quarterOf(seed: number, block: number): number {
   return PATTERN[(block + turn) % QUARTERS]!;
 }
 
+/**
+ * quarterOf for one town's plan, each round's turn drawn once while its blocks are asked in turn: a building's site is sought
+ * lot by lot, and twenty-four thousand towns, lived in, raise two or three thousand buildings a year.
+ */
+export function quartersOf(seed: number): (block: number) => number {
+  const base = mix(0x51ed270b, seed);
+  let round = -1,
+    turn = 0;
+  return (block) => {
+    const r = Math.floor(block / QUARTERS);
+    if (r !== round) {
+      round = r;
+      turn = (mix(base, r) >>> 0) % QUARTERS;
+    }
+    return PATTERN[(block + turn) % QUARTERS]!;
+  };
+}
+
 /** Whether a block is ground a town wary of floods keeps its new homes off: toward its water, past its heart. */
 export function floodGround(seed: number, block: number): boolean {
   return block >= HEART_BLOCKS && quarterOf(seed, block) === QUARTER.water;
