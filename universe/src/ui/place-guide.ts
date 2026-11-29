@@ -171,6 +171,17 @@ export const LESSONS: readonly Lesson[] = [
     ways: RUN,
   },
   {
+    // (U17: those under arms in squads, posted where you say; raiders met at the walls, who falls by where they stand.)
+    id: "squads",
+    title: "Squads at the walls",
+    words:
+      "🛡️ Squads, among 🏘️ Town's pages, are those the town stands to arms, eight to a squad. 📍 Post… one at the gate, the walls or a lot; 👥 Who is of it, then 🚩 Lead, to say who leads. As raiders come, the squads at the gate or the walls meet them there. How many of the town fall is its world's count; who falls is by where each stands, those at the walls first and those kept indoors last.",
+    show: '.place-squad-sum, .place-tab[data-tab="town"], .place-menu-key',
+    first:
+      "Open 🏘️ Town at the foot first: Squads is among its pages. Stand the town to arms on Dangers to have any.",
+    ways: RUN,
+  },
+  {
     id: "build",
     title: "Put up a building",
     words:
@@ -298,7 +309,7 @@ export const LESSONS: readonly Lesson[] = [
     id: "neighbours",
     title: "Your neighbours",
     words:
-      "🗺️ Neighbours, under 🏘️ Town, lists the towns near this one as the world reckons them: at war, at feud, rivals, bound, trading or at peace, and why. Raiders are seen coming up the road; the town raises its alarm, and you can shut the gate, stand it to arms, post them at the walls. On a day a caravan comes from a town it stands against, blows may come at the market.",
+      "🗺️ Neighbours, under 🏘️ Town, lists the towns near this one as the world reckons them: at war, at feud, rivals, bound, trading or at peace, and why. Raiders are seen coming up the road; the town raises its alarm, and you can shut the gate, stand it to arms, post them at the walls, keep the young indoors. Its squads at the gate meet them there. On a day a caravan comes from a town it stands against, blows may come at the market.",
     show: '.place-tab[data-tab="town"], .place-menu-key',
     first: "Open 🏘️ Town at the foot first, then Neighbours.",
     ways: ALL,
@@ -315,7 +326,7 @@ export const LESSONS: readonly Lesson[] = [
     id: "town",
     title: "The town's own pages",
     words:
-      "🏘️ Town at the foot lists the town's own pages: below ground, its legends, its gate, its neighbours, its bound, its faith, what it lives on, its works and orders, its beasts, its court, its history, its allowed areas. Each is a tap away.",
+      "🏘️ Town at the foot lists the town's own pages: below ground, its legends, its gate, its neighbours, its bound, its faith, what it lives on, its works and orders, its beasts, its court, its history, its allowed areas, its squads. Each is a tap away.",
     wordsBy: {
       watch:
         "The town's own pages, in ≡: below ground, its legends, its gate, its neighbours, its bound, its faith, what it lives on, its works and orders, its beasts, its history. Each is a tap away.",

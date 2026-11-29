@@ -19,10 +19,10 @@
 // its alarm: those about do by their own nature, as those who see a fight do (host/placefight.ts): the timid and the young
 // run indoors, the less bold keep back, the bold gather toward the gate, and those standing to arms go to it; all of them
 // afraid for a few days, the less bold the more. The answers open to it are its own orders already (shut the gate, stand to
-// arms, post those under arms at the walls), and keeping the young indoors waits on areas the town can set (TOWN_AREAS).
-// What the raid cost is the world's own tally, told: who of the town fell among those who rose is in its land's count, and
-// is not named here. (Who falls by where they stand, the fight at the walls squad by squad, is a later step's: here the
-// raid comes, is answered, and its end is told.)
+// arms, post those under arms at the walls), and keeping the young indoors while they are at the gate (TOWN_AREAS: U16's
+// areas). What the raid cost is the world's own tally, told. The fight at the walls (U17: host/placesquads.ts, through
+// WALLS) is fought as they come: the squads at the gate or the walls meet them there, and who of the town falls, so many
+// as the world counts of it, is by where each stands.
 // A brawl at the market: on the day a caravan comes from a town it stands against as rivals, at war or at feud (and only
 // then), those of the town at the market as the caravan sets out its wares meet those come with it; one who cannot abide
 // that town's folk (their realms' regard, held as the town's own, deepened by what passed between them) and bold enough
@@ -61,6 +61,7 @@ import {
   type PlaceInspectRaid,
   type PlaceNeighbour,
   type PlaceRaidAnswer,
+  type PlaceRaidWalls,
   type PlaceStanding,
   type PlaceVisit,
 } from "../bridge/index.ts";
@@ -94,6 +95,7 @@ import {
   HAP,
   PLACE_FIGHT_WAYS as W,
   QUARREL_ODDS,
+  RAID_STAYS,
   RIVAL_AT,
   THOUGHT,
   TOWN_HOOKS,
@@ -102,6 +104,7 @@ import {
   leans,
   marketLot,
   placeIndexOf,
+  placeDangerOn,
   placeNote,
   placeTemper,
   placesOf,
@@ -157,17 +160,19 @@ const RAID_SEEN_MOST = 16;
 /** The fear raiders seen coming bring (mood): those about who saw it, and the rest who heard the alarm (est.). */
 const RAID_FEAR_SEEN = -6,
   RAID_FEAR_HEARD = -3;
-/** How long raiders are seen at the gate, from their coming up the road (s), and how long before their hour they are seen. */
-const RAID_STAYS = HOUR,
-  RAID_SEEN_BEFORE = 10 * 60;
+/** How long before their hour raiders are seen on the road (s); they stand at the gate RAID_STAYS from it (host/place.ts). */
+const RAID_SEEN_BEFORE = 10 * 60;
 /** How many raids and brawls a place keeps the account of. */
 const KEPT_MOST = 20;
 /** Raiders drawn coming up the road, at the most (view/gatefolk.ts draws a dozen in all). */
 const RAIDERS_DRAWN = 6;
 /** The most of a caravan drawn (host/placevisitors.ts DRAWN_MOST's): the most pairs a brawl can have. */
 const CARAVAN_DRAWN = 4;
-/** What waits on an hour (Place.towns.due): raiders coming, a caravan of a town it stands against at its market. */
-const TOWN_DUE = { raid: 1, fray: 2 } as const;
+/**
+ * What waits on an hour (Place.towns.due): raiders coming, a caravan of a town it stands against at its market; and (U17)
+ * the fight at the walls over (its third number the raid's moment, not a party's place).
+ */
+const TOWN_DUE = { raid: 1, fray: 2, fall: 3 } as const;
 /** A raid's answers standing as it came (PlaceRaided.answers' bits). */
 export const ANSWERED = { gate: 1, arms: 2, walls: 4 } as const;
 /** The standings at which those come from a town may come to blows at its market. */
@@ -179,6 +184,27 @@ const AGAINST: ReadonlySet<PlaceStanding> = new Set(["war", "feud", "rivals"]);
  */
 export const TOWN_AREAS: { indoors: ((world: World, place: Place) => boolean) | null } = {
   indoors: null,
+};
+
+/**
+ * U17's fight at the walls, set where it is loaded (host/placesquads.ts) and turned on: begun as raiders are seen at the
+ * gate (`begin`: `fall`, the look tools' own count for a raid they brought); set to end at its hour (`due`, here: when, and
+ * the raid's moment); over (`end`); drawn (`drawn`); and on a raid's page (`page`). Absent: no fight at the walls, as before.
+ */
+export const WALLS: {
+  begin: ((world: World, place: Place, r: PlaceRaided, fall?: number) => void) | null;
+  due: ((place: Place, at: number, raid: number) => void) | null;
+  end: ((world: World, place: Place, raid: number) => void) | null;
+  drawn: ((world: World, place: Place, r: PlaceRaided) => PlaceFight | null) | null;
+  page:
+    | ((world: World, place: Place, r: PlaceRaided | null, t: number) => PlaceRaidWalls | null)
+    | null;
+} = {
+  begin: null,
+  due: (place, at, raid) => townsOf(place).due.push(at, TOWN_DUE.fall, raid),
+  end: null,
+  drawn: null,
+  page: null,
 };
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -575,6 +601,11 @@ function townsDue(world: World, place: Place): void {
       what = d[q + 1]!,
       k = d[q + 2]!;
     d.splice(q, 3);
+    // (The fight at the walls over, U17: its raid by its moment.)
+    if (what === TOWN_DUE.fall) {
+      WALLS.end?.(world, place, k);
+      continue;
+    }
     const x = gateOn(world, place.town, place.cell, day)[k];
     if (!x) continue;
     if (what === TOWN_DUE.raid && x.kind === "raiders")
@@ -605,6 +636,8 @@ export function raidNow(
   x: { count: number; from: string; ref: string | null },
   party: string,
   line = -1,
+  /** U17: the look tools' own count of the town's fallen, for a raid they brought (none of the world's behind it). */
+  fall?: number,
 ): PlaceRaided {
   const p = place.people,
     t = place.t,
@@ -678,6 +711,8 @@ export function raidNow(
     raids = townsOf(place).raids;
   raids.push(r);
   if (raids.length > KEPT_MOST) raids.splice(0, raids.length - KEPT_MOST);
+  // (The fight at the walls, U17: the squads at the gate or the walls go to meet them.)
+  WALLS.begin?.(world, place, r, fall);
   return r;
 }
 
@@ -853,7 +888,7 @@ const raidVisit = (place: Place, party: string, count: number, t: number): Place
   at: t - RAID_SEEN_BEFORE,
   until: t + RAID_STAYS,
   lot: AT.square,
-  // (They come to the town's edge, and no further: the fight at the walls is not drawn here.)
+  // (They come to the town's edge, and no further: the fight at the walls, U17, draws them there.)
   turned: true,
   taken: false,
 });
@@ -904,6 +939,9 @@ function townsDrawn(world: World, place: Place): PlaceFight[] {
       words: `${GATE_WHO.raiders(r.count)} come up the road from ${r.from}, and the town raises its alarm`,
       raid: { visit: r.party },
     });
+    // (The fight at the walls, U17.)
+    const walls = WALLS.drawn?.(world, place, r);
+    if (walls) out.push(walls);
   }
   for (const f of place.towns?.frays ?? []) {
     if (f.t < place.t - DAY) continue;
@@ -1084,7 +1122,8 @@ function raidParty(
 
 /** A raid's page (U15): who, whence, when and where; the alarm, what its people did; the answers; what it cost, as told. */
 export function placeRaidPage(world: World, place: Place, ref: string): PlaceInspectRaid | null {
-  const party = ref.slice(ref.lastIndexOf(":") + 1),
+  // (Its party after the last colon; its fight at the walls' own ref, U17, ends "|walls".)
+  const party = ref.slice(ref.lastIndexOf(":") + 1).split("|")[0]!,
     got = raidParty(world, place, party);
   if (!got) return null;
   const { x, at } = got,
@@ -1167,13 +1206,23 @@ export function placeRaidPage(world: World, place: Place, ref: string): PlaceIns
       icon: "🏠",
       label: "Keep the young indoors",
       words:
-        "The young kept within doors, their own home and nowhere else, till you let them go (among the town's Allowed areas). The timid and the young run indoors of themselves.",
+        "The young kept within doors, their own home and nowhere else, while raiders are at the gate, and let go once they are gone and the fight at the walls is over (among the town's Allowed areas). The timid and the young run indoors of themselves.",
       on: !!TOWN_AREAS.indoors?.(world, place),
-      order: TOWN_AREAS.indoors ? { type: "place.keep", args: { who: "young", area: -1 } } : null,
-      undo: TOWN_AREAS.indoors ? { type: "place.keep", args: { who: "young", area: null } } : null,
-      why: TOWN_AREAS.indoors
-        ? null
-        : "Not yet: it needs areas the town's people may be kept to, which cannot be set yet. The timid and the young run indoors of themselves.",
+      // (U17: for as long as raiders are at the gate, a danger the town's areas know, and let go once it is over.)
+      order:
+        TOWN_AREAS.indoors && placeDangerOn(place, "raid")
+          ? { type: "place.keep", args: { who: "young", area: -1, while: "raid" } }
+          : null,
+      undo: TOWN_AREAS.indoors
+        ? { type: "place.keep", args: { who: "young", area: null, while: "raid" } }
+        : null,
+      why: !TOWN_AREAS.indoors
+        ? "Not yet: it needs areas the town's people may be kept to, which cannot be set yet. The timid and the young run indoors of themselves."
+        : placeDangerOn(place, "raid")
+          ? null
+          : state === "coming"
+            ? "Not yet: the young can be kept indoors once raiders are at the gate, till they are gone."
+            : "They are gone and the fight at the walls is over: there is nothing to keep the young indoors from.",
     },
   ];
   // What it came to, as the world's own tally tells it.
@@ -1202,10 +1251,18 @@ export function placeRaidPage(world: World, place: Place, ref: string): PlaceIns
         ? "It cost the soldiers more than it cost them: the land is the harder against its holder for it."
         : "They were beaten off: it cost them more than the soldiers, and the land is the more cowed for it.",
     );
+    const g = kept?.fight,
+      over = !!g && (g.done || t >= g.at + g.len);
     cost.push(
-      `${raiders} of those who rose fell, of whom about ${Math.round(raiders * share)} were of this town, as its share of its land's people.`,
+      `${raiders} of those who rose fell, of whom ${g?.told ? g.toll : `about ${Math.round(raiders * share)}`} were of this town, as its share of its land's people.`,
       `${posted} of the soldiers posted in its land fell: they were of ${data.a ?? "its holder"}'s seat, not of this town.`,
-      "Who of the town fell is not named: they are among its land's dead, and come in its land's count at the month's turn.",
+      g?.told
+        ? over
+          ? g.fell.length
+            ? `Those of the town who fell are named under The fight at the walls: who fell was by where each stood.`
+            : "None of the town fell at its walls."
+          : "Who of the town falls is by where each stands: those at the walls and the gate first, those kept indoors the last."
+        : "Who of the town fell is not named: they are among its land's dead, and come in its land's count at the month's turn.",
     );
   } else if (kept)
     went.push("They came to its gate, and went: the town kept no tally of the fighting.");
@@ -1228,7 +1285,8 @@ export function placeRaidPage(world: World, place: Place, ref: string): PlaceIns
     );
   return {
     kind: "raid",
-    ref: placeRaidRef(place.town, party),
+    // (Under the ref asked where it is the fight at the walls', U17: else a page asked by it never came.)
+    ref: ref.endsWith("|walls") ? ref : placeRaidRef(place.town, party),
     name: "Raiders at the gate",
     icon: "🗡️",
     sub: `${GATE_WHO.raiders(x.count)} from ${x.from}, ${placeDay(at)} at ${clockWords(at)}`,
@@ -1259,6 +1317,8 @@ export function placeRaidPage(world: World, place: Place, ref: string): PlaceIns
     cost,
     eventRef: x.ref,
     neighbours: placeNeighboursRef(place.town),
+    // (The fight at the walls, U17: where its squads are kept.)
+    walls: kept || state === "coming" ? (WALLS.page?.(world, place, kept, t) ?? null) : null,
   };
 }
 
@@ -1415,7 +1475,7 @@ const minutes = (s: number): string =>
  * whose land never rises: today's party where one comes, else one of the town's road (from the town it stands worst
  * with). Never asked by the game. False: town to town is not lived.
  */
-export function placeRaidNow(world: World, place: Place): boolean {
+export function placeRaidNow(world: World, place: Place, fall?: number): boolean {
   if (!townsOn) return false;
   const day = Math.floor(place.t / DAY),
     k = gateOn(world, place.town, place.cell, day).findIndex((x) => x.kind === "raiders"),
@@ -1425,11 +1485,14 @@ export function placeRaidNow(world: World, place: Place): boolean {
     return true;
   }
   const worst = [...neighboursOf(world, place)].sort((a, b) => a.base - b.base)[0];
+  // (U17: `fall`, how many of the town fall at its walls in it, the look tools' own: the world told no count of it.)
   raidNow(
     world,
     place,
     { count: 12, from: worst?.realm ?? worst?.name ?? "the hills", ref: null },
     `f${place.t}`,
+    -1,
+    fall,
   );
   return true;
 }
@@ -1486,7 +1549,10 @@ export function placeFrayNow(world: World, place: Place): boolean {
   return !!frayNow(world, place, x, brought ? `f${place.t}.${brought}` : `f${place.t}`, true);
 }
 
-/** A town's town-to-town askings (U15): `place.raidTry` and `place.frayTry` { ref }, the look tools' only. */
+/**
+ * A town's town-to-town askings (U15): `place.raidTry` { ref, fall?: how many of the town fall at its walls in it, U17 }
+ * and `place.frayTry` { ref }, the look tools' only.
+ */
 export function placeTownQueries(): Readonly<Record<string, QueryHandler>> {
   const of = (world: World, args: unknown): Place | undefined => {
     const a = args as { ref?: unknown } | null;
@@ -1494,8 +1560,11 @@ export function placeTownQueries(): Readonly<Record<string, QueryHandler>> {
   };
   return {
     "place.raidTry": (world, args) => {
-      const place = of(world, args);
-      return place ? placeRaidNow(world, place) : false;
+      const place = of(world, args),
+        fall = (args as { fall?: unknown } | null)?.fall;
+      return place
+        ? placeRaidNow(world, place, typeof fall === "number" ? fall : undefined)
+        : false;
     },
     "place.frayTry": (world, args) => {
       const place = of(world, args);

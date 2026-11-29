@@ -38,6 +38,7 @@ import { OWN_NAMES, hoursWords, isHours, prioWords } from "./placehours.ts";
 import { digWords } from "./placestandins.ts";
 import { partyAsked } from "./placevisitors.ts";
 import { areaOrderWords } from "./placeareas.ts";
+import { squadOrderWords } from "./placesquads.ts";
 
 /** The most orders a town's ledger keeps: the oldest let go first. */
 export const LEDGER_MOST = 60;
@@ -354,6 +355,10 @@ export function orderWords(
       const x = areaOrderWords(world, place, type, args);
       return say(x.words, PAST.mood, x.many);
     }
+    // (Squads, U17: where one stands, and who leads it.)
+    case "place.squad":
+    case "place.squadLead":
+      return say(squadOrderWords(world, place, type, args), PAST.died);
     case "town.ask":
       return args.kind === "first"
         ? say(

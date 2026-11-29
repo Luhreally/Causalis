@@ -50,6 +50,8 @@ const SHEETS = ["people", "stocks", "work", "build", "dangers", "log"],
     // (Town to town, U15.)
     "neighbours",
     "raid",
+    // (Squads, U17.)
+    "squads",
   ];
 
 test("every sheet, tab and page has its own words: what it is, and what you can do", (t) => {
@@ -77,8 +79,8 @@ test("every sheet, tab and page has its own words: what it is, and what you can 
   assert.equal(list.ref, placeTownRef(s.ref));
   assert.equal(
     list.pages.length,
-    13,
-    "the eight, the ground level by level, its neighbours (U15), its court (U14), its history and its allowed areas (U16)",
+    14,
+    "the eight, the ground level by level, its neighbours (U15), its court (U14), its history, its allowed areas (U16) and its squads (U17)",
   );
   const kinds = list.pages.map((p) => placeInspect(w, s.ref, p.ref)?.kind);
   assert.deepEqual(kinds, [
@@ -95,6 +97,7 @@ test("every sheet, tab and page has its own words: what it is, and what you can 
     "court",
     "history",
     "areas",
+    "squads",
   ]);
 });
 
@@ -136,6 +139,8 @@ test("the game's words: each in one plain line, A to Z, opened at any; a help pa
     "neighbours",
     "raiders",
     "fray",
+    "squad",
+    "walls-fight",
   ])
     assert.ok(
       GLOSSARY.some((g) => g.key === word),

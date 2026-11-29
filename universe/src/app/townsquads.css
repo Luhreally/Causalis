@@ -1,0 +1,39 @@
+/* The squads (town mode, U17): their page's cards, each with its keys and its two folds (where it stands, who is of it),
+   each fold opened by a key of its own; and a raid's fight at the walls. Every key a fingertip's size, its words wrapped
+   rather than cut. */
+.place-squad-card {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.place-squad-more {
+  margin: 6px 0 0;
+}
+.place-hud .place-squad-sum {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  text-align: left;
+}
+.place-squad-fold {
+  margin: 4px 0 0;
+}
+.place-squad-fold[hidden] {
+  display: none;
+}
+.place-hud .place-squad-post,
+.place-hud .place-squad-makelead,
+.place-hud .place-raid-squadskey {
+  min-height: 44px;
+  white-space: normal;
+  text-align: center;
+}
+.place-hud .place-squad-post[aria-pressed="true"] {
+  border-color: rgba(140, 220, 140, 0.9);
+}
+.place-squad-member {
+  margin-left: 6px;
+}

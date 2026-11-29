@@ -48,6 +48,7 @@ import {
   placeWhyRef,
   placeDeskRef,
   placePersonRef,
+  placeSquadsRef,
   placedId,
   type MemberState,
   type WoundMember,
@@ -80,6 +81,7 @@ import { placeWhatNow } from "./placewhatnow.ts";
 import { placeDesk } from "./placedesk.ts";
 import { homeOffer, lotHand, placeFurnishPage, placePick } from "./placehand.ts";
 import { keptLine, placeAreasPage } from "./placeareas.ts";
+import { placeSquadsPage } from "./placesquads.ts";
 import { placeChroniclePage } from "./placestory.ts";
 import { placeHistory } from "./placepast.ts";
 import { stewardHead } from "./steward.ts";
@@ -161,6 +163,7 @@ import {
   placeDrink,
   placeRoomLets,
   placeTakes,
+  RAID_HOOKS,
 } from "./place.ts";
 import {
   ailWords,
@@ -608,6 +611,11 @@ export function inspectPerson(world: World, place: Place, id: number): PlaceInsp
             : p.bound[i]
               ? tradeWords(p.bound[i]! - 1, false).replace(/^an? /, "")
               : null,
+    // (Their squad, U17.)
+    squad: (() => {
+      const w = p.bound[i] === BOUND_ARMS ? RAID_HOOKS.squad?.(world, place, i) : null;
+      return w ? { words: `Under arms, ${w}`, ref: placeSquadsRef(place.town) } : null;
+    })(),
     drafted: (() => {
       const d = ordersOf(world, place.town)?.drafted;
       if (d) for (let k = 0; k + 1 < d.length; k += 2) if (d[k] === id) return d[k + 1]!;
@@ -1238,6 +1246,8 @@ export function placeInspect(world: World, town: string, ref: string): PlaceInsp
   if (ref.startsWith("plce:")) return placePick(world, place, ref.slice(ref.lastIndexOf("|") + 1));
   // (U16. Its allowed areas, and who keeps to each.)
   if (ref.startsWith("plcu:")) return placeAreasPage(world, place);
+  // (U17. Its squads: who leads each, where each stands.)
+  if (ref.startsWith("plcsq:")) return placeSquadsPage(world, place);
   if (ref.startsWith("plco:")) {
     const n = Number(ref.slice(ref.lastIndexOf(":") + 1));
     return Number.isInteger(n) ? placeFurnishPage(world, place, n - 3) : null;

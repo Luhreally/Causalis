@@ -10934,7 +10934,7 @@ async function runPlanetPage(): Promise<void> {
     // (A killing brought to now, U14.)
     killTry: () => placeFlow.killTry(),
     // (Raiders, and a brawl at the market, brought to now, U15.)
-    raidTry: () => placeFlow.raidTry(),
+    raidTry: (fall?: number) => placeFlow.raidTry(fall),
     frayTry: () => placeFlow.frayTry(),
     // (The picker's lots lit, U12, and the allowed areas', U16.)
     picking: () => placeFlow.picking(),

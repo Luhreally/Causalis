@@ -58,7 +58,7 @@ import { lineChart, linesChart, type ChartOptions } from "./chart.ts";
 import { NO_HOURS, hoursStrip } from "./place-hours.ts";
 import { PlaceAreasPage } from "./place-areas.ts";
 import { courtEl, fightEl } from "./place-fight.ts";
-import { neighboursEl, raidEl } from "./place-towns.ts";
+import { neighboursEl, raidEl, squadsEl } from "./place-towns.ts";
 import type { VillagePlan } from "../bridge/index.ts";
 
 export type InspectHeight = "peek" | "half" | "full";
@@ -516,6 +516,20 @@ export class PlaceInspector {
               this.orders ? (type, args) => this.onOrder(type, args) : null,
             )),
       );
+    } else if (x.kind === "squads") {
+      // (Squads, U17.)
+      this.picture(x);
+      const title = `${x.icon} ${x.name}`;
+      if (this.title.textContent !== title) this.title.textContent = title;
+      if (this.sub.textContent !== x.sub) this.sub.textContent = x.sub;
+      this.body.replaceChildren(
+        ...squadsEl(
+          x,
+          (ref) => this.onInspect(ref),
+          (g) => this.onGoFor(g),
+          this.orders ? (type, args) => this.onOrder(type, args) : null,
+        ),
+      );
     } else if (x.kind === "pick") this.pickPage(x);
     else if (x.kind === "furnish") this.furnishPage(x);
     else if (x.kind === "areas") this.areasPage(x);
@@ -573,6 +587,16 @@ export class PlaceInspector {
         k.setAttribute("aria-label", "Open the allowed areas");
         k.onclick = () => this.onInspect(kept.ref);
         row.append(el("p", "place-insp-why place-insp-reason", `📍 ${kept.words}`), k);
+        body.push(row);
+      }
+      // (Their squad, U17: which, and where it stands; the squads a tap away.)
+      if (x.squad) {
+        const squad = x.squad,
+          row = el("div", "place-insp-whyline place-insp-squadline"),
+          k = el("button", "place-insp-whykey place-insp-squadkey", "Squads ▸");
+        k.setAttribute("aria-label", "Open the town's squads");
+        k.onclick = () => this.onInspect(squad.ref);
+        row.append(el("p", "place-insp-why place-insp-reason", `🛡️ ${squad.words}`), k);
         body.push(row);
       }
     }

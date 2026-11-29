@@ -13,6 +13,7 @@
 import "./townplace.css";
 // (Allowed areas, U16: their page, the People sheet's Area, an alert's order key.)
 import "./townareas.css";
+import "./townsquads.css";
 import {
   PLACE_AT,
   PLACE_KEPT_ORDERS,
@@ -181,9 +182,10 @@ export type PlaceFlow = {
   /**
    * The look tools (U15): raiders brought to now at the town's gate (host/placeneighbours.ts placeRaidNow), and a brawl at
    * its market with those come from the town it stands worst with (placeFrayNow), each drawn as its frame next says so and
-   * its parties at the gate asked again; false where town to town is not lived, or the town has no market.
+   * its parties at the gate asked again; false where town to town is not lived, or the town has no market. U17: `fall`, how
+   * many of the town fall at its walls in the raid brought (its world told no count of it).
    */
-  raidTry(): Promise<boolean>;
+  raidTry(fall?: number): Promise<boolean>;
   frayTry(): Promise<boolean>;
   /**
    * U12. The picker open (the look tools): what it raises, how many lots it lights and places it fits, where the lit lots
@@ -477,9 +479,9 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     },
   });
   /** The look tools (U15): raiders or a brawl at the market brought to now, and the gate's parties asked again for them. */
-  const townTry = (type: string): Promise<boolean> =>
+  const townTry = (type: string, more: Record<string, unknown> = {}): Promise<boolean> =>
     town
-      ? d.client.query<boolean>({ type, args: { ref: town } }).then(
+      ? d.client.query<boolean>({ type, args: { ref: town, ...more } }).then(
           (x) => {
             if (x) askVisits();
             return !!x;
@@ -929,12 +931,14 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     // (Its neighbours, a raid met or a brawl at the market, U15.)
     if (ref?.startsWith("plcnb:") || ref?.startsWith("plcrd:") || ref?.startsWith("plcmb:"))
       hud.lesson("neighbours");
+    // (Its squads, U17.)
+    if (ref?.startsWith("plcsq:")) hud.lesson("squads");
     if (ref) hud.guideAside();
     stopInspect?.();
     stopInspect = null;
     if (
       ref &&
-      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|plce|plco|plcbr|plckl|plcju|plcnb|plcrd|plcmb|plcu|folk|person):/.test(
+      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|plce|plco|plcbr|plckl|plcju|plcnb|plcrd|plcmb|plcu|plcsq|folk|person):/.test(
         ref,
       )
     ) {
@@ -975,7 +979,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       return;
     }
     const id = placedId(ref);
-    if (/^plc([ligbwyafcmsvhnqzxdrtkjpeou]|br):/.test(ref)) choose(null);
+    if (/^plc([ligbwyafcmsvhnqzxdrtkjpeou]|br|sq):/.test(ref)) choose(null);
     else if (id !== null) choose(id);
     // (Any page but one of its people opens at half the screen on a phone, U3: at a peek it was cut mid-sentence. Not over
     // a sheet open, whose place it would take, nor from an alert, whose words are told above a peek.)
@@ -1851,7 +1855,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       const fight = fights.tap(x, y, TAP_REACH);
       if (fight) {
         if (mode === "watch" && !inspector.ref) eyeFirst = d.rig.view;
-        inspect(fight);
+        // (The fight at the walls, U17: its raid's page, which tells it, under the raid's own ref.)
+        inspect(fight.replace(/\|walls$/, ""));
         return true;
       }
       // The nearest of the place's own people within a fingertip (of those the plan draws, never one of the town
@@ -2030,7 +2035,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
             () => false,
           )
         : Promise.resolve(false),
-    raidTry: () => townTry("place.raidTry"),
+    raidTry: (fall) => townTry("place.raidTry", fall === undefined ? {} : { fall }),
     frayTry: () => townTry("place.frayTry"),
     uiCost: () => {
       const out = {

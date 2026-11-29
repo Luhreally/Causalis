@@ -5,6 +5,7 @@
 // few of the words it uses.
 import {
   placeAreasRef,
+  placeSquadsRef,
   placeBeastsRef,
   placeBelowRef,
   placeCourtRef,
@@ -536,7 +537,7 @@ export const HELP: Readonly<Record<string, Help>> = {
   },
   "page:raid": {
     title: "Raiders at the gate",
-    what: "Raiders come up the town's road: who and whence, the town's alarm and what its people did, the answers open to it, and what the raid cost as the world tells it.",
+    what: "Raiders come up the town's road: who and whence, the town's alarm and what its people did, the answers open to it, the fight at its walls, and what the raid cost as the world tells it.",
     numbers: [
       [
         "Mood",
@@ -549,8 +550,28 @@ export const HELP: Readonly<Record<string, Help>> = {
     ],
     can: [
       "Shut the gate, Stand to arms, Post them at the walls: the town's own orders, given here.",
+      "🏠 Keep the young indoors while raiders are at the gate: let go once they are gone and the fight is over.",
       "🎯 Go to: send the eye to the square, where the road comes in.",
-      "Who of the town falls by where they stand is not fought here: the raid's end is the world's.",
+      "The fight at the walls: the squads that met them, who led each, who fell and where each stood. How many fell is the world's count; who, by where they stood.",
+      "🛡️ The town's squads ▸: post each where it should stand before the next raid.",
+    ],
+  },
+  // (U17.)
+  "page:squads": {
+    title: "Squads",
+    what: "Those the town stands to arms, in squads of neighbours, eight at the most, each led by its boldest or by the one you choose. Each stands where you post it; as raiders come, those at the gate or the walls meet them there.",
+    numbers: [
+      ["Squad · 6", "How many stand to arms in it, its leader among them."],
+      [
+        "Who falls",
+        "How many of the town fall in a raid is its world's count: its share of its land's dead in the rising. Who falls is by where each stands: those at the walls and the gate first, then the rest under arms, then those out about the gate, out of doors, at home, and those kept indoors the last.",
+      ],
+    ],
+    can: [
+      "📍 Post…: at the gate, at the walls, at one of the town's lots, or with the rest (where the town's post puts those under arms).",
+      "👥 Who is of it, then 🚩 Lead: make one of it lead the squad. Its post goes with it.",
+      "🎯 Go to: the eye to its leader. Leader ▸: their page.",
+      "Stand to arms: where none of the town stands to arms, the call to arms, given here.",
     ],
   },
   // (U14.)
@@ -668,6 +689,20 @@ export const GLOSSARY: readonly {
     word: "Allowed area",
     line: "A few lots you pick and name. Those kept to one go only there and home; work outside it is not done.",
     finds: /\ballowed areas?\b|\bkept to (an|one|its) area\b/i,
+  },
+  {
+    // (U17.)
+    key: "squad",
+    word: "Squad",
+    line: "Those standing to arms, eight at the most, neighbours by where they live, under one who leads them. Each stands where you post it.",
+    finds: /\bsquads?\b/i,
+  },
+  {
+    // (U17.)
+    key: "walls-fight",
+    word: "The fight at the walls",
+    line: "Raiders met at the gate by the squads that stand there. How many of the town fall is the world's count; who falls is by where each stands.",
+    finds: /\bfight at the walls\b|\bat the walls\b/i,
   },
   {
     key: "alert",
@@ -1132,6 +1167,13 @@ export function placeTownPages(town: string): PlaceInspectTown {
         name: "Allowed areas",
         words: "Lots you pick and name, and who is kept to them: the young indoors in a fire",
         ref: placeAreasRef(town),
+      },
+      // (U17. Its squads.)
+      {
+        icon: "🛡️",
+        name: "Squads",
+        words: "Those under arms in squads: who leads each, where each stands as raiders come",
+        ref: placeSquadsRef(town),
       },
     ],
   };
