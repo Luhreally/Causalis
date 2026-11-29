@@ -512,6 +512,12 @@ export class EventLog {
     h.string(this.digest).int(this.count).int(this.tombstones.length);
   }
 
+  /** save() a piece at a time: the words its cold blocks name read first, a part of a block a step (kernel/cold.ts). */
+  *saveSteps(): Generator<void, unknown, void> {
+    yield* this.cold.nameSteps();
+    return this.save();
+  }
+
   save(): unknown {
     return {
       events: this.events,
@@ -829,6 +835,12 @@ export class DecisionLog {
 
   hashInto(h: Hasher): void {
     h.string(this.digest).int(this.count).int(this.tombstones.length);
+  }
+
+  /** save() a piece at a time: the words its cold blocks name read first, a part of a block a step (kernel/cold.ts). */
+  *saveSteps(): Generator<void, unknown, void> {
+    yield* this.cold.nameSteps();
+    return this.save();
   }
 
   save(): unknown {

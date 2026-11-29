@@ -125,21 +125,40 @@ function read<T>(part: string, words: Words): T {
 function savedWords(
   words: Words,
   blocks: readonly object[],
-  named: (block: object, into: Set<number>) => void,
+  parts: (block: object) => Naming,
 ): string[] {
+  // (Any not read yet, read now: a save in steps has read them all, a step a part.)
+  for (const _ of namedSteps(blocks, parts));
   const kept = new Uint8Array(words.list.length);
   for (const block of blocks) {
-    let ids = NAMED.get(block);
-    if (!ids) {
-      const into = new Set<number>();
-      named(block, into);
-      NAMED.set(block, (ids = Int32Array.from(into)));
-    }
+    const ids = NAMED.get(block)!;
     for (let k = 0; k < ids.length; k++) kept[ids[k]!] = 1;
   }
   return words.list.map((w, id) => (kept[id] ? w : ""));
 }
 const NAMED = new WeakMap<object, Int32Array>();
+
+/** The words a block's parts name, each part's added to `into` by one of these. */
+type Naming = readonly ((into: Set<number>) => void)[];
+
+/**
+ * What the blocks not yet read name, a part of a block at a time, a step after each (a save's, StateStore.saveSteps): first
+ * light's at 3,100, read after a load, were 0.6 s in one go.
+ */
+function* namedSteps(
+  blocks: readonly object[],
+  parts: (block: object) => Naming,
+): Generator<void, void, void> {
+  for (const block of blocks) {
+    if (NAMED.has(block)) continue;
+    const into = new Set<number>();
+    for (const part of parts(block)) {
+      part(into);
+      yield;
+    }
+    NAMED.set(block, Int32Array.from(into));
+  }
+}
 
 /** A text of packed lists' words (textOfLists'), each added to `into`. */
 function listsNamed(part: string, into: Set<number>): void {
@@ -1036,22 +1055,38 @@ export class ColdEvents {
       words: savedWords(
         this.words,
         this.blocks.filter((b) => b.rows > 0),
-        (block, into) => {
-          const b = block as EventBlock,
-            head = JSON.parse(b.head) as Packed,
-            h = unpackList(head, this.words)[0] as EventHead;
-          wordsNamed(head, into);
-          // (Its rows' types and places, by number.)
-          for (const y of h.y) into.add(y);
-          for (const p of h.p) if (p >= 0) into.add(p);
-          listsNamed(b.kids, into);
-          listsNamed(b.causes, into);
-          listsNamed(b.subjects, into);
-          for (const [p] of JSON.parse(b.data) as [Packed, unknown][]) wordsNamed(p, into);
-        },
+        (b) => this.naming(b as EventBlock),
       ),
       raised: [...this.raised].sort((a, b) => a[0] - b[0]),
     };
+  }
+
+  /** The words its blocks name, as save() reads them, a part of a block a step (StateStore.saveSteps). */
+  *nameSteps(): Generator<void, void, void> {
+    this.settle();
+    yield* namedSteps(
+      this.blocks.filter((b) => b.rows > 0),
+      (b) => this.naming(b as EventBlock),
+    );
+  }
+
+  private naming(b: EventBlock): Naming {
+    return [
+      (into) => {
+        const head = JSON.parse(b.head) as Packed,
+          h = unpackList(head, this.words)[0] as EventHead;
+        wordsNamed(head, into);
+        // (Its rows' types and places, by number.)
+        for (const y of h.y) into.add(y);
+        for (const p of h.p) if (p >= 0) into.add(p);
+      },
+      (into) => listsNamed(b.kids, into),
+      (into) => listsNamed(b.causes, into),
+      (into) => listsNamed(b.subjects, into),
+      (into) => {
+        for (const [p] of JSON.parse(b.data) as [Packed, unknown][]) wordsNamed(p, into);
+      },
+    ];
   }
 
   load(state: unknown): void {
@@ -1652,26 +1687,41 @@ export class ColdDecisions {
       words: savedWords(
         this.words,
         this.blocks.filter((b) => b.rows > 0),
-        (block, into) => {
-          const b = block as DecisionBlock,
-            head = JSON.parse(b.head) as Packed;
-          wordsNamed(head, into);
-          // (Its rows' rules, by number.)
-          for (const y of (unpackList(head, this.words)[0] as DecisionHead).y) into.add(y);
-          wordsNamed(JSON.parse(b.kids) as Packed, into);
-          for (const r of JSON.parse(b.body) as {
-            outcome: Packed;
-            factors: { name: number; source: Packed }[];
-          }[]) {
-            wordsNamed(r.outcome, into);
-            for (const f of r.factors) {
-              into.add(f.name);
-              wordsNamed(f.source, into);
-            }
-          }
-        },
+        (b) => this.naming(b as DecisionBlock),
       ),
     };
+  }
+
+  /** The words its blocks name, as save() reads them, a part of a block a step (StateStore.saveSteps). */
+  *nameSteps(): Generator<void, void, void> {
+    yield* namedSteps(
+      this.blocks.filter((b) => b.rows > 0),
+      (b) => this.naming(b as DecisionBlock),
+    );
+  }
+
+  private naming(b: DecisionBlock): Naming {
+    return [
+      (into) => {
+        const head = JSON.parse(b.head) as Packed;
+        wordsNamed(head, into);
+        // (Its rows' rules, by number.)
+        for (const y of (unpackList(head, this.words)[0] as DecisionHead).y) into.add(y);
+      },
+      (into) => wordsNamed(JSON.parse(b.kids) as Packed, into),
+      (into) => {
+        for (const r of JSON.parse(b.body) as {
+          outcome: Packed;
+          factors: { name: number; source: Packed }[];
+        }[]) {
+          wordsNamed(r.outcome, into);
+          for (const f of r.factors) {
+            into.add(f.name);
+            wordsNamed(f.source, into);
+          }
+        }
+      },
+    ];
   }
 
   load(state: unknown): void {
