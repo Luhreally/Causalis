@@ -1,8 +1,9 @@
 // Those of a group the realm's soldiers took, and the collector killed as a land is taken over (host/inspect/grave.ts,
-// host/roster.ts's killing step, host/killings.ts). Kestrel 406 years on, spread: a realm's soldiers were sent against groups
+// host/roster.ts's killing step, host/killings.ts). First light 324 years on, spread: a realm's soldiers were sent against groups
 // there, and one of those the court holds for it is still held, where the town's lines would have them at what the group is at
-// now. (Which years those are is history's: at 380, under these rules, all taken by then had been let go; on the rules of
-// named-once, 2026-11-28, of the even years from 382 to 420 only 406 holds one still held who has a part now.)
+// now. (Which years those are is history's: under earth-26 kestrel's sendings from 380 to 520 took no one of a group still
+// standing, most withdrawn for a war abroad or a treasury spent before they fought, and first light's from 300 to 440 hold one
+// still held who has a part now at 324.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deathNotesOf, politiesOf, populationContext, underworldOf } from "../../src/sim/index.ts";
@@ -16,7 +17,7 @@ import { takeoverOf } from "../../src/host/killings.ts";
 import { yearNow } from "../../src/host/inspect/words.ts";
 import { peopledWorld } from "../worlds.ts";
 
-const world = peopledWorld("kestrel", 406, { start: "spread" }),
+const world = peopledWorld("first light", 324, { start: "spread" }),
   ctx = populationContext(world),
   year = yearNow(world),
   towns = ctx.settlements.all().filter((t) => t.population > 0),
