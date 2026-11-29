@@ -562,7 +562,7 @@ export class TownStore implements StateStore {
     }
   }
   /**
-   * save(), a thousand towns a piece (a world at 1,500 has twenty-three thousand): its columns written town by town, its long
+   * save(), forty thousand runs and buildings a piece (a world at 1,500 has twenty-three thousand towns): its columns written town by town, its long
    * ones (the towns' runs, designs, buildings and fallen, millions of numbers late) each into one array of numbers made as long
    * as they come to, which the save's packing reads as the list it was (kernel/pack.ts): growing a list a number at a time was
    * most of what the save cost.
@@ -576,9 +576,16 @@ export class TownStore implements StateStore {
       civics += f.civics.length;
     }
     const columns = newColumns(runs, civics);
+    // (A step after every forty thousand or so of runs and buildings written: a thousand towns of first light at 3,100 were
+    // 190 ms of one step, as many as a hundred and fifty thousand runs.)
+    let written = 0;
     for (let i = 0; i < all.length; i++) {
       intoColumns(columns, all[i]!);
-      if (i % 1000 === 999) yield;
+      written += all[i]!.changes.length + all[i]!.civics.length;
+      if (written >= 40_000) {
+        written = 0;
+        yield;
+      }
     }
     return { digest: [this.a, this.b], towns: laidOut(columns) };
   }
