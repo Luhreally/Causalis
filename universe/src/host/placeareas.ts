@@ -8,8 +8,9 @@
 //   theirs to go to. Work that lies outside it is not done, and their page says so. Read only where one picks where to
 //   go (host/place.ts go): a lookup or two, and none where no one is kept to an area.
 //   Indoors is the ready-made area: their own home and nowhere else. It can be set for as long as a danger lasts (a fire
-//   burning in the town, of a fire, fire from the sky or a raid; or a siege about it), as the alert's own key does for
-//   the young, and is let go of at the day's turn once the danger is over.
+//   burning in the town, of a fire, fire from the sky or a strike from the air; a siege about it; or, U17, raiders at its
+//   gate till they are gone and the fight at its walls is over), as the alert's own key does for the young (and the raid's
+//   page's), holding only while it lasts and let go of at the day's turn once it is over.
 //
 // Each order is the town's own, kept in it only (bridge PLACE_KEPT_ORDERS): `place.area` (an area named and its lots) and
 // `place.keep` (who keeps to which), asked by the page in place of a command and written in its ledger as every order is
@@ -168,7 +169,9 @@ export function placeAreasPage(world: World, place: Place): PlaceInspectAreas {
           words:
             danger === "fire"
               ? "A fire burns in the town: the young can be kept indoors while it burns, and let go as it is out."
-              : "A siege lies about the town: the young can be kept indoors while it lies, and let go as it lifts.",
+              : danger === "raid"
+                ? "Raiders are at the gate: the young can be kept indoors while they are, and let go once they are gone and the fight at the walls is over."
+                : "A siege lies about the town: the young can be kept indoors while it lies, and let go as it lifts.",
         }
       : null,
     most: AREAS_MOST,
@@ -271,7 +274,8 @@ export function areaOrderWords(
  * - `place.area`: { ref: the town, area?: its number (absent or -1: a new one), name?, lots?: its lots (the square,
  *   PLACE_AT.square, among them where picked), or null to let the area go with who kept to it }; answers { ok, area }.
  * - `place.keep`: { ref, who: "all" | "young" | "old" | "sick" | "h" and a household's key, or person: one's number;
- *   area: an area's number, AREA_INDOORS (-1), or null to let them go; while?: "fire" | "siege", for as long as it lasts }.
+ *   area: an area's number, AREA_INDOORS (-1), or null to let them go; while?: "fire" | "siege" | "raid", for as long as
+ *   it lasts }.
  * Each answers { error: why not } where it cannot be. Those kept who stand outside their area are sent where it lets them
  * at once. In a town run by its head, a keeping set is yours (U7).
  */
@@ -351,7 +355,12 @@ export function placeAreaQueries(): Readonly<Record<string, QueryHandler>> {
         held = a.while as PlaceDanger;
         if (area !== null && !placeDangerOn(place, held))
           return {
-            error: held === "fire" ? "no fire burns in the town now" : "no siege lies about it now",
+            error:
+              held === "fire"
+                ? "no fire burns in the town now"
+                : held === "raid"
+                  ? "no raiders are at its gate now"
+                  : "no siege lies about it now",
           };
       }
       // (One keeping of a group for good, and one for each danger: the one set replaces the one there was.)

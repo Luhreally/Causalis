@@ -1422,8 +1422,8 @@ for (const view of [
       await page.waitForTimeout(400);
       say(`the town's pages: ${(await text(".place-insp-body")).slice(0, 300)}`);
       check(
-        (await shown(".place-town-row")) === 13,
-        `the Town key lists the town's eight pages, its levels, its neighbours, its court, its history and its allowed areas (${await shown(".place-town-row")})`,
+        (await shown(".place-town-row")) === 14,
+        `the Town key lists the town's eight pages, its levels, its neighbours, its court, its history, its allowed areas and its squads (${await shown(".place-town-row")})`,
       );
       if (phone)
         check(
@@ -3077,6 +3077,288 @@ for (const view of [
         (await k<number>("globalThis.causalis.place.overlaid().lots")) === 0,
       "the areas draw nothing once their page is shut",
     );
+  }
+
+  // Squads and the fight at the walls (U17): the squads' page among the town's own, with the call to arms where none stand
+  // to it; given, those under arms formed into squads, a card each; one posted at the gate by its 📍 Post… key; one of it
+  // opened, Back and Forward between them. Raiders brought to the gate with two of the town to fall: the squads at the
+  // gate run to it and stand across the road, ⚔️ over each, 🚩 over each who leads; the young kept indoors while they are
+  // there; the blows, then those who fell lying where they stood; a tap on one who fought opens the raid's page, its fight
+  // at the walls and who fell, and from it the squads' page and Back. Every key a fingertip's, nothing over anything.
+  // Stood down after, the town as it was.
+  {
+    type Walls = {
+      told: number;
+      drawn: number;
+      figures: number;
+      onScreen: { ref: string; x: number; y: number }[];
+      signs: { k: number; sign: string }[];
+      where: { x: number; z: number }[];
+      ms: number;
+      frames: number;
+      lying: number;
+      scenes: { ref: string; s: number; ends: number; backAt: number }[];
+    };
+    const kind = () => k<string>('document.querySelector(".place-insp")?.dataset.kind ?? ""'),
+      opened = () => k<string | null>("globalThis.causalis.place.state().inspected.ref"),
+      fights = () => k<Walls>("globalThis.causalis.place.fights()"),
+      squadsRef = `plcsq:${town.ref}`,
+      pressed = (selector: string) =>
+        k<string>(
+          `document.querySelector(${JSON.stringify(selector)})?.getAttribute("aria-pressed") ?? ""`,
+        ),
+      keys = async (what: string) => {
+        const sizes = await k<number[]>(
+          '[...document.querySelectorAll(".place-insp .place-squad-sum, .place-insp .place-squad-go, .place-insp .place-squad-lead, .place-insp .place-squad-post, .place-insp .place-squad-makelead, .place-insp .place-raid-key, .place-insp .place-raid-squadskey, .place-insp .place-tip-open")].filter((e) => e.getBoundingClientRect().height > 0).map((e) => Math.round(Math.min(e.getBoundingClientRect().width, e.getBoundingClientRect().height)))',
+        );
+        check(
+          sizes.length > 0 && sizes.every((x) => x >= 44),
+          `${what}: its keys 44 px (${sizes.join(", ")})`,
+        );
+      };
+    const paceWas = await k<string>(
+        'document.querySelector(".place-pace.on")?.dataset.pace ?? "0"',
+      ),
+      indoorsKey = '.place-raid-answer[data-answer="indoors"] .place-raid-key',
+      armsKey = '.place-raid-answer[data-answer="arms"] .place-raid-key',
+      gateKey = '.place-squad-card .place-squad-post[data-post="gate"]';
+    await k('globalThis.causalis.place.inspectHeight("half")');
+    await k(`globalThis.causalis.place.inspect(${JSON.stringify(squadsRef)})`);
+    await until("the squads' page", async () => (await kind()) === "squads", 8000);
+    if (phone) await k('globalThis.causalis.place.inspectHeight("full")');
+    await page.waitForTimeout(600);
+    if ((await shown(".place-squad-card")) === 0) {
+      check(
+        (await shown(".place-squad-muster .place-raid-key")) === 1,
+        "where none stand to arms, the squads' page has the call to arms",
+      );
+      await keys("the squads' page, none under arms");
+      await look("25-squads-none", "the squads' page, none under arms yet");
+      await press(".place-squad-muster .place-raid-key", "Stand to arms, from the squads' page");
+    }
+    await press('.place-pace[data-pace="600"]', "ten minutes a second, while they stand to arms");
+    await until("squads formed", async () => (await shown(".place-squad-card")) > 0, 30000);
+    await press('.place-pace[data-pace="60"]', "the minute-a-second pace, for the squads");
+    await page.waitForTimeout(800);
+    const cards = await shown(".place-squad-card"),
+      sqWords = await text(".place-insp-body");
+    say(`squads: ${cards} cards; ${sqWords.slice(0, 300)}`);
+    check(cards > 0, `those under arms formed into squads, a card each (${cards})`);
+    check(
+      /'s squad · \d+/.test(sqWords) && !/undefined|NaN/.test(sqWords),
+      "each card says who leads it and how many",
+    );
+    await keys("the squads' page");
+    await look("25-squads", "the town's squads");
+    // (📍 Post… the first at the gate.)
+    await press(
+      ".place-squad-card .place-squad-posts .place-squad-sum",
+      "📍 Post… on the first squad",
+    );
+    await page.waitForTimeout(400);
+    await keys("a squad's posts, open");
+    await look("25b-squads-post", "where a squad can be posted");
+    if ((await pressed(gateKey)) !== "true")
+      await press(gateKey, "🚪 At the gate, the first squad");
+    await until(
+      "the first squad posted at the gate",
+      async () => (await pressed(gateKey)) === "true",
+      8000,
+    );
+    check(
+      /at the gate/i.test(await text(".place-squad-card .place-squad-at")),
+      `the first squad stands at the gate: "${await text(".place-squad-card .place-squad-at")}"`,
+    );
+    // (Who is of it: one opened, Back to the squads, Forward to them again.)
+    await press(
+      ".place-squad-card .place-squad-who .place-squad-sum",
+      "👥 Who is of it, the first squad",
+    );
+    await page.waitForTimeout(400);
+    await keys("a squad's people, open");
+    await look("25c-squads-who", "who is of a squad");
+    await press(".place-squad-card .place-squad-member .place-tip-open", "Open ▸ one of the squad");
+    await until("one of the squad's page", async () => (await kind()) === "person", 8000);
+    await page.waitForTimeout(500);
+    check(/squad/i.test(await text(".place-insp-body")), "their page says they stand in a squad");
+    await press(".place-insp-back", "‹ Back to the squads");
+    await until("the squads' page again", async () => (await kind()) === "squads", 8000);
+    check((await kind()) === "squads", "Back comes to the squads");
+    await press(".place-insp-ahead", "Forward to the one of the squad");
+    await until("their page again", async () => (await kind()) === "person", 8000);
+    check((await kind()) === "person", "Forward comes to their page again");
+    await press(".place-insp-back", "‹ Back to the squads, again");
+    await until("the squads' page, again", async () => (await kind()) === "squads", 8000);
+    if (phone) await k('globalThis.causalis.place.inspectHeight("peek")');
+    await k("globalThis.causalis.place.inspect(null)");
+    // Raiders at the gate, two of the town to fall: the fight at the walls. (A headless browser draws a frame a second or
+    // so, and a scene's clock goes by its frames: an hour a second while those at the gate run to it, a minute a second to
+    // look.)
+    if (await k<boolean>("globalThis.causalis.place.raidTry(2)")) {
+      await until(
+        "the fight at the walls drawn",
+        async () => (await fights()).signs.some((s) => s.sign === "⚔️" || s.sign === "🚩"),
+        40000,
+      );
+      check(
+        await k<boolean>(`!!document.querySelector('.place-alert[data-key^="raid"]')`),
+        "the town's alert says raiders are at the gate",
+      );
+      // (The raid's page while they are at the gate: the latest raid's, from the town's alerts.)
+      const raidRef = await k<string | null>(
+        '(globalThis.causalis.place.state().told?.notices ?? []).filter((n) => n.key.startsWith("raid")).sort((a, b) => Number(b.key.slice(4)) - Number(a.key.slice(4)))[0]?.ref ?? null',
+      );
+      check(!!raidRef, `the raid's alert opens its page (${raidRef})`);
+      if (raidRef) await k(`globalThis.causalis.place.inspect(${JSON.stringify(raidRef)})`);
+      await until("the raid's page", async () => (await kind()) === "raid", 8000);
+      if (phone) await k('globalThis.causalis.place.inspectHeight("full")');
+      await page.waitForTimeout(600);
+      // (The young kept indoors while they are at the gate.)
+      if ((await pressed(indoorsKey)) !== "true")
+        await press(indoorsKey, "🏠 Keep the young indoors, while raiders are at the gate");
+      await until(
+        "the young kept indoors",
+        async () => (await pressed(indoorsKey)) === "true",
+        8000,
+      );
+      check(
+        (await pressed(indoorsKey)) === "true",
+        "the young kept indoors while raiders are at the gate",
+      );
+      const during = await text(".place-insp-body");
+      check(
+        during.includes("The fight at the walls") && (await shown(".place-raid-squad")) > 0,
+        "the raid's page says the fight at the walls, the squads that met them",
+      );
+      await keys("the raid's page, the fight at the walls");
+      await look("25e-walls-page", "the raid's page as they come to the walls");
+      if (phone) await k('globalThis.causalis.place.inspectHeight("peek")');
+      await k("globalThis.causalis.place.inspect(null)");
+      // (The eye to the line at the gate; those at the walls run to it.)
+      const walls = async () => {
+          const f = await fights(),
+            n = f.scenes.findIndex((s) => s.ref.endsWith("|walls"));
+          return { f, n, at: n >= 0 ? f.where[n] : undefined };
+        },
+        inReach = async () => {
+          const W = await k<number>("innerWidth"),
+            H = await k<number>("innerHeight");
+          return (await fights()).onScreen.filter(
+            (s) =>
+              s.ref.endsWith("|walls") && s.x > 50 && s.x < W - 50 && s.y > 150 && s.y < H - 220,
+          );
+        };
+      const at = (await walls()).at;
+      if (at)
+        await k(
+          `globalThis.causalis.rig.flyTo({ target: { x: ${at.x * 0.1}, y: 0, z: ${at.z * 0.1} }, distance: 7, pitch: -40 }, 0.2)`,
+        );
+      await press('.place-pace[data-pace="3600"]', "an hour a second, while they run to the gate");
+      await until(
+        "those at the walls come up to it",
+        async () => (await inReach()).length >= 6,
+        120000,
+      );
+      await press(
+        '.place-pace[data-pace="60"]',
+        "a minute a second, to watch the fight at the walls",
+      );
+      await page.waitForTimeout(1500);
+      await fights();
+      await page.waitForTimeout(1500);
+      const g = await fights(),
+        each = g.ms / Math.max(1, g.frames),
+        wall = g.signs.filter((s) => s.sign === "⚔️").length,
+        leads = g.signs.filter((s) => s.sign === "🚩").length,
+        near = await inReach();
+      say(
+        `the fight at the walls: ${g.figures} drawn, ⚔️ ${wall}, 🚩 ${leads}, ${near.length} of them within reach on the screen, ${each.toFixed(3)} ms a frame; scenes ${JSON.stringify(g.scenes.map((s) => [s.ref.slice(-6), +s.s.toFixed(1), +s.ends.toFixed(1)]))}`,
+      );
+      check(
+        wall + leads > 0,
+        `those who fight at the walls, a sign over each (⚔️ ${wall}, 🚩 ${leads})`,
+      );
+      check(leads > 0, `a 🚩 over each who leads a squad (${leads})`);
+      check(wall + leads <= 30, `those fighting, thirty at the most (${wall + leads})`);
+      check(
+        near.length >= 6,
+        `those at the walls stand in their line at the gate, on the screen (${near.length})`,
+      );
+      // (Thirty of the town and their raiders posed: a quarter of a millisecond a frame at the most, of sixteen.)
+      check(each < 0.25, `posing the fight at the walls is cheap (${each.toFixed(3)} ms a frame)`);
+      await look("25d-walls", "the fight at the walls");
+      // (A tap on one who fights: the raid's page.)
+      const W = await k<number>("innerWidth"),
+        H = await k<number>("innerHeight"),
+        one = near.sort(
+          (a, b) => Math.hypot(a.x - W / 2, a.y - H / 2) - Math.hypot(b.x - W / 2, b.y - H / 2),
+        )[0];
+      if (one) {
+        const now = (await inReach()).find((s) => Math.hypot(s.x - one.x, s.y - one.y) < 30) ?? one;
+        await tap(now.x, now.y);
+        await until(
+          "the raid's page from a tap on one at the walls",
+          async () => ((await opened()) ?? "").startsWith("plcrd:"),
+          8000,
+        );
+        check(
+          ((await opened()) ?? "").startsWith("plcrd:"),
+          "a tap on one at the walls opens the raid's page",
+        );
+      } else problems.push(`${view.name}: no one at the walls stood on the screen to tap`);
+      if (!((await opened()) ?? "").startsWith("plcrd:") && raidRef)
+        await k(`globalThis.causalis.place.inspect(${JSON.stringify(raidRef)})`);
+      await until("the raid's page", async () => (await kind()) === "raid", 8000);
+      if (phone) await k('globalThis.causalis.place.inspectHeight("peek")');
+      // (Those who fell lying where they stood, as the blows end.)
+      await press('.place-pace[data-pace="3600"]', "an hour a second, till the blows end");
+      let lying = 0;
+      await until(
+        "those who fell lying where they stood",
+        async () => (lying = Math.max(lying, (await fights()).lying)) > 0,
+        90000,
+      );
+      await press('.place-pace[data-pace="60"]', "a minute a second, those who fell");
+      say(`the fight at the walls: ${lying} lying where they fell`);
+      check(lying > 0, `those who fell lying where they stood (${lying})`);
+      await look("25f-walls-fallen", "those who fell at the walls, lying");
+      // (Over: who fell, each where they stood; the young let go of; the squads' page from it, and Back.)
+      await press('.place-pace[data-pace="600"]', "ten minutes a second, till the raid is over");
+      await until(
+        "the fight at the walls over, who fell told",
+        async () => (await shown(".place-raid-fallen")) > 0,
+        60000,
+      );
+      await press('.place-pace[data-pace="60"]', "the minute-a-second pace, the raid over");
+      if (phone) await k('globalThis.causalis.place.inspectHeight("full")');
+      await page.waitForTimeout(800);
+      const after = await text(".place-insp-body");
+      say(`after the walls: ${after.slice(0, 400)}`);
+      check(
+        (await shown(".place-raid-fallen")) === 2,
+        `who fell, two as the raid was brought, each told (${await shown(".place-raid-fallen")})`,
+      );
+      check(/Fell /.test(after), "each who fell, where they stood");
+      check((await pressed(indoorsKey)) !== "true", "the young let go of once it is over");
+      await keys("the raid's page, the fight over");
+      await look("25g-walls-over", "the raid's page once the fight at the walls is over");
+      await press(".place-raid-squadskey", "🛡️ The town's squads ▸, from the raid's page");
+      await until("the squads from the raid", async () => (await kind()) === "squads", 8000);
+      check((await kind()) === "squads", "the squads' page from the raid's");
+      await press(".place-insp-back", "‹ Back to the raid's page");
+      await until("the raid's page again", async () => (await kind()) === "raid", 8000);
+      check((await kind()) === "raid", "Back from the squads comes to the raid's page");
+      // (Stood down.)
+      if ((await pressed(armsKey)) === "true" && (await shown(`${armsKey}:not([disabled])`)) > 0)
+        await press(armsKey, "Stand down, from the raid's page");
+    } else say("town to town is not lived here: no raiders brought to the walls");
+    // (Stood down and let go of whatever came of it, the town as it was for what follows.)
+    await k(`globalThis.causalis.place.order("place.respond", { what: "muster", on: false })`);
+    await k(`globalThis.causalis.place.order("place.keep", { who: "young", area: null })`);
+    if (phone) await k('globalThis.causalis.place.inspectHeight("peek")');
+    await k("globalThis.causalis.place.inspect(null)");
+    await press(`.place-pace[data-pace="${paceWas}"]`, "the pace as it was, after the walls");
+    await k("globalThis.causalis.place.inspect(null)");
   }
 
   // The people bar's pins in the town's People sheet (asked 2026-11-26: "people i have pinned from that town should be in

@@ -732,11 +732,15 @@ export {
   placeFrayRef,
   placeNeighboursRef,
   placeRaidRef,
+  placeSquadsRef,
   type PlaceBetween,
   type PlaceInspectNeighbours,
   type PlaceInspectRaid,
+  type PlaceInspectSquads,
   type PlaceNeighbour,
   type PlaceRaidAnswer,
+  type PlaceRaidWalls,
+  type PlaceSquad,
   type PlaceStanding,
 } from "./placetowns.ts";
 export {

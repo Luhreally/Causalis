@@ -236,6 +236,9 @@ export const PLACE_KEPT_ORDERS: ReadonlySet<string> = new Set([
   // (Allowed areas, U16: an area named and its lots, and who keeps to one.)
   "place.area",
   "place.keep",
+  // (Squads, U17: where one stands, and who leads it.)
+  "place.squad",
+  "place.squadLead",
   // (A lode of its land taken in hand, its crew, or given up: U18.)
   "place.dig",
 ]);

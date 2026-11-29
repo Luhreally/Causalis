@@ -8,7 +8,7 @@ import type { WoundMember } from "./wounds.ts";
 import type { PlaceBillRow, PlaceStoreTakes } from "./place.ts";
 import type { PlaceThread, PlaceTold } from "./placemodes.ts";
 import type { PlaceInspectCourt, PlaceInspectFight, PlaceInspectKilling } from "./placefight.ts";
-import type { PlaceInspectNeighbours, PlaceInspectRaid } from "./placetowns.ts";
+import type { PlaceInspectNeighbours, PlaceInspectRaid, PlaceInspectSquads } from "./placetowns.ts";
 
 /** One reason a mood stands where it does: said, how much it moves it (points of a hundred), and for how long yet. */
 export type PlaceThought = {
@@ -69,6 +69,11 @@ export type PlaceInspectPerson = {
   readonly bound: string | null;
   /** Drafted by your word (R9): where they were told to stand (-9: with the rest under arms), or null. */
   readonly drafted: number | null;
+  /**
+   * U17: the squad they stand to arms in, and where it stands ("In Ada Holt's squad, at the gate"; null: none), and the
+   * squads' page.
+   */
+  readonly squad?: { readonly words: string; readonly ref: string } | null;
   /** What they are at now, and why, in a line each. */
   readonly now: string;
   readonly why: string;
@@ -1214,6 +1219,8 @@ export type PlaceInspect =
   // (Town to town, U15: bridge/placetowns.ts.)
   | PlaceInspectNeighbours
   | PlaceInspectRaid
+  // (Squads, U17.)
+  | PlaceInspectSquads
   | PlaceInspectChronicle
   | PlaceInspectDesk
   | PlaceInspectBeasts

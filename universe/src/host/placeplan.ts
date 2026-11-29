@@ -152,6 +152,7 @@ import {
   type PlaceHandWork,
   DANGER_WHILE,
   placeIndoorsAct,
+  RAID_HOOKS,
   placeKeptFrom,
   placeKeptName,
   placeKeptOf,
@@ -163,15 +164,22 @@ import { HOUR_WORDS, OWN_NAMES, OWN_WORDS, hourNow } from "./placehours.ts";
 /** How many numbers each who saw a fight or a killing is kept in, the first their number (host/placefight.ts SEEN_STRIDE). */
 const FIGHT_SEEN_STRIDE = 8;
 /**
- * Fights of the town's told by other readings (U15: raiders met and brawls at the market, host/placeneighbours.ts), so the
- * plan draws their people too, as it does its own fights' (none: absent, or town to town not lived).
+ * Fights of the town's told by other readings (U15: raiders met and brawls at the market, host/placeneighbours.ts; U17:
+ * the fight at its walls, its fighters), so the plan draws their people too, as it does its own fights' (none: absent, or
+ * town to town not lived).
  */
 export const PLAN_FIGHTS: {
   of:
     | ((
         world: World,
         place: Place,
-      ) => readonly { a: number; b: number; at: number; seen: readonly { id: number }[] }[])
+      ) => readonly {
+        a: number;
+        b: number;
+        at: number;
+        seen: readonly { id: number }[];
+        walls?: { fighters: readonly { id: number }[] };
+      }[])
     | null;
 } = { of: null };
 const TRADE_WORDS = ["child", "forager", "farmer", "herder", "crafter", "trader", "leader"];
@@ -451,12 +459,18 @@ export function whyWords(world: World, place: Place, i: number): string {
       if (draftedAt(world, place, p.id[i]!) !== null)
         return `Drafted by your word: standing at ${lotWords(place, draftedAt(world, place, p.id[i]!)!)}${going}, in the hours their work would have had`;
       return `Standing to arms ${(() => {
+        // (With their squad where you posted it, U17.)
+        const squad = RAID_HOOKS.squad?.(world, place, i);
+        if (squad) return squad;
         // (At the post your order gives, O7: watching the homes within a cry of it.)
         const post = managedOf(world)?.get(place.town)?.post;
         return post === undefined
           ? "in the square"
           : `at their post, ${lotWords(place, post)}, watching the homes within a cry of it`;
       })()} ${byOrder(place, "respond:muster")}, in the hours their work would have had`;
+    case WHY.raid:
+      // (U17: with their squad against raiders at the gate.)
+      return `Raiders at the gate: under arms ${RAID_HOOKS.squad?.(world, place, i) ?? "with their squad"}, to meet them at the walls till the fight is over${going}`;
     case WHY.watch: {
       // (The night's watch at the guard's post, O7.)
       const post = managedOf(world)?.get(place.town)?.post;
@@ -724,6 +738,8 @@ export function placePlan(
     drawOne(f.a);
     drawOne(f.b);
     for (const s of f.seen) drawOne(s.id);
+    // (Those who fought raiders at its walls, U17, thirty at the most: the fallen as they were.)
+    for (const x of f.walls?.fighters ?? []) drawOne(x.id);
   }
   // (A figure no one of the place could be stands as the plan has them, before their door.)
   for (const q of plan.people)
@@ -993,17 +1009,28 @@ export function placeNotices(world: World, place: Place): PlaceNotice[] {
       HAP.mustered,
       { lot: AT.square, act: placeIndoorsAct(place, "siege") },
     );
-  // (Raiders at the gate, its alarm raised, for the hour they stand there; and a brawl at its market, for an hour: U15.)
-  for (const r of place.towns?.raids ?? [])
-    if (place.t >= r.t && place.t < r.t + HOUR)
+  // (Raiders at the gate, its alarm raised, for the hour they stand there and till the fight at its walls is over (U17);
+  // and a brawl at its market, for an hour: U15. Its key keeps the young indoors while they are there, U17.)
+  for (const r of place.towns?.raids ?? []) {
+    const g = r.fight,
+      fighting = !!g && place.t >= g.at && place.t < g.at + g.len;
+    if (place.t >= r.t && place.t < Math.max(r.t + HOUR, g ? g.at + g.len : 0))
       add(
         `raid${r.t}`,
         "🗡️",
         3,
-        `${r.count} raiders at the gate, come up the road from ${r.from}: the alarm is raised`,
+        fighting
+          ? `${r.count} raiders at the gate, come up the road from ${r.from}: ${g!.fighters.length} of the town fight them at the walls`
+          : `${r.count} raiders at the gate, come up the road from ${r.from}: the alarm is raised`,
         HAP.raid,
-        { n: r.count, lot: AT.square, ref: placeRaidRef(place.town, r.party) },
+        {
+          n: r.count,
+          lot: AT.square,
+          ref: placeRaidRef(place.town, r.party),
+          act: placeIndoorsAct(place, "raid"),
+        },
       );
+  }
   for (const f of place.towns?.frays ?? [])
     if (place.t >= f.t && place.t < f.t + HOUR)
       add(

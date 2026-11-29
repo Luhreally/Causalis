@@ -142,6 +142,7 @@ export function placeWhy(
       break;
     case WHY.fire:
     case WHY.arms:
+    case WHY.raid:
     case WHY.watch:
     case WHY.siege:
     case WHY.apart:

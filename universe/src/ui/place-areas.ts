@@ -106,7 +106,7 @@ export class PlaceAreasPage {
         this.key(
           "place-area-indoors",
           "🏠 Keep the young indoors",
-          `Keep the young indoors ${x.danger.key === "fire" ? "while the fire burns" : "while the siege lies"}`,
+          `Keep the young indoors ${x.danger.key === "fire" ? "while the fire burns" : x.danger.key === "raid" ? "while raiders are at the gate" : "while the siege lies"}`,
           () =>
             this.give(
               "place.keep",

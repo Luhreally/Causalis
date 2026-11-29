@@ -56,6 +56,9 @@ export type FightFlow = {
     where: { x: number; z: number }[];
     ms: number;
     frames: number;
+    /** U17: how many of the place lie fallen in a scene now; each scene's clock, and when its blows end and all turn back. */
+    lying: number;
+    scenes: { ref: string; s: number; ends: number; backAt: number }[];
   };
   /** The look tools: the latest fight told begun again now (the view's only: the place is untouched). */
   replay(): boolean;
@@ -81,9 +84,10 @@ export function installFights(d: FightDeps): FightFlow {
    * it, to be begun again from the first in the next. Let go of at the next laying, or after WAIT_MOST ms whatever comes.
    */
   const waiting = new Map<string, number>();
-  /** Whether all of a fight's people (the two, and those who saw it) are among those drawn. */
+  /** Whether all of a fight's people (the two, and those who saw it; at the walls, U17, those who fought) are drawn. */
   const drawnAll = (f: PlaceFight): boolean => {
     const ids = new Set(body?.ids ?? []);
+    if (f.walls) return f.walls.fighters.every((g) => ids.has(g.id));
     return ids.has(f.a) && ids.has(f.b) && f.seen.every((s) => ids.has(s.id));
   };
   /**
@@ -179,14 +183,14 @@ export function installFights(d: FightDeps): FightFlow {
     },
     look() {
       const s = scene,
-        onScreen: { ref: string; x: number; y: number }[] = [],
+        onScreen: { ref: string; x: number; y: number; k?: number }[] = [],
         signs: { k: number; sign: string }[] = [];
       if (s)
         for (const [k, x] of s.figures) {
           signs.push({ k, sign: x.sign });
           if (!x.fighter) continue;
           const at = d.village.personOnScreen(k);
-          if (at) onScreen.push({ ref: x.ref, x: at.x, y: at.y });
+          if (at) onScreen.push({ ref: x.ref, x: at.x, y: at.y, k });
         }
       const out = {
         told: s?.fights.length ?? 0,
@@ -197,6 +201,9 @@ export function installFights(d: FightDeps): FightFlow {
         where: s?.drawing.map((x) => x.spot) ?? [],
         ms,
         frames,
+        lying: s ? (body?.downed.size ?? 0) : 0,
+        scenes:
+          s?.drawing.map((x) => ({ ref: x.ref, s: x.s, ends: x.ends, backAt: x.backAt })) ?? [],
       };
       ms = frames = 0;
       return out;

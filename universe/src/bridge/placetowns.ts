@@ -9,6 +9,8 @@ export const placeNeighboursRef = (town: string, of?: string): string =>
   `plcnb:${town}${of ? `|${of}` : ""}`;
 /** U15. A raid's page: by the town and its party at the gate ("<day>.<k>"). */
 export const placeRaidRef = (town: string, party: string): string => `plcrd:${town}:${party}`;
+/** U17. The town's squads' page. */
+export const placeSquadsRef = (town: string): string => `plcsq:${town}`;
 /**
  * U15. A brawl at the market's page: by the town, when it began, the pair opened on (its place in the brawl), and the party
  * come to the town whose folk were at blows ("|<party>": two brawls begun in one hour are each their own). A ref without
@@ -127,4 +129,62 @@ export type PlaceInspectRaid = {
   /** The world's own page of it (null: none kept). */
   readonly eventRef: string | null;
   readonly neighbours: string;
+  /** U17. The fight at the walls (null: not fought in the town, as before U17). */
+  readonly walls: PlaceRaidWalls | null;
+};
+
+/**
+ * U17. The fight at a town's walls on its raid's page: how it went, in a few lines; the squads that met the raiders (each
+ * its leader's page), and who of the town fell, each with where they stood (told once it is over); the squads' page.
+ */
+export type PlaceRaidWalls = {
+  readonly words: readonly string[];
+  readonly squads: readonly { readonly id: number; readonly words: string; readonly ref: string }[];
+  readonly fell: readonly {
+    readonly id: number;
+    readonly name: string;
+    readonly ref: string;
+    readonly words: string;
+  }[];
+  readonly squadsRef: string;
+};
+
+/** U17. A squad on the squads' page: who leads it, who is of it, where it stands and what that means as raiders come. */
+export type PlaceSquad = {
+  readonly lead: { readonly id: number; readonly name: string; readonly ref: string };
+  readonly n: number;
+  readonly members: readonly {
+    readonly id: number;
+    readonly name: string;
+    readonly ref: string;
+    readonly words: string;
+  }[];
+  /** Where it stands, said; its post by your order (null: with the rest), and its key among the page's posts. */
+  readonly at: string;
+  readonly post: number | null;
+  readonly postKey: string;
+  readonly words: string;
+};
+
+/**
+ * U17. The squads' page: those the town stands to arms formed into squads, each with its keys (where it stands, who leads
+ * it); the call to arms where none stand to it; where a squad may be posted; the last raid met.
+ */
+export type PlaceInspectSquads = {
+  readonly kind: "squads";
+  readonly ref: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly sub: string;
+  readonly words: string;
+  readonly squads: readonly PlaceSquad[];
+  readonly under: number;
+  readonly muster: PlaceRaidAnswer | null;
+  readonly posts: readonly {
+    readonly key: string;
+    readonly label: string;
+    readonly lot: number | null;
+  }[];
+  readonly raid: { readonly words: string; readonly ref: string } | null;
+  readonly head: string | null;
 };

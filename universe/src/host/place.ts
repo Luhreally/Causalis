@@ -194,6 +194,8 @@ import {
   restDays,
 } from "../rules/index.ts";
 import {
+  bearersSent,
+  fighting,
   LEISURE_ROW,
   LEISURE_STORE,
   societyStore,
@@ -416,6 +418,8 @@ export const WHY = {
   teach: 39,
   dig: 40,
   digStopped: 41,
+  /** U17: under arms at the gate against raiders, with their squad, till the fight at the walls is over. */
+  raid: 42,
 } as const;
 
 /**
@@ -1300,7 +1304,44 @@ export type PlaceRaided = {
   readonly event: string;
   readonly seen: number[];
   readonly answers: number;
+  /** U17. The fight at the walls as they came (host/placesquads.ts). Absent: none fought (before U17, or none stood to it). */
+  fight?: PlaceWalls;
 };
+/**
+ * U17. The fight at a town's walls as raiders came (host/placesquads.ts): when blows began there and how long they went on
+ * (its clock's seconds); the squads that met them (three numbers each: their leader's number, where they stood, how many of
+ * them came); those of the town who fought (by their numbers, RAID_FIGHTERS at the most); the world's count of the town's
+ * fallen in it (`toll`: its share of its land's dead of the rising, by its people; `told` false where the world told none,
+ * a raid the look tools brought), and who fell (by their numbers, as where each stood decided, and where each stood, by
+ * placesquads.ts STOOD); and whether they have.
+ */
+export type PlaceWalls = {
+  readonly at: number;
+  readonly len: number;
+  readonly squads: number[];
+  readonly fighters: number[];
+  readonly toll: number;
+  readonly told: boolean;
+  readonly fell: number[];
+  readonly stood: number[];
+  done: boolean;
+};
+/** U17. How long raiders stand at a town's gate, from the hour they come up its road to it (s). */
+export const RAID_STAYS = HOUR;
+/** U17. The most of a town who fight at its walls as raiders come, followed in full for the fight (est.: a few squads). */
+export const RAID_FIGHTERS = 30;
+/**
+ * U17. What a place reads of its squads and the fight at its walls (host/placesquads.ts), set where that is loaded and
+ * turned on: where each of a squad you posted stands (`posts`: by their number, the lot; null where none is posted);
+ * those fighting raiders at its gate now (`fighting`: by their number, the lot they fight at; null where no fight is on),
+ * followed in full while it lasts; and what squad one standing to arms is of, said (`squad`). Absent: no squads and no
+ * fight at the walls, as before U17, and a place's digest is as it was.
+ */
+export const RAID_HOOKS: {
+  posts: ((world: World, place: Place) => ReadonlyMap<number, number> | null) | null;
+  fighting: ((place: Place) => ReadonlyMap<number, number> | null) | null;
+  squad: ((world: World, place: Place, i: number) => string | null) | null;
+} = { posts: null, fighting: null, squad: null };
 /**
  * U15. A brawl at a town's market with those come from a town it stands against: when it began, which town (its place in
  * the names) and which caravan of the gate's ("<day>.<k>"), where (the market's lot), and each pair's blows as a fight's
@@ -1576,6 +1617,12 @@ export type Place = {
    */
   areas?: PlaceAreas;
   /**
+   * U17. Its squads as you order them (PlaceSquads, host/placesquads.ts): where those of each stand, and who leads. Kept
+   * with it and in its save, out of its world's hash; in its digest only where any is set; read where one standing to arms
+   * goes to their post, and only where a squad is posted. Absent: none ordered (a save from before U17 has none).
+   */
+  squads?: PlaceSquads;
+  /**
    * U18. What its stand-ins for its land's lore, lodes and beasts have done (PlaceStandins): its beasts trained, its
    * young taught, its lode in hand and what was dug. Kept with it and in its save, out of its world's hash; in its digest
    * only where any is. Absent: none set (a save from before U18 has none).
@@ -1641,6 +1688,12 @@ export type PlaceDig = {
   dug: number;
   out: number | null;
 };
+/**
+ * U17. A town's squads as you order them: those it stands to arms are formed into squads of a street's neighbours
+ * (host/placesquads.ts), each known by the one who leads it. Where each stands (`posts`, two numbers each: its leader's
+ * number and the lot, PLACE_AT.square for the gate, PLACE_AT.walls for the walls); and who you made lead theirs (`leads`).
+ */
+export type PlaceSquads = { posts: number[]; leads: number[] };
 
 /**
  * U12. Work the town does by your hand at a lot: a home raised (`what` -1, at `level`), or one of FURNISH's things made
@@ -2715,14 +2768,19 @@ function setSaved(p: Place): Record<string, unknown> {
   if (p.hand) out.hand = structuredClone(p.hand);
   // (Its allowed areas, U16: kept only where any is set.)
   if (p.areas) out.areas = structuredClone(p.areas);
+  // (Its squads as you order them, U17: kept only where any is.)
+  if (p.squads) out.squads = structuredClone(p.squads);
   // (Its stand-ins, U18: kept only where any is.)
   if (p.standins) out.standins = structuredClone(p.standins);
   return out;
 }
 function setLoaded(
   raw: Record<string, unknown>,
-): Pick<Place, "hours" | "own" | "answers" | "owe" | "hand" | "areas" | "standins"> {
-  const out: Pick<Place, "hours" | "own" | "answers" | "owe" | "hand" | "areas" | "standins"> = {},
+): Pick<Place, "hours" | "own" | "answers" | "owe" | "hand" | "areas" | "squads" | "standins"> {
+  const out: Pick<
+      Place,
+      "hours" | "own" | "answers" | "owe" | "hand" | "areas" | "squads" | "standins"
+    > = {},
     h = raw.hours as { id?: number[]; at?: string } | undefined;
   if (h?.id?.length && typeof h.at === "string") {
     const hours = new Map<number, Uint8Array>();
@@ -2766,6 +2824,13 @@ function setLoaded(
           t: Number(x.t) || 0,
           ...(x.while && PLACE_DANGERS.includes(x.while) ? { while: x.while } : {}),
         })),
+    };
+  // (A save from before U17 keeps none: no squad ordered.)
+  const sq = raw.squads as Partial<PlaceSquads> | undefined;
+  if (sq && Array.isArray(sq.posts) && Array.isArray(sq.leads))
+    out.squads = {
+      posts: sq.posts.filter((x) => Number.isInteger(x)),
+      leads: sq.leads.filter((x) => Number.isInteger(x)),
     };
   // (A save from before U18 keeps none: nothing trained, taught or dug.)
   const st = raw.standins as PlaceStandins | undefined;
@@ -2841,7 +2906,26 @@ function townsLoaded(raw: PlaceTowns): PlaceTowns {
     deep: list(raw.deep),
     grudge: list(raw.grudge),
     due: list(raw.due),
-    raids: Array.isArray(raw.raids) ? raw.raids.map((x) => ({ ...x, seen: [...x.seen] })) : [],
+    raids: Array.isArray(raw.raids)
+      ? raw.raids.map((x) => ({
+          ...x,
+          seen: [...x.seen],
+          // (The fight at its walls, U17: a save from before it keeps none.)
+          ...(x.fight
+            ? {
+                fight: {
+                  ...x.fight,
+                  squads: [...x.fight.squads],
+                  fighters: [...x.fight.fighters],
+                  fell: [...x.fight.fell],
+                  stood: Array.isArray(x.fight.stood)
+                    ? [...x.fight.stood]
+                    : x.fight.fell.map(() => 0),
+                },
+              }
+            : {}),
+        }))
+      : [],
     frays: Array.isArray(raw.frays)
       ? raw.frays.map((x) => ({ ...x, pairs: x.pairs.map((q) => ({ ...q, seen: [...q.seen] })) }))
       : [],
@@ -3000,6 +3084,16 @@ export function placeDigest(p: Place): string {
     for (const x of k.raids) {
       h.int(x.t).string(x.party).int(x.count).int(x.answers).int(x.seen.length);
       for (const y of x.seen) h.int(y);
+      // (The fight at its walls, U17: hashed only where one was fought, so a raid with none is told as it was.)
+      if (x.fight) {
+        const g = x.fight;
+        h.int(g.at)
+          .int(g.len)
+          .int(g.toll)
+          .int(g.told ? 1 : 0)
+          .int(g.done ? 1 : 0);
+        for (const y of [...g.squads, -1, ...g.fighters, -1, ...g.fell, -1, ...g.stood]) h.int(y);
+      }
     }
     for (const x of k.frays) {
       h.int(x.t).int(x.town).string(x.party).int(x.lot).int(x.pairs.length);
@@ -3086,6 +3180,8 @@ export function placeDigest(p: Place): string {
         .int(x.t)
         .string(x.while ?? "");
   }
+  // (Its squads as you order them, U17: hashed only where any is, so a place with none is told as it was.)
+  if (p.squads) for (const x of [...p.squads.posts, -1, ...p.squads.leads]) h.int(x);
   h.string(p.ordered)
     .string(p.sited)
     .string(p.plague)
@@ -5162,6 +5258,58 @@ function struck(world: World, place: Place, s: Settlement, f: Frame, k: TownStri
     place.fire = [at, k.at + DAY, cryReach(world, place)];
   }
   if (lost.size || taken.size) reckonMeans(world, place);
+}
+
+/**
+ * U17. Whether one of a place's people is of those its land's risings draw their fighters from, and so of those its world
+ * counts the dead of a raid among (sim/war/levy.ts poolOf): of its fighting years, and a man, or a woman where its people's
+ * bearers go to war as the rest do.
+ */
+export function placeFighting(world: World, place: Place, i: number): boolean {
+  return placeFightingOf(world, place)(i);
+}
+/** The same for many: what its land and people are read once (host/placesquads.ts asks it of a whole town). */
+export function placeFightingOf(world: World, place: Place): (i: number) => boolean {
+  const p = place.people,
+    life = frameOf(world, place.cell).life,
+    sent = bearersSent(populationContext(world)) > 0;
+  return (i) =>
+    fighting(life, bandOf(ageOf(p, i, place.t), life)) && (sent || sexOf(p, i) !== FEMALE);
+}
+
+/**
+ * U17. Those of a place who fell in a fight at its walls (host/placesquads.ts: so many as its world counted of the town,
+ * who by where each stood), told as fallen there (`war`: what it was, as a battle is named, and the event behind it),
+ * their households grieving, and gone from it. Counted off its town's people from now, as a strike's dead are: its town's
+ * own count is reckoned anew only at the year's turn. Those who fell, by their numbers.
+ */
+export function placeFell(
+  world: World,
+  place: Place,
+  ids: readonly number[],
+  war: string,
+): number[] {
+  const year = Math.floor(place.t / YEAR),
+    day = Math.floor(place.t / DAY),
+    p = place.people,
+    gone: number[] = [];
+  let at = place.wars.indexOf(war);
+  if (at < 0 && place.wars.length < 150) at = place.wars.push(war) - 1;
+  for (const id of ids) {
+    const i = placeIndexOf(place, id);
+    if (i < 0) continue;
+    const age = Math.round(ageOf(p, i, place.t));
+    if (at >= 0) note(place, HAP.fell, id, at, age, i);
+    else note(place, HAP.struckDead, id, CAUSE.battle, age, i);
+    place.houses.grief[p.house[i]!] = day;
+    removePerson(place, i);
+    gone.push(id);
+  }
+  if (gone.length) {
+    place.gone.push(year, gone.length);
+    reckonMeans(world, place);
+  }
+  return gone;
 }
 
 /**
@@ -8827,6 +8975,10 @@ function tickCx(world: World, place: Place, f: Frame) {
     post = orders?.post,
     // (Those drafted by name and where each stands, R9.)
     drafted = orders?.drafted?.length ? draftedOf(orders.drafted) : null,
+    // (Where each of a squad you posted stands, U17: only where any is posted.)
+    squadAt = place.squads?.posts.length ? (RAID_HOOKS.posts?.(world, place) ?? null) : null,
+    // (Those fighting raiders at its gate now, U17, and where: only while a fight at its walls is on.)
+    raidAt = place.towns?.raids.length ? (RAID_HOOKS.fighting?.(place) ?? null) : null,
     // A fire being fought, where: by the grown who live near it, or by all of them where a watch is kept by order.
     fireLot = place.fire.length && t < place.fire[1]! ? place.fire[0]! : null,
     // A burial being held: where, and whose household stands by.
@@ -9212,6 +9364,8 @@ function tickCx(world: World, place: Place, f: Frame) {
     zoned,
     post,
     drafted,
+    squadAt,
+    raidAt,
     lets,
     drink: placeDrink(world, place),
     bonds: placeBonds(world, place),
@@ -9675,6 +9829,8 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
   if (
     asleep &&
     fireLot === null &&
+    // (Woken by the alarm to fight raiders at the gate, U17.)
+    !cx.raidAt?.has(cId[i]!) &&
     h !== riteHouse &&
     i !== healerAt &&
     cCarry[i] === 0 &&
@@ -9753,6 +9909,15 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
     cAct[i] = ACT.brigade;
     cWhy[i] = WHY.fire;
     if (cAt[i] !== fireLot) go(place, i, fireLot, world);
+    return;
+  }
+  // Raiders at the gate (U17): those of a squad that stands to meet them go to it with their squad, asleep or not, hungry
+  // or not, till the fight at the walls is over (host/placesquads.ts).
+  const fightAt = cx.raidAt?.get(cId[i]!);
+  if (fightAt !== undefined) {
+    cAct[i] = ACT.guard;
+    cWhy[i] = WHY.raid;
+    if (cAt[i] !== fightAt) go(place, i, fightAt, world);
     return;
   }
   // The town's healer (N9): to one of its hurt who wants them, asleep or not where a wound lies undressed; awake, to the
@@ -10082,7 +10247,11 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
   if (cBound[i] === BOUND_ARMS) {
     // (One drafted by name stands where they were told, R9; else with the rest.)
     const told = cx.drafted?.get(cId[i]!),
-      post = told === undefined || told === -9 ? (cx.post ?? AT.square) : told;
+      // (With their squad where you posted it, U17; else with the rest.)
+      post =
+        told === undefined || told === -9
+          ? (cx.squadAt?.get(cId[i]!) ?? cx.post ?? AT.square)
+          : told;
     cAct[i] = ACT.guard;
     cWhy[i] = WHY.arms;
     if (cAt[i] !== post) go(place, i, post, world);
@@ -10517,13 +10686,26 @@ export type PlaceAreas = {
   keep: PlaceKeep[];
 };
 export type PlaceKeep = { who: string; area: number; t: number; while?: PlaceDanger };
-/** U16. A danger a keeping is set for: a fire burning in the town (of a fire, fire from the sky or a raid), a siege about it. */
-export type PlaceDanger = "fire" | "siege";
-export const PLACE_DANGERS: readonly PlaceDanger[] = ["fire", "siege"];
+/**
+ * U16. A danger a keeping is set for: a fire burning in the town (of a fire, fire from the sky or a strike from the air), a
+ * siege about it; and (U17) raiders at its gate, from the hour they come up its road till they are gone and the fight at
+ * its walls is over.
+ */
+export type PlaceDanger = "fire" | "siege" | "raid";
+export const PLACE_DANGERS: readonly PlaceDanger[] = ["fire", "siege", "raid"];
 /** U16. The ready-made area: their own home. */
 export const AREA_INDOORS = -1;
 /** U16. Whether a danger stands over a place now. */
 export function placeDangerOn(place: Place, d: PlaceDanger): boolean {
+  if (d === "raid") {
+    for (const r of place.towns?.raids ?? [])
+      if (
+        place.t >= r.t &&
+        place.t < Math.max(r.t + RAID_STAYS, r.fight ? r.fight.at + r.fight.len : 0)
+      )
+        return true;
+    return false;
+  }
   return d === "fire" ? place.fire.length > 0 && place.t < place.fire[1]! : !!place.matched.sieged;
 }
 /**
@@ -10626,6 +10808,7 @@ export const KEEP_GROUP_WORDS: Readonly<Record<string, string>> = {
 export const DANGER_WHILE: Readonly<Record<PlaceDanger, string>> = {
   fire: "while the fire burns",
   siege: "while the siege lies",
+  raid: "while raiders are at the gate",
 };
 /** U16. Who of a place is kept to its areas, in a line for its People sheet (null: no one). */
 export function placeKeptWords(place: Place): string | null {
@@ -11954,7 +12137,8 @@ function tierWorth(cx: TickCx): TierWorth {
 function tierOf(cx: TickCx, w: TierWorth, i: number): number {
   const p = cx.p,
     h = w.house[p.house[i]!]!;
-  if (h === 2 || w.full.has(p.id[i]!)) return TIER.full;
+  // (Those fighting raiders at its gate, U17: in full themselves, and none of their household or friends the more.)
+  if (h === 2 || w.full.has(p.id[i]!) || cx.raidAt?.has(p.id[i]!)) return TIER.full;
   if (h === 1 || (p.friend[i] && w.full.has(p.friend[i]!)) || (p.mate[i] && w.full.has(p.mate[i]!)))
     return TIER.light;
   return TIER.folk;
@@ -11980,7 +12164,10 @@ export function placeTier(
  */
 function raise(cx: TickCx, T: number): void {
   const { p, place } = cx,
-    pins = place.pins!;
+    // (And those fighting raiders at its gate, U17: in full for the fight only.)
+    pins = cx.raidAt
+      ? [...(place.pins ?? []), ...[...cx.raidAt.keys()].flatMap((id) => [id, 0])]
+      : place.pins!;
   for (let k = 0; k < pins.length; k += 2) {
     const i = placeIndexOf(place, pins[k]!);
     if (i < 0) continue;
@@ -12089,7 +12276,7 @@ function tick(world: World, place: Place, f: Frame): void {
   // The hours given this tick to kinds of work but one's own trade's (N6; their own trade's are counted at it, above).
   countHours(place, f, worthy ? T : -1);
   // Those the player follows or looks at, among the light or the folk: in full from the next tick, not their next turn.
-  if (worthy && place.pins) raise(cx, T);
+  if (worthy && (place.pins || cx.raidAt)) raise(cx, T);
   // Those who died of want, or of a wound: told, kept for its land's telling, and gone.
   for (let k = dying.length - 1; k >= 0; k--) {
     const i = dying[k]!,

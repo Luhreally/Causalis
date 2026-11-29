@@ -9,6 +9,10 @@
 // One tree alone (no --b) is run and said. Each run is a process of its own, so neither tree's code warms the other's.
 // The tiers measured (asked 2026-11-26: "compare one town all-full against the same town tiered"):
 //   node tools/place-ab.ts --save file.save --a <tree>/universe --tiers [--runs 4] [--days 30]
+// Switches each tree reads, where it has what they turn off: PLACE_FIGHTS=off (U13), PLACE_KILLINGS=off (U14),
+// PLACE_TOWNS=off (U15), PLACE_RAIDFIGHT=off (U17); and PLACE_RAID=<n> (U17): the town stood to arms, and raiders
+// brought to its gate at the tenth hour of each of the warm days (days four to six) and once on the second, n of the town
+// falling at its walls in each where the tree fights there (a raid on, to measure what fighting it costs).
 // runs the town on one tree followed in tiers and followed all in full, from as many days as --runs (the town entered
 // on each of them, three days apart), and says the means and spread of what each came to: its food, its births and
 // deaths, its people, what it made, good by good; and the tiered less the full, day by day of entering, against the
@@ -74,6 +78,23 @@ if (argv[0] === "--child") {
       (m: { placeTownsOn?: (on: boolean) => void }) => m.placeTownsOn?.(false),
       () => undefined,
     );
+  // (PLACE_RAIDFIGHT=off: no squads and no fight at the walls, as before U17. A tree before U17 has no such module, and
+  // runs so anyway.)
+  if (process.env.PLACE_RAIDFIGHT === "off")
+    await at("/src/host/placesquads.ts").then(
+      (m: { placeRaidFightOn?: (on: boolean) => void }) => m.placeRaidFightOn?.(false),
+      () => undefined,
+    );
+  // (PLACE_RAID=<n>: a raid on, U17. The town stood to arms before it is entered, so it has squads to meet them.)
+  const raidFall = process.env.PLACE_RAID !== undefined ? Number(process.env.PLACE_RAID) : null,
+    towns =
+      raidFall !== null
+        ? ((await at("/src/host/placeneighbours.ts").catch(() => null)) as {
+            placeRaidNow?: (w: unknown, p: unknown, fall?: number) => boolean;
+          } | null)
+        : null;
+  if (raidFall !== null)
+    w.runTo(w.submit("place.respond", { town: town.ref, what: "muster", on: true }).t);
   // (Strides set otherwise: PLACE_STRIDES=light,folk.)
   if (process.env.PLACE_STRIDES)
     place.placeStrides?.(...process.env.PLACE_STRIDES.split(",").map(Number));
@@ -96,6 +117,10 @@ if (argv[0] === "--child") {
     // into full at once, mid-stride, and let go of after. Measures that a raise counts nothing twice.)
     if (process.env.PLACE_PINS && tiers0 !== "off")
       place.placePin(p, p.people.id[(hr * 7919) % p.people.n], p.t + 2 * k.HOUR);
+    // (PLACE_RAID: raiders at the gate at the tenth hour of each warm day; and once on the second, among the cold, so a
+    // raid's first coming, which no town meets twice in a sitting, is told with the cold and not the warm.)
+    if (towns?.placeRaidNow && (hr === 30 || hr === 82 || hr === 106 || hr === 130))
+      towns.placeRaidNow(w, p, raidFall!);
     w.runTo(w.now + k.HOUR);
     const t1 = performance.now();
     ticks += place.advancePlace(w, p);

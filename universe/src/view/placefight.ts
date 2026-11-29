@@ -24,6 +24,11 @@
 // the road are no fight: those who saw them do as each did by the town's gate, where its road comes in (gatefolk.ts
 // gateOf): the timid run indoors or away down the street, the less bold keep back, the bold gather toward the gate and
 // those under arms go to stand before it, all facing out at the raiders standing at the town's edge.
+// The fight at the walls (U17: host/placesquads.ts): those of the squads that met the raiders run to the gate, where its
+// road comes in, and stand across it in ranks, the front rank facing the raiders; the raiders come up from the town's
+// edge to meet them, and the two trade blows for its span; those of the town who fall lie where they stood till the rest
+// turn back, and are borne off; the rest go back to where the place has them. A ⚔️ over each who fought, a 🚩 over each
+// who leads a squad.
 // Its span is shown on the screen's clock while the town's runs (a few seconds of blows, a few after), quicker at the
 // faster paces; the clock stopped, all stand as they are. Nothing of it is the place's, and nothing is asked of the host
 // a frame: each one's way is found once, as they set off. While no fight is on, nothing is done here at all.
@@ -86,6 +91,19 @@ const LONGEST = 40;
 const CLOSE_FROM = 6;
 /** The town's seconds a screen's second past which a scene is played the faster: ten minutes a second, the usual pace. */
 const USUAL_PACE = 600;
+/**
+ * U17. The fight at the walls: how far within the town's edge its line stands across the road (m); the most of a rank,
+ * and how far apart each stands in it and each rank behind the one before (m); the seconds of the screen's clock those
+ * who fight take to come up to it, and how long all stand after before turning back.
+ */
+const WALL_IN = 3.5,
+  WALL_FRONT = 6,
+  WALL_FILE = 1.5,
+  WALL_RANK = 1.7,
+  WALL_CLOSE = 2.4,
+  WALL_AFTER = 6,
+  // (The longest the run to the gate is drawn as taking, from the far side of the town: scene seconds.)
+  WALL_CLOSE_MOST = 20;
 
 /** The sign over each who saw it, by what they did; and over the two. */
 export const FIGHT_SIGNS: Readonly<Record<string, string>> = {
@@ -98,6 +116,11 @@ export const FIGHT_SIGNS: Readonly<Record<string, string>> = {
   part: "✋",
   run: "🏃",
   guard: "🛡️",
+  // (U17: at the walls; one leading a squad there; one who fell there, lying, none.)
+  wall: "⚔️",
+  lead: "🚩",
+  fallen: "⚔️",
+  fell: "",
 };
 /** What one is about as raiders come, said (U15). */
 const RAID_ABOUT: Readonly<Record<string, string>> = {
@@ -105,6 +128,11 @@ const RAID_ABOUT: Readonly<Record<string, string>> = {
   back: "Keeping back from raiders",
   watch: "Gathering at the gate against raiders",
   guard: "At the gate under arms",
+  // (U17.)
+  wall: "Fighting raiders at the gate",
+  lead: "Leading a squad against raiders at the gate",
+  fallen: "Fighting raiders at the gate",
+  fell: "Fallen at the gate",
 };
 /** What one is about, said (a moment's line). */
 const ABOUT: Readonly<Record<string, string>> = {
@@ -168,6 +196,8 @@ type Fig = {
   stride: number;
   /** Drawn yet (their first frame sets where they set off from). */
   seen: boolean;
+  /** U17: in the front rank at the walls, trading blows with the raiders. */
+  front?: boolean;
 };
 
 type Scene = {
@@ -178,9 +208,9 @@ type Scene = {
   readonly spot: Point;
   readonly axis: number;
   readonly figs: Fig[];
-  /** When the blows end (scene seconds), and when all turn back. */
-  readonly ends: number;
-  readonly backAt: number;
+  /** When the blows end (scene seconds), and when all turn back (U17: the walls' set once their runs to it are known). */
+  ends: number;
+  backAt: number;
   /** The plan's index of the one knocked down (-1: none). */
   readonly down: number;
   /** A killing (U14): the one killed lies till the end, and is borne off; the one who killed runs unless taken. */
@@ -189,6 +219,16 @@ type Scene = {
   /** U15: raiders seen coming (none fight); a pair's other one come from another town, drawn among the gate's. */
   readonly raid: boolean;
   readonly visitor: { readonly key: string; readonly pa: Point; readonly pb: Point } | null;
+  /** U17: the fight at the walls: the raiders' party at the gate, and where each of them drawn stands to it. */
+  readonly walls?: {
+    readonly key: string;
+    readonly at: readonly { x: number; z: number; yaw: number }[];
+    /** When its front rank has come up to the line, and the raiders to them (scene seconds), once reckoned. */
+    close: number;
+    timed: boolean;
+    /** How long the blows go on (scene seconds). */
+    readonly blows: number;
+  };
 };
 
 /**
@@ -261,11 +301,21 @@ export class PlaceFightScene {
   get fights(): readonly PlaceFight[] {
     return this.told;
   }
-  get drawing(): readonly { ref: string; figures: number; spot: Point }[] {
+  get drawing(): readonly {
+    ref: string;
+    figures: number;
+    spot: Point;
+    s: number;
+    ends: number;
+    backAt: number;
+  }[] {
     return this.scenes.map((s) => ({
       ref: s.f.ref,
       figures: s.figs.filter((g) => !g.done).length,
       spot: s.spot,
+      s: s.s,
+      ends: s.ends,
+      backAt: s.backAt,
     }));
   }
   /** The sign over one of the plan's people in a fight's scene now (null: none, or in none). */
@@ -315,6 +365,22 @@ export class PlaceFightScene {
   ): { x: number; z: number; yaw: number; task: string | null } | null {
     const key = `${visit}|${k}`;
     for (const sc of this.scenes) {
+      // (U17: one of the raiders at the walls, come up from the town's edge to meet its front rank.)
+      const wl = sc.walls;
+      if (wl && wl.key === visit && sc.s < sc.backAt) {
+        const at = wl.at[k];
+        if (!at) continue;
+        if (sc.s < wl.close) {
+          const q = Math.max(0, sc.s / wl.close);
+          return {
+            x: base.x + (at.x - base.x) * q,
+            z: base.z + (at.z - base.z) * q,
+            yaw: at.yaw,
+            task: null,
+          };
+        }
+        return { x: at.x, z: at.z, yaw: at.yaw, task: sc.s < sc.ends ? "brawl" : null };
+      }
       const v = sc.visitor;
       if (!v || v.key !== key || sc.s >= sc.backAt) continue;
       const at = { x: 0, z: 0, yaw: 0 };
@@ -409,8 +475,128 @@ export class PlaceFightScene {
     };
   }
 
+  /**
+   * U17. The fight at the walls: those of the town who fought, in ranks across the road a little within the town's edge,
+   * the front rank facing the raiders, who stand an arm's length out from it; those who fall marked so.
+   */
+  private wallsScene(f: PlaceFight): Scene | null {
+    const w = f.walls!,
+      ground = villageGround(this.plan),
+      gate = gateOf(this.plan),
+      // (Toward the town's middle from its edge, and across the road.)
+      inward = Math.atan2(-gate.edge.x, -gate.edge.z),
+      ix = Math.sin(inward),
+      iz = Math.cos(inward),
+      ax = Math.cos(inward),
+      az = -Math.sin(inward),
+      line = { x: gate.edge.x + ix * WALL_IN, z: gate.edge.z + iz * WALL_IN },
+      raiders = Math.max(1, w.raiders),
+      front = Math.max(3, Math.min(WALL_FRONT, raiders)),
+      fightS = Math.max(BLOWS_LEAST, Math.min(BLOWS_MOST, w.blows / HOST_TO_SCREEN)),
+      ends = WALL_CLOSE + fightS,
+      figs: Fig[] = [],
+      side = (file: number) => (file - (front - 1) / 2) * WALL_FILE;
+    keepOut(ground, line, REACH);
+    let n = 0;
+    for (const x of w.fighters) {
+      const k = this.index.get(x.id);
+      if (k === undefined) continue;
+      const file = n % front,
+        rank = Math.floor(n / front),
+        goal = {
+          x: line.x + ax * side(file) + ix * rank * WALL_RANK,
+          z: line.z + az * side(file) + iz * rank * WALL_RANK,
+        };
+      keepOut(ground, goal, REACH);
+      figs.push({
+        k,
+        role: x.falls ? "fallen" : x.lead ? "lead" : "wall",
+        goal,
+        face: { x: goal.x - ix * 6, z: goal.z - iz * 6 },
+        goIn: false,
+        setOff: 0.1 + Math.min(0.6, n * 0.03),
+        speed: 0,
+        way: null,
+        back: null,
+        backFrom: 0,
+        rising: false,
+        done: false,
+        x: 0,
+        z: 0,
+        yaw: 0,
+        size: 1,
+        stride: 0,
+        seen: false,
+        front: rank === 0,
+      });
+      n++;
+    }
+    if (!figs.length) return null;
+    // (The raiders drawn, each before one of the front rank, an arm's length out, facing in.)
+    const at: { x: number; z: number; yaw: number }[] = [];
+    for (let j = 0; j < raiders; j++) {
+      const p = {
+        x: line.x + ax * side(j % front) - ix * (ARM + Math.floor(j / front) * WALL_RANK),
+        z: line.z + az * side(j % front) - iz * (ARM + Math.floor(j / front) * WALL_RANK),
+      };
+      keepOut(ground, p, REACH);
+      at.push({ ...p, yaw: inward });
+    }
+    return {
+      f,
+      s: 0,
+      spot: line,
+      axis: inward,
+      figs,
+      ends,
+      backAt: ends + WALL_AFTER,
+      down: -1,
+      killing: false,
+      taken: false,
+      raid: true,
+      visitor: null,
+      walls: { key: w.visit, at, close: WALL_CLOSE, timed: false, blows: fightS },
+    };
+  }
+
+  /**
+   * U17. The fight at the walls timed by those in it, its first frame: each one's way to their place in the line from where
+   * they are drawn, at a run (the faster the farther, a sprint at the most); the blows once its front rank is there and the
+   * raiders come up to them (WALL_CLOSE_MOST at the latest: from the far side of a great town), then the fall and the turn.
+   */
+  private wallsTimed(
+    sc: Scene,
+    drawn: { moment: Moment; size: number; stride: number }[],
+    ground: ReturnType<typeof villageGround>,
+  ): void {
+    const wl = sc.walls!;
+    wl.timed = true;
+    let close = WALL_CLOSE;
+    for (const g of sc.figs) {
+      const base = drawn[g.k];
+      if (!base || g.done) continue;
+      const from = { x: base.moment.x, z: base.moment.z };
+      let pts: Point[];
+      try {
+        pts = route(ground, from, g.goal, ground.reach ?? REACH);
+      } catch {
+        pts = [from, g.goal];
+      }
+      g.way = wayOf(pts.length >= 2 ? pts : [from, g.goal]);
+      g.speed = Math.max(
+        RUN,
+        Math.min(2 * FASTEST, g.way.whole / Math.max(0.6, WALL_CLOSE - g.setOff)),
+      );
+      if (g.front) close = Math.max(close, g.setOff + g.way.whole / g.speed);
+    }
+    wl.close = Math.min(WALL_CLOSE_MOST, close);
+    sc.ends = wl.close + wl.blows;
+    sc.backAt = sc.ends + WALL_AFTER;
+  }
+
   /** A fight's scene laid out: its spot, the two's places, where each who saw it goes and when (null: none of it drawn). */
   private sceneOf(f: PlaceFight): Scene | null {
+    if (f.walls) return this.wallsScene(f);
     if (f.raid) return this.raidScene(f);
     const ka = this.index.get(f.a),
       kb = f.visitor ? undefined : this.index.get(f.b),
@@ -582,10 +768,20 @@ export class PlaceFightScene {
     const ds = went > 0 ? step * Math.max(1, this.pace / USUAL_PACE) : 0;
     const ground = villageGround(this.plan),
       at = this.at;
+    // (U17: those in a fight at the walls are its alone: handed over to it from any other scene they were in, the
+    // alarm's among them, so no two pose one.)
+    let walled: Set<number> | null = null;
+    for (const sc of this.scenes)
+      if (sc.walls) for (const g of sc.figs) if (!g.done) (walled ??= new Set()).add(g.k);
     for (const sc of this.scenes) {
       sc.s += ds;
+      if (sc.walls && !sc.walls.timed) this.wallsTimed(sc, drawn, ground);
       for (const g of sc.figs) {
         if (g.done) continue;
+        if (walled && !sc.walls && walled.has(g.k)) {
+          g.done = true;
+          continue;
+        }
         const base = drawn[g.k];
         if (!base) {
           g.done = true;
@@ -610,7 +806,9 @@ export class PlaceFightScene {
           }
         }
         const dead = sc.killing && g.k === sc.down,
-          running = sc.killing && !sc.taken && g.role === "a" && sc.s >= sc.ends;
+          running = sc.killing && !sc.taken && g.role === "a" && sc.s >= sc.ends,
+          // (U17: one who fell at the walls, lying where they stood once the blows are over.)
+          fallen = !!sc.walls && g.role === "fallen" && sc.s >= sc.ends;
         let x = g.x,
           z = g.z,
           yaw = g.yaw,
@@ -618,7 +816,15 @@ export class PlaceFightScene {
           task: string | null = null,
           walking = false,
           speed = 0;
-        if (dead && sc.s >= sc.ends) {
+        if (fallen) {
+          // (Where they stood: lying, the place having them no more; borne off once the rest turn back.)
+          size = sc.s < sc.backAt ? Math.max(size, 1) : Math.max(0, size - ds / BORNE);
+          if (size <= 0) {
+            g.done = true;
+            this.body.downed.delete(g.k);
+            continue;
+          }
+        } else if (dead && sc.s >= sc.ends) {
           // (The one killed, where they fell: lying, the place having them no more; borne off once those about turn back.)
           this.fighterAt(sc, g, at);
           x = at.x;
@@ -745,12 +951,18 @@ export class PlaceFightScene {
               pts = [{ x: g.x, z: g.z }, g.goal];
             }
             g.way = wayOf(pts.length >= 2 ? pts : [{ x: g.x, z: g.z }, g.goal]);
-            // (Those who part them, there as the blows end; the rest at their own pace.)
+            // (Those who part them, there as the blows end; the rest at their own pace. U17: those at the walls there at
+            // a run as the raiders come up to it.)
             if (g.speed <= 0)
-              g.speed = Math.max(
-                WALK,
-                Math.min(FASTEST, g.way.whole / Math.max(0.6, sc.ends - g.setOff)),
-              );
+              g.speed = sc.walls
+                ? Math.max(
+                    RUN,
+                    Math.min(2 * FASTEST, g.way.whole / Math.max(0.6, sc.walls.close - g.setOff)),
+                  )
+                : Math.max(
+                    WALK,
+                    Math.min(FASTEST, g.way.whole / Math.max(0.6, sc.ends - g.setOff)),
+                  );
           }
           const gone = (sc.s - g.setOff) * g.speed,
             there = gone >= g.way.whole;
@@ -759,8 +971,11 @@ export class PlaceFightScene {
           z = at.z;
           if (there) {
             yaw = Math.atan2(g.face.x - x, g.face.z - z);
-            task =
-              g.role === "part" || g.role === "guard"
+            task = sc.walls
+              ? g.front && sc.s >= sc.walls.close && sc.s < sc.ends
+                ? "brawl"
+                : null
+              : g.role === "part" || g.role === "guard"
                 ? sc.s < sc.ends + 1.2
                   ? "pass"
                   : null
@@ -792,10 +1007,17 @@ export class PlaceFightScene {
         g.z = z;
         g.yaw = yaw;
         g.size = size;
-        const lying = g.k === sc.down && sc.s >= sc.ends && (sc.killing || sc.s < sc.ends + LIES);
+        const lying =
+          fallen || (g.k === sc.down && sc.s >= sc.ends && (sc.killing || sc.s < sc.ends + LIES));
         if (lying) this.body.downed.add(g.k);
         else this.body.downed.delete(g.k);
-        const role = fighter ? (sc.killing && g.role === "a" ? "killer" : "fighter") : g.role,
+        const role = fighter
+            ? sc.killing && g.role === "a"
+              ? "killer"
+              : "fighter"
+            : fallen
+              ? "fell"
+              : g.role,
           moment: Moment = {
             ...base.moment,
             x,
@@ -826,7 +1048,8 @@ export class PlaceFightScene {
             ref: sc.f.ref,
             // (No sign over the one killed, lying.)
             sign: dead && sc.s >= sc.ends ? "" : (FIGHT_SIGNS[role] ?? ""),
-            fighter,
+            // (Those at the walls, U17, a tap on any of them its page.)
+            fighter: fighter || !!sc.walls,
           });
       }
     }

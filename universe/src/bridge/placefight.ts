@@ -64,6 +64,22 @@ export type PlaceFight = {
    * by the town's gate where its road comes in; the raiders drawn among those come to its gate (their party's name there).
    */
   readonly raid?: { readonly visit: string };
+  /**
+   * U17. The fight at the walls as raiders came (host/placesquads.ts): no two fight; those of the town who fought (their
+   * numbers, whether each falls in it, whether each leads a squad) meet the raiders at the gate, where its road comes in;
+   * the raiders drawn among those come to its gate (their party's name there, and how many of them are drawn).
+   */
+  readonly walls?: {
+    readonly visit: string;
+    readonly raiders: number;
+    /** How long the blows go on (s): the fight is drawn from the alarm, as those at the gate run to it. */
+    readonly blows: number;
+    readonly fighters: readonly {
+      readonly id: number;
+      readonly falls: boolean;
+      readonly lead: boolean;
+    }[];
+  };
 };
 
 /** One who saw a fight, on its page: by name, their page, what they did and what they made of it, each said. */
