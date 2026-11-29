@@ -38,6 +38,13 @@ export const TERMS = {
    * Off: the stores are worth all it has (1), whatever they hold, and a hungry realm never goes for a land.
    */
   storesByNeed: false,
+  /**
+   * Whether a beaten ruler's oath is held to by the winner's having beaten it, not by a garrison the winner could keep at its seat:
+   * an oath binds the ruler, who keeps the seat, and is kept while breaking it would bring the winner back, as this war did. Off:
+   * the winner's hold on the loser's seat (capacity by a garrison's supply, first light's at most 0.18 before 200) must outweigh
+   * the loser's standing with its people (0.3 to 0.7), and no oath was ever taken.
+   */
+  oathByReach: false,
   /** The most of what a realm made that can leave it in a year, to all it owes. */
   yearMost: 0.05,
   /** Three short years in a row, and it has stopped paying. */
@@ -185,7 +192,7 @@ export function dealOf(e: WarEnd): Deal {
     withArms = (d: Deal, years: number): Deal =>
       disarm > 0.005 ? { ...d, disarm, years: d.years || years } : d;
   if (conceded < WAR_YEAR_LEAST || enforce <= 0) return plain;
-  if (e.canBind && enforce > clamp(0, 1, e.standing?.[loser] ?? 0.6))
+  if (e.canBind && (TERMS.oathByReach ? adv : enforce) > clamp(0, 1, e.standing?.[loser] ?? 0.6))
     return withArms(
       { ...none, bond: "vassal", share: TERMS.oathShare, years: TERMS.oathYears },
       TERMS.oathYears,
