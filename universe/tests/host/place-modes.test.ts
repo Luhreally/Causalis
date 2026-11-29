@@ -208,8 +208,11 @@ test("a town stewarded is run by its own head through the orders a player gives,
   // (Every order the head gave is a player's command, ruled and taken: the town's orders say what it set.)
   const orders = managedOf(w)?.get(ref);
   for (const o of seen.orders) {
-    assert.ok(/^place\.(prio|site|respond|shelter)$/.test(o.type), o.type);
-    assert.ok(o.why.length > 3 && o.key.includes(o.type === "place.shelter" ? "shelter" : ":"));
+    assert.ok(/^(place\.(prio|site|respond|shelter|gate)|town\.ask)$/.test(o.type), o.type);
+    assert.ok(
+      o.why.length > 3 && /^(respond:|prio:|site:|shelter$|gate$|homes$|raise$)/.test(o.key),
+      o.key,
+    );
   }
   if (seen.orders.length) assert.ok(orders, "a town given orders is managed");
   // (Each decision is a line of its log, by the head, with its reason in words.)

@@ -22,6 +22,7 @@ import type {
   PlaceInspectHelp,
   PlaceInspectTown,
   PlaceInspectWhatNow,
+  PlaceInspectDesk,
   PlaceInspectCharacter,
   PlaceInspectDead,
   PlaceInspectFamily,
@@ -176,6 +177,8 @@ export class PlaceInspector {
   /** One of a person's tabs opened (G1's lessons). */
   onTabbed: (tab: string) => void = () => {};
   onOrder: (type: string, args: Record<string, unknown>) => void = () => {};
+  /** Matters taken over given back to the town's head, from their desk (U7): the keys of their memory. */
+  onGiveBack: (keys: readonly string[]) => void = () => {};
   /** One of its people followed in full by word, or let go of (tiers). */
   onPin: (id: number, on: boolean) => void = () => {};
   /**
@@ -394,6 +397,7 @@ export class PlaceInspector {
     else if (x.kind === "help") this.help(x);
     else if (x.kind === "whatnow") this.whatNow(x);
     else if (x.kind === "townpages") this.townPages(x);
+    else if (x.kind === "desk") this.deskPage(x);
     else this.lot(x);
   }
 
@@ -427,6 +431,19 @@ export class PlaceInspector {
       key.onclick = () => this.onInspect(x.whyRef);
       why.append(el("p", "place-insp-why place-insp-reason", x.why), key);
       body.push(why);
+      // (The one who runs the town as its head: their desk a tap away, U7.)
+      if (x.desk) {
+        const desk = x.desk,
+          row = el("div", "place-insp-whyline place-insp-deskline"),
+          k = el("button", "place-insp-whykey place-insp-deskkey", "Their desk ▸");
+        k.setAttribute("aria-label", `${x.name} runs the town as its head: open their desk`);
+        k.onclick = () => this.onInspect(desk);
+        row.append(
+          el("p", "place-insp-why place-insp-reason", "🏛 They run the town as its head."),
+          k,
+        );
+        body.push(row);
+      }
     }
     if (first || this.tab === "mood")
       body.push(
@@ -1058,6 +1075,136 @@ export class PlaceInspector {
       this.facts(x.senses.map((s) => [s.name, s.words, null] as const)),
     );
     return body;
+  }
+  /**
+   * The head's desk (U7): who runs the town and why them; what weighs on them, each with its number; what they will do at
+   * their next look; what you took over, each with Give back; their last decisions, each with Go to. Every key a
+   * fingertip, its words on it.
+   */
+  private deskPage(x: PlaceInspectDesk): void {
+    this.picture(x);
+    const title = `${x.icon} ${x.name}`;
+    if (this.title.textContent !== title) this.title.textContent = title;
+    if (this.sub.textContent !== x.sub) this.sub.textContent = x.sub;
+    const body: HTMLElement[] = [],
+      goKey = (go: { id: number | null; lot: number | null }, what: string): HTMLElement => {
+        const k = captioned(el("button", "place-insp-go"), go.lot !== null ? "📍" : "🎯", "Go to");
+        k.title = go.lot !== null ? `Go there: ${what}` : `Go to them: ${what}`;
+        k.setAttribute("aria-label", k.title);
+        k.onclick = () => this.onGo(go);
+        return k;
+      };
+    if (x.head) {
+      const head = x.head,
+        who = el("button", "place-insp-person place-desk-head");
+      who.append(
+        el("span", "place-row-name", `🏛 ${head.name}, ${head.temper}`),
+        el("span", "place-row-what", head.why),
+      );
+      who.setAttribute("aria-label", `Open the page of ${head.name}, who runs the town`);
+      who.onclick = () => this.onInspect(head.ref);
+      body.push(el("p", "place-insp-label", "Who runs it, and why them"), who);
+    } else
+      body.push(
+        el(
+          "p",
+          "place-insp-why",
+          x.running
+            ? "No grown one of the town lives to head it: nothing is decided for it. Run it by hand from How run on the bar."
+            : "Its head does not run the town now. Tap How run on the bar and choose 🏛 Its head runs it: this desk then says what they weigh and do.",
+        ),
+      );
+    if (x.weighs.length) {
+      body.push(el("p", "place-insp-label", "What weighs on them now"));
+      const list = el("div", "place-desk-weighs");
+      for (const w of x.weighs) {
+        const row = el("div", `place-desk-weigh${w.yours ? " yours" : ""}`),
+          top = el("div", "place-desk-weigh-top");
+        row.dataset.key = w.key;
+        top.append(
+          el("span", "place-desk-weigh-name", `${w.icon} ${w.name}`),
+          el("span", "place-desk-weigh-value", w.value),
+        );
+        row.append(top, el("p", "place-insp-why", w.words));
+        list.append(row);
+      }
+      body.push(list);
+    }
+    if (x.running && x.head) {
+      body.push(
+        el("p", "place-insp-label", "Their next look"),
+        el("p", "place-insp-why place-desk-when", `At ${x.next.when}.`),
+      );
+      const list = el("div", "place-desk-lines");
+      for (const w of x.next.waiting)
+        list.append(
+          el("p", "place-insp-why place-desk-waiting", `⏳ Decided, being given now: ${w}`),
+        );
+      for (const w of x.next.would) {
+        const row = el("div", "place-desk-line place-desk-would");
+        row.append(
+          el(
+            "p",
+            "place-insp-why",
+            `If things stay as they are, they ${w.words.charAt(0).toLowerCase()}${w.words.slice(1)}.`,
+          ),
+        );
+        if (w.go) row.append(goKey(w.go, w.words));
+        list.append(row);
+      }
+      if (!x.next.waiting.length && !x.next.would.length)
+        list.append(
+          el(
+            "p",
+            "place-insp-why",
+            "Nothing new, if the town stays as it is: every matter stands as they would set it.",
+          ),
+        );
+      body.push(list);
+      body.push(el("p", "place-insp-label", "What you took over"));
+      if (!x.yours.length)
+        body.push(
+          el(
+            "p",
+            "place-insp-why",
+            "Nothing: every matter is theirs. An order of yours on any of them takes it over, and Give back here returns it.",
+          ),
+        );
+      const mine = el("div", "place-desk-lines");
+      for (const y of x.yours) {
+        const row = el("div", "place-desk-line place-desk-yours"),
+          give = el("button", "place-insp-order place-desk-giveback", "Give back");
+        row.append(
+          el(
+            "p",
+            "place-insp-why",
+            `✋ ${y.words}${y.sheet ? ` (on ${y.sheet.charAt(0).toUpperCase()}${y.sheet.slice(1)})` : ""}`,
+          ),
+        );
+        give.setAttribute("aria-label", `Give back to the head: ${y.words}`);
+        give.onclick = () => this.onGiveBack(y.keys);
+        row.append(give);
+        mine.append(row);
+      }
+      body.push(mine);
+    }
+    if (x.last.length) {
+      body.push(el("p", "place-insp-label", "What they did last"));
+      const list = el("div", "place-desk-lines");
+      for (const l of x.last) {
+        const row = el("div", "place-desk-line place-desk-last"),
+          words = el("div", "place-desk-last-words");
+        words.append(
+          el("span", "place-desk-last-when", l.when),
+          el("p", "place-insp-why", l.words),
+        );
+        row.append(words);
+        if (l.go) row.append(goKey(l.go, l.words));
+        list.append(row);
+      }
+      body.push(list);
+    }
+    this.body.replaceChildren(...body);
   }
   /** What now? (G3): each thing worth doing, what to do, and its Go to, its page, its sheet. */
   private whatNow(x: PlaceInspectWhatNow): void {

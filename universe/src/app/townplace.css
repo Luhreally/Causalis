@@ -267,6 +267,8 @@ body.placing > .sound-button {
 .place-hud.menu-open .place-alerts,
 .place-hud.menu-open .place-notice,
 .place-hud.menu-open .place-insp,
+/* (The ways chosen over the inspector as the menu is, U7: with the head's desk among them they reach lower.) */
+.place-hud.choosing .place-insp,
 .place-hud.choosing .place-pill,
 .place-hud.choosing .place-notice,
 .place-hud.choosing .place-alerts {
@@ -2797,4 +2799,84 @@ body.placing:has(.page-window:not([hidden])) .place-tag {
 }
 .place-hud .place-help-glossary {
   padding: 0 10px;
+}
+
+/* The head's desk (U7): each weight a row, its number at its right; the next look, what you took over and what they did
+   last, each a line with its key at the end, a fingertip high. One you took over marked down its side. */
+.place-desk-weighs,
+.place-desk-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 6px;
+}
+.place-desk-weigh {
+  border-top: 1px dotted rgba(190, 205, 255, 0.3);
+  padding-top: 3px;
+}
+.place-desk-weigh.yours {
+  border-left: 3px solid #f2c14e;
+  padding-left: 6px;
+}
+.place-desk-weigh-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.place-desk-weigh-name {
+  min-width: 0;
+  font-weight: 600;
+}
+.place-desk-weigh-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.place-desk-weigh .place-insp-why {
+  margin: 1px 0 0;
+}
+.place-desk-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.place-desk-line > .place-insp-why,
+.place-desk-last-words {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+.place-desk-last-words .place-insp-why {
+  margin: 0;
+}
+.place-hud .place-desk-line > button {
+  flex: 0 0 auto;
+}
+.place-hud .place-desk-giveback {
+  padding: 0 12px;
+}
+.place-desk-last-when {
+  display: block;
+  font-size: 11px;
+  color: var(--muted, #a9bbe2);
+}
+.place-hud .place-desk-head {
+  width: 100%;
+}
+.place-hud .place-mode-desk {
+  flex: 1 1 100%;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 6px;
+  white-space: normal;
+  line-height: 1.15;
+}
+.place-hud .place-mode-desk[hidden] {
+  display: none;
 }

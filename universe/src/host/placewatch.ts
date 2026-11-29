@@ -34,7 +34,13 @@ import {
   type Place,
 } from "./place.ts";
 import { doingWords, goneNames, lotWords, placeNamed, placeWho, tradeWords } from "./placeplan.ts";
-import { stewardHead, stewardOrders, stewardTaken, temperWords } from "./steward.ts";
+import {
+  stewardGiveBack,
+  stewardHead,
+  stewardOrders,
+  stewardTaken,
+  temperWords,
+} from "./steward.ts";
 
 /** How a place is run, and set. */
 export const placeMode = (place: Place): PlaceMode => PLACE_MODES[place.mode ?? 0] ?? "hand";
@@ -211,7 +217,9 @@ export function placeWatch(
 
 /**
  * The page's askings of a town's mode. `place.mode` says how it is run, and sets it where one is given; `place.watch`
- * what is worth the eye since a moment, and what its head would order; `place.watched` those asked after, in a line each.
+ * what is worth the eye since a moment, and what its head would order; `place.watched` those asked after, in a line each;
+ * `place.giveback` matters the player took over given back to its head (U7, the head's desk: host/steward.ts
+ * stewardGiveBack), how many were. (Kept with the place, as the way it is run is: no world command, out of its hash.)
  */
 export function placeModeQueries(): Readonly<Record<string, QueryHandler>> {
   return {
@@ -231,6 +239,14 @@ export function placeModeQueries(): Readonly<Record<string, QueryHandler>> {
         typeof a.since === "number" ? a.since : Infinity,
         typeof a.after === "number" ? a.after : 0,
       );
+    },
+    "place.giveback": (world, args) => {
+      const a = args as { ref: string; keys?: unknown },
+        place = enterPlace(world, a.ref),
+        keys = Array.isArray(a.keys)
+          ? a.keys.filter((k): k is string => typeof k === "string")
+          : [];
+      return place ? stewardGiveBack(world, place, keys) : 0;
     },
     "place.watched": (world, args) => {
       const a = args as { ref: string; ids?: number[] },

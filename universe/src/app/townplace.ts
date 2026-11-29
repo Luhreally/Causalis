@@ -17,6 +17,7 @@ import {
   placeWhyRef,
   placeHelpRef,
   placeTownRef,
+  placeDeskRef,
   placeWhatNowRef,
   placedId,
   type BarRead,
@@ -247,6 +248,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
   });
   /** A town stewarded: the last of its head's orders given, and the next asking; and who the head is (their page, and
    * their number in the place: the lesson of meeting them, U6). */
+  /** When you last gave an order of each kind (performance.now()): the head's of that kind told before it are not given. */
+  const yoursAt = new Map<string, number>();
   let headGave = 0,
     headTimer: ReturnType<typeof setTimeout> | null = null,
     headIs: { ref: string; id: number | null } | null = null;
@@ -263,9 +266,14 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
         hud.head(w.head);
         headIs = w.head ? { ref: w.head.ref, id: w.head.id } : null;
         // (Each given once, in the order decided, as a player's order is: sim/town/managed.ts. The head's, not yours.)
+        // (None of a kind you gave an order of since they were told: each is taken only as the town's clock comes to it, so
+        // one held while the clock stood would be given after yours, and set again what yours undid. Left so, the head
+        // sees the matter is yours at their next look. U7's look.)
+        const told = performance.now();
         for (const o of w.orders) {
           if (town !== ref || mode !== "steward") break;
           headGave = Math.max(headGave, o.n);
+          if ((yoursAt.get(o.type) ?? -1) >= told) continue;
           await order(o.type, o.args, true);
         }
       }
@@ -534,12 +542,14 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       (ref === headIs.ref || (headIs.id !== null && ref === placePersonRef(town, headIs.id)))
     )
       hud.lesson("head");
+    // (Their desk opened, U7: the head met there as well.)
+    if (ref?.startsWith("plck:")) hud.lesson("head");
     if (ref) hud.guideAside();
     stopInspect?.();
     stopInspect = null;
     if (
       ref &&
-      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|folk|person):/.test(
+      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|folk|person):/.test(
         ref,
       )
     ) {
@@ -576,7 +586,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       return;
     }
     const id = placedId(ref);
-    if (/^plc[ligbwyafcmsvhnqzxdrt]:/.test(ref)) choose(null);
+    if (/^plc[ligbwyafcmsvhnqzxdrtk]:/.test(ref)) choose(null);
     else if (id !== null) choose(id);
     // (Any page but one of its people opens at half the screen on a phone, U3: at a peek it was cut mid-sentence. Not over
     // a sheet open, whose place it would take, nor from an alert, whose words are told above a peek.)
@@ -951,6 +961,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
   ): Promise<string | null> => {
     if (!town) return "no town is entered";
     if (mode === "watch") return "the town is watched: no order is given it";
+    if (!byHead) yoursAt.set(type, performance.now());
     try {
       // (A site given back: what its crew did is told to its land first, or it would be lost with them.)
       if (type === "place.site" && args.hands === null) await settle();
@@ -1078,6 +1089,23 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
   hud.onWhatNow = () => void (town && inspect(placeWhatNowRef(town)));
   // (The town's own pages listed, U3: from the foot's Town key and the menu.)
   hud.onTown = () => void (town && inspect(placeTownRef(town)));
+  // (The head's desk, U7: from among the ways while its head runs the town, from What now?'s rows of theirs and from
+  // their own page.)
+  hud.onDesk = () => void (town && inspect(placeDeskRef(town)));
+  // (A matter taken over given back to the head from their desk, U7: kept with the place as the way it is run is, so a
+  // host's asking and no world command; their desk read again at once.)
+  inspector.onGiveBack = (keys) => {
+    const at = town;
+    if (!at || mode !== "steward") return;
+    void d.client
+      .query<number>({ type: "place.giveback", args: { ref: at, keys: [...keys] } })
+      .then(
+        () => {
+          if (town === at && inspector.ref) inspect(inspector.ref, false, false);
+        },
+        () => undefined,
+      );
+  };
   // (The game's words, U6: a help page of the inspector's, from the menu.)
   hud.onWords = () => help("glossary");
   // (What a sheet is, told in the sheet itself, U3: read as the inspector's help page is, the same words.)

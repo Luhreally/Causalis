@@ -342,6 +342,8 @@ export class PlaceHud {
   /** The welcome the first time in a town (G4). */
   private readonly welcome = el("div", "place-welcome");
   private readonly modeKeys = new Map<PlaceMode, HTMLButtonElement>();
+  /** The head's desk, among the ways while its head runs the town (U7). */
+  private readonly deskKey = el("button", "place-mode-desk");
   private readonly menuKey = el("button", "place-menu-key", "≡");
   private readonly menu = el("div", "place-menu");
   private readonly soundKey = el("button", "place-menu-item");
@@ -436,6 +438,8 @@ export class PlaceHud {
   ) => Promise<readonly (string | null)[]> = async (each) => each.map(() => "no town is entered");
   /** Another way of running the town chosen. */
   onMode: (mode: PlaceMode) => void = () => {};
+  /** The head's desk asked for (U7), from among the ways while its head runs the town. */
+  onDesk: () => void = () => {};
   /** In a town watched: stay with the one the eye is with, or be led again; and on to another. */
   onStay: (stay: boolean) => void = () => {};
   onNext: () => void = () => {};
@@ -549,6 +553,22 @@ export class PlaceHud {
       this.modeKeys.set(mode, b);
       this.modes.append(b);
     }
+    // (The head's desk under the ways, while its head runs the town, U7: what they weigh, what they will do, and what
+    // you took over, each with Give back.)
+    this.deskKey.append(
+      el("span", "place-mode-name", "🏛 The head's desk"),
+      el("span", "place-mode-does", "What they weigh and will do, and what you took over"),
+    );
+    this.deskKey.setAttribute(
+      "aria-label",
+      "Open the head's desk: what they weigh, what they will do next, what you took over",
+    );
+    this.deskKey.hidden = true;
+    this.deskKey.onclick = () => {
+      this.choosing(false, false, false);
+      this.onDesk();
+    };
+    this.modes.append(this.deskKey);
     this.modes.hidden = true;
     // The menu: sound, the ways to run it, leaving.
     this.soundKey.onclick = () => {
@@ -957,6 +977,7 @@ export class PlaceHud {
     this.modeKey.title = say;
     this.modeKey.setAttribute("aria-label", say);
     for (const [m, b] of this.modeKeys) b.classList.toggle("on", m === mode);
+    this.deskKey.hidden = mode !== "steward";
     const watching = mode === "watch";
     if (watching && this.tab) this.open(null);
     this.watch.hidden = !watching;
@@ -1408,6 +1429,16 @@ export class PlaceHud {
       e.stopPropagation();
       if (e.key === "Enter") ask();
       else if (e.key === "Escape") input.blur();
+    });
+    // (The sheet held at its height while the box is typed in: a sheet stands on the foot and grows up from it, so fewer
+    // rows found drew its top, and the box at it, down under the finger, 63 px on a desk in U7's look.)
+    input.addEventListener("focus", () => {
+      const sheet = row.closest<HTMLElement>(".place-sheet");
+      if (sheet) sheet.style.minHeight = `${sheet.offsetHeight}px`;
+    });
+    input.addEventListener("blur", () => {
+      const sheet = row.closest<HTMLElement>(".place-sheet");
+      if (sheet) sheet.style.minHeight = "";
     });
     row.append(input);
     return { row, input };

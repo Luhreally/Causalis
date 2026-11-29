@@ -4,7 +4,7 @@ import { DAY, HOUR, type World } from "../kernel/index.ts";
 import { PLACE_AT, placeGateRef, placeLotRef, type PlaceInspectGate } from "../bridge/index.ts";
 import { GATE_ASKS, GATE_ICON, GATE_WHO, gateArrivals } from "./placegate.ts";
 import { GATE_TURNED, HAP, gateShut, type Place } from "./place.ts";
-import { placeDay } from "./placeplan.ts";
+import { byOrder, placeDay } from "./placeplan.ts";
 
 /** The most told on its page: those come lately, then those to come. */
 const GATE_PAST = 12,
@@ -41,7 +41,7 @@ export function placeGate(world: World, place: Place): PlaceInspectGate {
     shut,
     orderWords: `${away ? `${away} turned away at its gate this year. ` : ""}${
       shut
-        ? "Its gate is shut to newcomers by your order: those who come asking to live in it are turned away, and go on to another of its land's towns. It grows only by its own births till it is opened."
+        ? `Its gate is shut to newcomers ${byOrder(place, "gate")}: those who come asking to live in it are turned away, and go on to another of its land's towns. It grows only by its own births till it is opened.`
         : "Its gate is open: those who come asking to live in it are taken in, as its land's count brings them."
     }`,
     arrivals: [...past, ...ahead].map((x) => {

@@ -342,6 +342,29 @@ export const HELP: Readonly<Record<string, Help>> = {
       "A sheet's key: open the sheet where it is done.",
     ],
   },
+  "page:desk": {
+    title: "The head's desk",
+    what: "Who runs the town in your stead and why them, what weighs on them now with its number, what they will do at their next look, and the matters you took over from them.",
+    numbers: [
+      [
+        "In 100",
+        "How hard a danger presses the head, or how much of its needs the land's food meets: out of a hundred.",
+      ],
+      [
+        "Their draw",
+        "A number of the head's own for each answer: they take the answer up when its chance is above it.",
+      ],
+      [
+        "Next look",
+        "The head looks the town over every hour of its clock, and weighs asking the town for building at the day's turn.",
+      ],
+    ],
+    can: [
+      "Give back: hand a matter you took over back to the head; they see to it again from their next look.",
+      "🎯 Go to: send the eye to what a decision was of.",
+      "Tap the head's name to open their page.",
+    ],
+  },
   "page:why": {
     title: "Why?",
     what: "Why this person is doing what they do now, step by step: the reason, with the numbers that decided it, and what lies behind it in the town.",
@@ -460,6 +483,12 @@ export const GLOSSARY: readonly {
     finds: /its head|the head/i,
   },
   {
+    key: "desk",
+    word: "The head's desk",
+    line: "The page of a town its head runs: who they are and why, what weighs on them, what they will do next, and Give back for what you took over.",
+    finds: /head's desk|their desk/i,
+  },
+  {
     key: "household",
     word: "Household",
     line: "Those who live under one roof and eat from one pantry.",
@@ -548,7 +577,7 @@ export const GLOSSARY: readonly {
   {
     key: "take",
     word: "Taking over",
-    line: "An order of yours on a matter the head had set: from then on the head leaves that matter to you, and says so in the Log.",
+    line: "An order of yours on a matter the head had set: the head leaves it to you from then, and says so in the Log. Give back on their desk returns it.",
   },
   {
     key: "townpages",
