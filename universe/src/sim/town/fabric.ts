@@ -251,6 +251,19 @@ const STICKS = 4;
 /** A town weighs its other buildings and its walls one year in so many (each in its own). */
 export const CIVIC_EVERY = 3;
 
+/**
+ * Two levers on the towns' year, each off (the world as it is) until a ruleset turns it on. Since a land's villages are lived in
+ * (2026-11-28), first light's 24,000 towns cost the towns' year 73 ms a year against 50: most of it weighing their buildings and
+ * rebuilding their homes.
+ *  `sparseBelow`: a town of fewer people than this (and some) weighs its buildings every other of its weighing years (one year
+ *   in six, not three), its turns spread over the six by its name (0: off).
+ *  `growEvery`: a town short of homes builds (rebuilding its homes to their ring's level, then new ones) one year in so many,
+ *   its own, with so many years' hands (1: every year it is short, as it does). A first try, its rebuilding alone so slowed, its
+ *   new homes each year, built at its edge what the rebuilding would have: on first light from 1,300 to 1,450 it rebuilt a third
+ *   as many homes higher and built twice as many new, and its towns held 83 million homes, not 52.
+ */
+export const TOWN_LEVERS = { sparseBelow: 0, growEvery: 1 };
+
 /** What a fold into the digest tells. */
 const FOLD = {
   found: 0,
@@ -1868,10 +1881,12 @@ export class TownBuilder {
     design: number,
     /** Wary of floods: no new home toward its water past its heart (sim/town/sites.ts). */
     dry = false,
+    /** Years of hands it builds with (TOWN_LEVERS.growEvery). */
+    years = 1,
   ): void {
     let room = people - housingOf(f),
       // People's worth of homes a year's hands raise.
-      hands = Math.max(30, Math.round(people / 4));
+      hands = Math.max(30, Math.round(people / 4)) * years;
     if (room <= 0) return;
     const n = f.next,
       aim = top * 8 + edge;
@@ -2544,7 +2559,9 @@ export class TownBuilder {
     // among those standing.)
     const cs = f.civics;
     const standing = cs.standingCount();
-    const asked = standing > 0 ? Math.floor(this.year / CIVIC_EVERY) % standing : -1;
+    // (A small town weighed one weighing year in two (TOWN_LEVERS.sparseBelow) turns to the next of them each time it is.)
+    const every = people > 0 && people < TOWN_LEVERS.sparseBelow ? 2 * CIVIC_EVERY : CIVIC_EVERY,
+      asked = standing > 0 ? Math.floor(this.year / every) % standing : -1;
     for (let j = 0, at = -1; j < cs.length; j++) {
       if (cs.fellAt(j) !== NO_FALL) continue;
       const i = cs.kindAt(j);
@@ -2928,6 +2945,20 @@ const HAVE = new Int32Array(CIVICS.length),
   /** Each kind's: the people below which one long built falls out of use, and the kind it takes the place of (-1: none). */
   REPLACES = Int8Array.from(CIVICS, (d) => (d.replaces ? CIVIC_INDEX.get(d.replaces)! : -1));
 
+/**
+ * Whether a town's weighing year passes it by (TOWN_LEVERS.sparseBelow): a small town lived in weighs one of its weighing years
+ * in two, which of the two by its name.
+ */
+function sparseOff(f: Fabric, year: number, people: number): boolean {
+  if (!(people > 0 && people < TOWN_LEVERS.sparseBelow)) return false;
+  return (
+    (Math.floor((year + f.phase) / CIVIC_EVERY) +
+      (Math.floor(townSeed(f.town) / CIVIC_EVERY) & 1)) %
+      2 ===
+    1
+  );
+}
+
 /** A town's fabric begun: its family of streets from its people, and nothing built. */
 function found(ctx: PopulationContext, s: Settlement): Fabric {
   return townsOf(ctx.world).add({
@@ -3075,7 +3106,8 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
       k = knowers.get(cell) ?? knowerOf(cell),
       city = !!cities.get(s.ref),
       people = s.population,
-      weighs = f.next === 0 || (year + f.phase) % CIVIC_EVERY === 0;
+      weighs =
+        f.next === 0 || ((year + f.phase) % CIVIC_EVERY === 0 && !sparseOff(f, year, people));
     // (Engines come to its land: what it has taken by now was laid before them. Set down once.)
     if (f.engines === -1 && enginesIn(cell)) {
       f.engines = f.next;
@@ -3118,11 +3150,23 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
       store.fold(f.town, FOLD.emptied, -1);
     }
     if (people > 0 && people > housingOf(f)) {
-      const top = topIn(cell, k, people);
       f.lean = 0;
-      let dry = wary.get(cell);
-      if (dry === undefined) wary.set(cell, (dry = floodWary(world, cell, year)));
-      builder.grow(f, people, top, edgeLevel(top, city), designIn(cell), dry && f.next < DRY_MOST);
+      // (Short of homes, it builds in its year of TOWN_LEVERS.growEvery, with so many years' hands.)
+      const every = TOWN_LEVERS.growEvery;
+      if (every <= 1 || (year + f.phase) % every === 0) {
+        const top = topIn(cell, k, people);
+        let dry = wary.get(cell);
+        if (dry === undefined) wary.set(cell, (dry = floodWary(world, cell, year)));
+        builder.grow(
+          f,
+          people,
+          top,
+          edgeLevel(top, city),
+          designIn(cell),
+          dry && f.next < DRY_MOST,
+          Math.max(1, every),
+        );
+      }
     }
     // (A town with homes to spare lets them fall in its turn, once in SHRINK_EVERY years and as many years' worth at once: its
     // empty homes are gone over lot by lot, and most towns of an old world have some.)
