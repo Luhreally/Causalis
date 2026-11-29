@@ -54,6 +54,7 @@ import { captioned } from "./place-hud.ts";
 import { glossaryEl, helpFootEl } from "./place-guide.ts";
 import { lineChart, linesChart, type ChartOptions } from "./chart.ts";
 import { NO_HOURS, hoursStrip } from "./place-hours.ts";
+import { fightEl } from "./place-fight.ts";
 import type { VillagePlan } from "../bridge/index.ts";
 
 export type InspectHeight = "peek" | "half" | "full";
@@ -440,7 +441,20 @@ export class PlaceInspector {
     else if (x.kind === "desk") this.deskPage(x);
     else if (x.kind === "chronicle") this.chroniclePage(x);
     else if (x.kind === "history") this.historyPage(x);
-    else if (x.kind === "pick") this.pickPage(x);
+    // (A fight seen in the street, U13.)
+    else if (x.kind === "fight") {
+      this.picture(x);
+      const title = `${x.icon} ${x.name}`;
+      if (this.title.textContent !== title) this.title.textContent = title;
+      if (this.sub.textContent !== x.sub) this.sub.textContent = x.sub;
+      this.body.replaceChildren(
+        ...fightEl(
+          x,
+          (ref) => this.onInspect(ref),
+          (g) => this.onGoFor(g),
+        ),
+      );
+    } else if (x.kind === "pick") this.pickPage(x);
     else if (x.kind === "furnish") this.furnishPage(x);
     else this.lot(x);
   }
@@ -728,6 +742,23 @@ export class PlaceInspector {
       body.push(el("h3", "place-insp-sub place-insp-section", "Whom they know"));
       if (x.friend) body.push(this.people([x.friend]));
       body.push(el("p", "place-insp-why", x.tiesWords), el("p", "place-insp-why", x.repute));
+      // (The fights they were in or saw, U13: each a tap from its page.)
+      if (x.fights?.length) {
+        body.push(el("h3", "place-insp-sub place-insp-section", "Fights"));
+        const list = el("div", "place-tips place-insp-fights");
+        for (const f of x.fights) {
+          const row = el("div", "place-tip"),
+            k = el("div", "place-tip-keys"),
+            b = el("button", "place-tip-open place-insp-fight", "Open ▸");
+          b.setAttribute("aria-label", `Open the fight's page: ${f.words}`);
+          b.dataset.ref = f.ref;
+          b.onclick = () => this.onInspect(f.ref);
+          k.append(b);
+          row.append(el("p", "place-tip-words", f.words), k);
+          list.append(row);
+        }
+        body.push(list);
+      }
       if (x.ties.length) body.push(this.webOf(x));
       if (x.ties.length) {
         const list = this.people(

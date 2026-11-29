@@ -58,6 +58,7 @@ import type { TownThing } from "../view/index.ts";
 import { PLACED_SIZE, PlaceBodies } from "../view/placefolk.ts";
 import { GateFolk, type GateFolkPose } from "../view/gatefolk.ts";
 import { installWatch, type WatchFlow } from "./townwatch.ts";
+import { installFights, type FightFlow } from "./townfight.ts";
 import { OVERLAY_SHADES, PlaceOverlayLayer, overlayColour, shadeOf } from "./townoverlay.ts";
 
 export type PlaceDeps = {
@@ -163,6 +164,10 @@ export type PlaceFlow = {
    * `on` false, its parties as its place tells them again.
    */
   gateFolkTry(on?: boolean): boolean;
+  /** Fights seen on the street (U13; the look tools): those told and drawn, where the two stand on the screen, the signs, the cost. */
+  fights(): ReturnType<FightFlow["look"]>;
+  /** The look tools: the latest fight told begun again now (the view's only: the place is untouched). */
+  fightTry(): boolean;
   /**
    * U12. The picker open (the look tools): what it raises, how many lots it lights and places it fits, where the lit lots
    * stand on the screen, and what lighting them cost when it opened (ms); null where it is shut.
@@ -360,6 +365,18 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       () => undefined,
     );
   };
+  /**
+   * Fights seen on the street (U13: app/townfight.ts): asked of its place when its frame says one more was fought, drawn
+   * over its people as each begins; a town watched goes to one as it begins.
+   */
+  const fights = installFights({
+    client: d.client,
+    village: d.village,
+    town: () => town,
+    began: (f) => {
+      if (mode === "watch") watch.fight(f);
+    },
+  });
   /** Who is chosen (their number in the place; null: no one), and the inspector's reading of what it shows. */
   let answered: number | null = null;
   let chosen: number | null = null,
@@ -528,6 +545,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     );
     body.frame = told;
     d.village.posed = body;
+    fights.lay(body, plan);
     gate = new GateFolk(plan);
     visitsDay = -1;
     const mine = body;
@@ -539,6 +557,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
         // (No such town any more, or no one in it: left.)
         if (!f) return void leave();
         told = mine.frame = f;
+        // (One more fought in its streets: its fights asked again, U13.)
+        fights.told(f);
         const t0 = performance.now();
         // (Its gate's parties asked again at each day's turn of its clock, U11.)
         const day = Math.floor(f.t / 86_400);
@@ -788,12 +808,14 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     if (ref?.startsWith("plck:")) hud.lesson("head");
     // (Its history opened, U9: from the Town key's pages or from ≡.)
     if (ref?.startsWith("plcp:")) hud.lesson("history");
+    // (A fight's page opened, U13: from the street, the Log, the Chronicle or one's Social tab.)
+    if (ref?.startsWith("plcbr:")) hud.lesson("fight");
     if (ref) hud.guideAside();
     stopInspect?.();
     stopInspect = null;
     if (
       ref &&
-      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|plce|plco|folk|person):/.test(
+      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|plce|plco|plcbr|folk|person):/.test(
         ref,
       )
     ) {
@@ -832,7 +854,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       return;
     }
     const id = placedId(ref);
-    if (/^plc[ligbwyafcmsvhnqzxdrtkjpeo]:/.test(ref)) choose(null);
+    if (/^plc([ligbwyafcmsvhnqzxdrtkjpeo]|br):/.test(ref)) choose(null);
     else if (id !== null) choose(id);
     // (Any page but one of its people opens at half the screen on a phone, U3: at a peek it was cut mid-sentence. Not over
     // a sheet open, whose place it would take, nor from an alert, whose words are told above a peek.)
@@ -989,9 +1011,11 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
         H = innerHeight,
         near: { k: number; x: number; y: number; d: number; sign: string; talk: boolean }[] = [];
       for (let k = 0; k < f.bubble.length; k++) {
-        const t = f.talk[k]!,
+        // (In a fight in the street, U13: what they do at it, over all else.)
+        const fought = fights.sign(planOf.at[k]!),
+          t = fought ? -1 : f.talk[k]!,
           talking = t > k,
-          sign = talking ? (f.warm[k] ? "💬" : "💢") : t >= 0 ? "" : f.bubble[k]!;
+          sign = fought ?? (talking ? (f.warm[k] ? "💬" : "💢") : t >= 0 ? "" : f.bubble[k]!);
         if (!sign) continue;
         const id = body.ids[planOf.at[k]!];
         if (id === chosen) continue;
@@ -1327,6 +1351,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     stop = stopSheet = null;
     if (hud.lens) hud.setLens(null);
     if (body && d.village.posed === body) d.village.posed = null;
+    fights.clear();
     body = null;
     gate = null;
     gateDrawn = 0;
@@ -1673,6 +1698,13 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
         );
         return true;
       }
+      // (Two fighting in the street, U13: the fight's page.)
+      const fight = fights.tap(x, y, TAP_REACH);
+      if (fight) {
+        if (mode === "watch" && !inspector.ref) eyeFirst = d.rig.view;
+        inspect(fight);
+        return true;
+      }
       // The nearest of the place's own people within a fingertip (of those the plan draws, never one of the town
       // view's own figures drawn beside them).
       let person: (typeof plan.people)[number] | undefined,
@@ -1831,6 +1863,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       gate.set([{ ...v, at, until: at + span }]);
       return true;
     },
+    fights: () => fights.look(),
+    fightTry: () => fights.replay(),
     uiCost: () => {
       const out = { ms: uiMs, frames: uiFrames, loaded: entered, signs: { ...signMs } };
       uiMs = uiFrames = 0;

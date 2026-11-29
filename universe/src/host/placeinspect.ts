@@ -84,6 +84,7 @@ import { stewardHead } from "./steward.ts";
 import { placeInventory } from "./placeinventory.ts";
 import { bondWords, placeBound } from "./placebound.ts";
 import { placeFaith } from "./placefaith.ts";
+import { placeFightPage, placeFightsOf } from "./placefight.ts";
 import {
   ACT,
   AT,
@@ -214,6 +215,8 @@ export const MEMORY_WORDS: Readonly<Record<number, readonly [string, string]>> =
   [THOUGHT.heldBy]: ["⛓️", "Held by the town's justice"],
   [THOUGHT.righted]: ["⚖️", "A wrong done them judged"],
   [THOUGHT.admired]: ["🖼️", "Saw a fine work"],
+  // (A fight seen in the street, U13.)
+  [THOUGHT.saw]: ["👀", "Saw a fight in the street"],
 };
 /** What each way one lives that bears on a mood is, said short, with its sign (host/place.ts COND). */
 const COND_WORDS: Readonly<Record<number, readonly [string, string]>> = {
@@ -799,7 +802,18 @@ function tiesOf(
     repute: rep.known
       ? `Known well to ${rep.known} of the town: ${rep.well} think well of them, ${rep.ill} ill (on the whole ${signed(Math.round(rep.mean))}).`
       : "Known well to no one of the town yet.",
+    // (The fights they were in or saw, U13: absent where none is kept.)
+    ...fightsOn(world, place, place.people.id[i]!),
   };
+}
+/** U13. One's fights for their page, where any is kept. */
+function fightsOn(
+  world: World,
+  place: Place,
+  id: number,
+): { fights?: PlaceInspectPerson["fights"] } {
+  const fights = place.fights ? placeFightsOf(world, place, id) : [];
+  return fights.length ? { fights } : {};
 }
 
 /** The fifths of a land's incomes a household's is of, said (0: the poorest). */
@@ -1187,6 +1201,8 @@ export function placeInspect(world: World, town: string, ref: string): PlaceInsp
   if (ref.startsWith("plcr:")) return placeFaith(world, place);
   if (ref.startsWith("plcs:")) return placeMaking(world, place);
   if (ref.startsWith("plcv:")) return placeCivic(world, place);
+  // (A fight seen in the street, U13: plcbr:<town>:<when>:<who struck first>:<whom>. Read only.)
+  if (ref.startsWith("plcbr:")) return placeFightPage(world, place, ref);
   if (ref.startsWith("plcq:")) {
     const id = Number(ref.slice(ref.lastIndexOf(":") + 1)),
       x = Number.isInteger(id) ? inspectPerson(world, place, id) : null;

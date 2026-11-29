@@ -112,6 +112,19 @@ export function lazyPlace(
     gateFolk: () =>
       real?.gateFolk() ?? { visits: 0, drawn: 0, onScreen: [], where: [], ms: 0, frames: 0 },
     gateFolkTry: (on?: boolean) => real?.gateFolkTry(on) ?? false,
+    // (Fights seen on the street, U13.)
+    fights: () =>
+      real?.fights() ?? {
+        told: 0,
+        drawn: 0,
+        figures: 0,
+        onScreen: [],
+        signs: [],
+        where: [],
+        ms: 0,
+        frames: 0,
+      },
+    fightTry: () => real?.fightTry() ?? false,
     picking: () => real?.picking() ?? null,
   } satisfies PlaceFlow & { readonly loading: PlaceLoading };
   return flow;

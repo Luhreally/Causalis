@@ -1450,6 +1450,12 @@ export class PlaceHud {
   private alertsKey = "";
   /** The alert whose words are told now (a phone's notice line), and until when (the page's clock, ms). */
   private telling: PlaceNotice | null = null;
+  /**
+   * A finger held on an alert's key (U3), kept here and not by the key: the keys are laid again as their counts move, and
+   * a finger held through that must still go nowhere as it lifts (found by U13's look, a fight's count moving under it).
+   */
+  private holdTimer: ReturnType<typeof setTimeout> | undefined;
+  private heldKey: string | null = null;
   private tellUntil = 0;
   /** What wants the manager's eye: the alerts not put away, the gravest first, in the column at the right. */
   alerts(list: readonly PlaceNotice[]): void {
@@ -1531,22 +1537,20 @@ export class PlaceHud {
     b.dataset.key = n.key;
     // (Its words reached with no hover, U3: a tap tells them in the notice line on a phone as it goes there; a finger held
     // on it tells them and goes nowhere.)
-    let timer: ReturnType<typeof setTimeout> | undefined,
-      held = false;
-    const let_ = () => clearTimeout(timer);
+    const let_ = () => clearTimeout(this.holdTimer);
     b.addEventListener("pointerdown", () => {
-      held = false;
+      this.heldKey = null;
       let_();
-      timer = setTimeout(() => {
-        held = true;
+      this.holdTimer = setTimeout(() => {
+        this.heldKey = n.key;
         this.tell(n);
       }, LONG_PRESS);
     });
     for (const up of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(up, let_);
     b.addEventListener("contextmenu", (e) => e.preventDefault());
     b.onclick = () => {
-      if (held) {
-        held = false;
+      if (this.heldKey === n.key) {
+        this.heldKey = null;
         return;
       }
       if (!this.deskQuery?.matches) this.tell(n);

@@ -7,6 +7,7 @@ import type { MemberState } from "./body.ts";
 import type { WoundMember } from "./wounds.ts";
 import type { PlaceBillRow, PlaceStoreTakes } from "./place.ts";
 import type { PlaceThread, PlaceTold } from "./placemodes.ts";
+import type { PlaceInspectFight } from "./placefight.ts";
 
 /** One reason a mood stands where it does: said, how much it moves it (points of a hundred), and for how long yet. */
 export type PlaceThought = {
@@ -147,6 +148,8 @@ export type PlaceInspectPerson = {
   /** What those they know think of each other (indices into `ties`), for the web; and how the town thinks of them. */
   readonly web: readonly { readonly a: number; readonly b: number; readonly regard: number }[];
   readonly repute: string;
+  /** U13. The fights they were in or saw, the latest first: a line each and its page (absent: none kept). */
+  readonly fights?: readonly { readonly words: string; readonly ref: string }[];
   /** What they have and wear (the Gear tab), line by line; a thing of theirs with its page's ref (O5). */
   readonly gear: readonly (readonly [string, string, string | null])[];
   /** R3. What they hold slot by slot, and all they hold and carry by the stuff it is. */
@@ -1093,6 +1096,8 @@ export type PlaceInspect =
   | PlaceInspectPick
   | PlaceInspectFurnish
   | PlaceInspectHistory
+  // (A fight seen in the street, U13: bridge/placefight.ts.)
+  | PlaceInspectFight
   | PlaceInspectChronicle
   | PlaceInspectDesk
   | PlaceInspectBeasts
