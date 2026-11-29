@@ -957,8 +957,11 @@ function planetUniverse(name: string, prior: Prior): Universe {
   // whole, peoples among the stars alive in history, and order: powers, wants learned, elections, councils, spies, lands held
   // by force and the ground a battle is fought on. And with the sweep after: houses and who a ruler must pay, what a people
   // believes and makes, sieges and navies, cycles and cartels, a nature that moves in play, the galaxy's hazards, everyday
-  // life and its institutions, what a stuff can do, the roofless, the underworld and the groups that form where a stake pays.)
-  const version = name === "alien" ? "alien-29" : `${name}-25`,
+  // life and its institutions, what a stuff can do, the roofless, the underworld and the groups that form where a stake pays. And
+  // with the release pass: a land breaks from its realm only as far as it has the means to, a land that throws off its holder
+  // goes back to its own where it stands beside it, a beaten ruler's oath is held to by the beating, and a lordship of one town
+  // long bound is taken in.)
+  const version = name === "alien" ? "alien-30" : `${name}-26`,
     make = (seed: Seed, frequency?: number) => {
       // The chronicle opens after a generated prehistory: bands across the land.
       const lands = landsOf(seed.text),

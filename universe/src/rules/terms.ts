@@ -31,7 +31,7 @@ export const TERMS = {
    * A bound realm of one land beside its lord (its vassal, or its tributary) is folded into the lord after so many years bound:
    * a lordship of one town under an overlord's oath or tribute was taken in by the overlord, as small lordships were. 0: never.
    */
-  foldYears: 0,
+  foldYears: 20,
   /**
    * Whether a hungry realm weighs a neighbour's stores in the units it weighs the neighbour's land: the share of its people's year
    * of food a sack would carry home (TERMS.sack of the land's grain), as the land is weighed by the share of its people it would add.
@@ -44,7 +44,7 @@ export const TERMS = {
    * the winner's hold on the loser's seat (capacity by a garrison's supply, first light's at most 0.18 before 200) must outweigh
    * the loser's standing with its people (0.3 to 0.7), and no oath was ever taken.
    */
-  oathByReach: false,
+  oathByReach: true,
   /** The most of what a realm made that can leave it in a year, to all it owes. */
   yearMost: 0.05,
   /** Three short years in a row, and it has stopped paying. */

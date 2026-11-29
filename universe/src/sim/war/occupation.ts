@@ -67,7 +67,7 @@ export const OCCUPYING = {
    * Whether a land that throws off its holder goes back to the realm it was taken from, where that realm still stands beside it
    * (one of its lands a neighbour), and goes its own way only where none does (false: always its own way).
    */
-  back: false,
+  back: true,
   /**
    * What being torn from a realm it shares all with (speech and faith, against its holder's none) adds to its grievance, at an
    * "us" that reaches a whole people: wholly aggrieved at the most.

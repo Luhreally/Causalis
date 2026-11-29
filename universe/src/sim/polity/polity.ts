@@ -480,7 +480,7 @@ export function holdsLands(f: typeof HELD): void {
  * and a land goes its own way only where someone leads it and it can hold off its seat (false: grievance alone, as before).
  * So it secedes, and so its grievance contests a throne its far lands would break from at a ruler's death.
  */
-export const SECEDING = { means: false } as const;
+export const SECEDING = { means: true } as const;
 /**
  * How far a land has the means to break from its realm against the seat's answer there (0 … 1): sim/war/occupation.ts sets it
  * at its loading (those to lead it, the arms in its people's hands and the ground to fight from, against the host the seat keeps
