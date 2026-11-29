@@ -12,6 +12,7 @@ import {
   limbPitch,
   type Figure,
   type PartShape,
+  type Task,
 } from "../view/index.ts";
 import type { GateFolkPose } from "../view/gatefolk.ts";
 import { InstancedBatch, boxMesh, capsuleMesh, coneMesh, cylinderMesh, keptMesh } from "./batch.ts";
@@ -30,6 +31,11 @@ const DRESS: Readonly<Record<string, readonly [Rgb, Rgb]>> = {
   envoy: [
     [0.62, 0.13, 0.16],
     [0.3, 0.08, 0.1],
+  ],
+  // (Raiders, U15: soot-dark, their legs and sleeves darker still.)
+  raiders: [
+    [0.24, 0.22, 0.21],
+    [0.13, 0.12, 0.12],
   ],
 };
 const ASKING: readonly [Rgb, Rgb] = [
@@ -117,7 +123,13 @@ export class GateFolkLayer {
       batch.set(n, (i, out) => {
         const p = poses[i]!,
           s = scale * p.size,
-          pitch = limbPitch(part, null, p.walking, clock * 0.9 + p.k * 0.37, p.visit * 5 + p.k),
+          pitch = limbPitch(
+            part,
+            p.task as Task | null,
+            p.walking,
+            clock * 0.9 + p.k * 0.37,
+            p.visit * 5 + p.k,
+          ),
           hinge = part.pivot ?? 0,
           py = part.y + hinge - hinge * Math.cos(pitch),
           pz = part.z - hinge * Math.sin(pitch),

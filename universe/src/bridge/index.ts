@@ -723,6 +723,19 @@ export {
   type PlaceFightWitness,
   type PlaceInspectFight,
 } from "./placefight.ts";
+// (Town to town, U15.)
+export {
+  PLACE_STANDINGS,
+  placeFrayRef,
+  placeNeighboursRef,
+  placeRaidRef,
+  type PlaceBetween,
+  type PlaceInspectNeighbours,
+  type PlaceInspectRaid,
+  type PlaceNeighbour,
+  type PlaceRaidAnswer,
+  type PlaceStanding,
+} from "./placetowns.ts";
 export {
   PLACE_MODES,
   PLACE_FOLLOW,

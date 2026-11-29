@@ -2,7 +2,14 @@
 // its frame says one more was fought (bridge/place.ts PlaceFrame.fought), never a frame; drawn over its people as each
 // begins by its clock (view/placefight.ts); a tap on two fighting opens the fight's page; the signs over the heads of those
 // in it; a town watched told as one begins (its Drama key goes to it). And what drawing them costs, for the look tools.
-import type { HostClient, PlaceFight, PlaceFrame, VillagePlan } from "../bridge/index.ts";
+import type {
+  HostClient,
+  PlaceFight,
+  PlaceFrame,
+  PlaceVisit,
+  VillagePlan,
+} from "../bridge/index.ts";
+import type { GateFolkPose } from "../view/gatefolk.ts";
 import type { VillageScene } from "../render/index.ts";
 import { FIGHT_FRESH, PlaceFightScene } from "../view/placefight.ts";
 import type { PlaceBodies } from "../view/placefolk.ts";
@@ -52,6 +59,11 @@ export type FightFlow = {
   };
   /** The look tools: the latest fight told begun again now (the view's only: the place is untouched). */
   replay(): boolean;
+  /**
+   * U15. Those come to the gate as posed this frame (`n` of them, of the parties told): one come from another town at blows
+   * at the market posed by its fight's scene, fists up at their side of it.
+   */
+  visitors(poses: GateFolkPose[], n: number, told: readonly PlaceVisit[]): void;
 };
 
 export function installFights(d: FightDeps): FightFlow {
@@ -195,6 +207,21 @@ export function installFights(d: FightDeps): FightFlow {
       const f = scene.latest;
       if (f && (drawFor(f) || scene.waits?.(f))) return false;
       return scene.replay(body.drawnAt);
+    },
+    visitors(poses, n, told) {
+      if (!scene?.on) return;
+      for (let i = 0; i < n; i++) {
+        const p = poses[i]!,
+          v = told[p.visit];
+        if (!v) continue;
+        const at = scene.visitorAt(v.id, p.k, p);
+        if (!at) continue;
+        p.x = at.x;
+        p.z = at.z;
+        p.yaw = at.yaw;
+        p.walking = false;
+        p.task = at.task;
+      }
     },
   };
 }

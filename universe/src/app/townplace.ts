@@ -174,6 +174,13 @@ export type PlaceFlow = {
    */
   killTry(): Promise<boolean>;
   /**
+   * The look tools (U15): raiders brought to now at the town's gate (host/placeneighbours.ts placeRaidNow), and a brawl at
+   * its market with those come from the town it stands worst with (placeFrayNow), each drawn as its frame next says so and
+   * its parties at the gate asked again; false where town to town is not lived, or the town has no market.
+   */
+  raidTry(): Promise<boolean>;
+  frayTry(): Promise<boolean>;
+  /**
    * U12. The picker open (the look tools): what it raises, how many lots it lights and places it fits, where the lit lots
    * stand on the screen, and what lighting them cost when it opened (ms); null where it is shut.
    */
@@ -396,6 +403,17 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       if (town) void d.reload(town);
     },
   });
+  /** The look tools (U15): raiders or a brawl at the market brought to now, and the gate's parties asked again for them. */
+  const townTry = (type: string): Promise<boolean> =>
+    town
+      ? d.client.query<boolean>({ type, args: { ref: town } }).then(
+          (x) => {
+            if (x) askVisits();
+            return !!x;
+          },
+          () => false,
+        )
+      : Promise.resolve(false);
   /** Who is chosen (their number in the place; null: no one), and the inspector's reading of what it shows. */
   let answered: number | null = null;
   let chosen: number | null = null,
@@ -665,6 +683,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     if (!gate || !body) return;
     const t0 = performance.now();
     gateDrawn = gate.pose(body.drawnAt, gatePoses);
+    // (Those come from another town at blows at the market, posed by its fight's scene, U15.)
+    fights.visitors(gatePoses, gateDrawn, gate.told);
     d.village.gateFolk(gatePoses, gateDrawn, PLACED_SIZE);
     gateMs += performance.now() - t0;
     gateFrames++;
@@ -833,12 +853,15 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     if (ref?.startsWith("plcbr:")) hud.lesson("fight");
     // (A killing's page opened, U14, or the town's court.)
     if (ref?.startsWith("plckl:") || ref?.startsWith("plcju:")) hud.lesson("killing");
+    // (Its neighbours, a raid met or a brawl at the market, U15.)
+    if (ref?.startsWith("plcnb:") || ref?.startsWith("plcrd:") || ref?.startsWith("plcmb:"))
+      hud.lesson("neighbours");
     if (ref) hud.guideAside();
     stopInspect?.();
     stopInspect = null;
     if (
       ref &&
-      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|plce|plco|plcbr|plckl|plcju|folk|person):/.test(
+      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|plce|plco|plcbr|plckl|plcju|plcnb|plcrd|plcmb|folk|person):/.test(
         ref,
       )
     ) {
@@ -1895,6 +1918,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
             () => false,
           )
         : Promise.resolve(false),
+    raidTry: () => townTry("place.raidTry"),
+    frayTry: () => townTry("place.frayTry"),
     uiCost: () => {
       const out = {
         ms: uiMs,

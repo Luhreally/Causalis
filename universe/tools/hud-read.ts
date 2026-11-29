@@ -127,7 +127,9 @@ export const hudRead = (exempt: readonly Exemption[] = [], tol = 4): string => `
     if (!shown(e)) continue;
     const c = clip(e);
     if (c.r.width < 1 || c.r.height < 1) continue;
-    if (c.x1 - c.x0 < 1 || c.y1 - c.y0 < 1) continue;
+    // (A sliver of a pixel or two left in sight at a scrolling box's edge is no target: a finger cannot find it, and the
+    // middle of a pixel's row is met by what lies in the next, a word under it, though nothing lies over it.)
+    if (c.x1 - c.x0 < 2 || c.y1 - c.y0 < 2) continue;
     if (layer(e)) { labelsCount++; continue; }
     count++;
     if (c.x1 <= 0 || c.x0 >= W || c.y1 <= 0 || c.y0 >= H) { gone.push(name(e)); continue; }

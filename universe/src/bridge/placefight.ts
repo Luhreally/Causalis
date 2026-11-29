@@ -54,6 +54,16 @@ export type PlaceFight = {
    * taken there (by the watch, or held by those who stepped in), else they run from it. Absent: blows.
    */
   readonly killing?: { readonly taken: boolean };
+  /**
+   * U15. A pair of a brawl at the market (host/placeneighbours.ts): the other (`b`, then 0) is one come from a town the town
+   * stands against, drawn among those come to its gate (view/gatefolk.ts): their party's name there, and their place in it.
+   */
+  readonly visitor?: { readonly visit: string; readonly k: number };
+  /**
+   * U15. Raiders seen coming up the town's road: no two fight; those who saw it (the town's people about) do as each does,
+   * by the town's gate where its road comes in; the raiders drawn among those come to its gate (their party's name there).
+   */
+  readonly raid?: { readonly visit: string };
 };
 
 /** One who saw a fight, on its page: by name, their page, what they did and what they made of it, each said. */

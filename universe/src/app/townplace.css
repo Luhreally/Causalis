@@ -3308,3 +3308,19 @@ body.placing:has(.page-window:not([hidden])) .place-chron {
   margin: 6px 6px 0 0;
   padding: 0 10px;
 }
+
+/* Town to town (U15): a neighbour's own page, all its neighbours, a raid's answers; their words wrap, never cut, each key a
+   fingertip on its own line where it is long. */
+.place-hud .place-nb-town,
+.place-hud .place-nb-all,
+.place-hud .place-raid-why,
+.place-hud .place-raid-all {
+  display: block;
+  max-width: 100%;
+  margin: 4px 0;
+  white-space: normal;
+  text-align: left;
+}
+.place-hud .place-raid-key:disabled {
+  opacity: 0.6;
+}

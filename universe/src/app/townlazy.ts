@@ -127,6 +127,9 @@ export function lazyPlace(
     fightTry: () => real?.fightTry() ?? false,
     // (A killing brought to now, U14: the look tools.)
     killTry: () => real?.killTry() ?? Promise.resolve(false),
+    // (Raiders, and a brawl at the market, brought to now, U15: the look tools.)
+    raidTry: () => real?.raidTry() ?? Promise.resolve(false),
+    frayTry: () => real?.frayTry() ?? Promise.resolve(false),
     picking: () => real?.picking() ?? null,
   } satisfies PlaceFlow & { readonly loading: PlaceLoading };
   return flow;

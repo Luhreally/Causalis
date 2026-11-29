@@ -18,6 +18,12 @@
 // they were struck and lies there, the place having them no more, till those about have stood a while (then they are borne
 // off: gone from the street); the one who killed runs from it down the street, unless taken there (they stand till the
 // watch has them); kin and friends of the one killed go to them where they lie (😢); a 🔪 over the one who killed.
+// Town to town (U15: host/placeneighbours.ts). A pair of a brawl at the market whose other is one come from another town is
+// drawn the same, the one come being one of those come to the gate drawn at the market (view/gatefolk.ts): posed here at
+// their side of the spot, their fists up, while the blows last (visitorAt), and theirs again after. Raiders seen coming up
+// the road are no fight: those who saw them do as each did by the town's gate, where its road comes in (gatefolk.ts
+// gateOf): the timid run indoors or away down the street, the less bold keep back, the bold gather toward the gate and
+// those under arms go to stand before it, all facing out at the raiders standing at the town's edge.
 // Its span is shown on the screen's clock while the town's runs (a few seconds of blows, a few after), quicker at the
 // faster paces; the clock stopped, all stand as they are. Nothing of it is the place's, and nothing is asked of the host
 // a frame: each one's way is found once, as they set off. While no fight is on, nothing is done here at all.
@@ -25,6 +31,7 @@ import { placeSpread, type PlaceFight, type VillagePlan } from "../bridge/index.
 import { PULL, strideLength } from "./gait.ts";
 import { clearAt, keepOut, route, villageGround } from "./ground.ts";
 import { STRIDES } from "./motion.ts";
+import { gateOf } from "./gatefolk.ts";
 import type { PlaceBodies } from "./placefolk.ts";
 import { PLACED_SIZE } from "./placefolk.ts";
 import type { Presence } from "./presence.ts";
@@ -91,6 +98,13 @@ export const FIGHT_SIGNS: Readonly<Record<string, string>> = {
   part: "✋",
   run: "🏃",
   guard: "🛡️",
+};
+/** What one is about as raiders come, said (U15). */
+const RAID_ABOUT: Readonly<Record<string, string>> = {
+  flee: "Running indoors from raiders",
+  back: "Keeping back from raiders",
+  watch: "Gathering at the gate against raiders",
+  guard: "At the gate under arms",
 };
 /** What one is about, said (a moment's line). */
 const ABOUT: Readonly<Record<string, string>> = {
@@ -172,7 +186,39 @@ type Scene = {
   /** A killing (U14): the one killed lies till the end, and is borne off; the one who killed runs unless taken. */
   readonly killing: boolean;
   readonly taken: boolean;
+  /** U15: raiders seen coming (none fight); a pair's other one come from another town, drawn among the gate's. */
+  readonly raid: boolean;
+  readonly visitor: { readonly key: string; readonly pa: Point; readonly pb: Point } | null;
 };
+
+/**
+ * A free spot on a ring about a spot: at its own angle, clear of the walls, the water and every other stood there (`placed`,
+ * kept), turned a little at a time until one is.
+ */
+function ringAbout(
+  ground: ReturnType<typeof villageGround>,
+  spot: Point,
+  placed: Point[],
+  r: number,
+  a0: number,
+): Point {
+  for (let turn = 0; turn < 12; turn++) {
+    const a = a0 + (turn % 2 ? 1 : -1) * Math.ceil(turn / 2) * 0.32,
+      p = { x: spot.x + Math.sin(a) * r, z: spot.z + Math.cos(a) * r };
+    keepOut(ground, p, REACH);
+    if (
+      clearAt(ground, p, REACH * 0.9) &&
+      placed.every((o) => Math.hypot(o.x - p.x, o.z - p.z) >= ROOM)
+    ) {
+      placed.push(p);
+      return p;
+    }
+  }
+  const p = { x: spot.x + Math.sin(a0) * r, z: spot.z + Math.cos(a0) * r };
+  keepOut(ground, p, REACH);
+  placed.push(p);
+  return p;
+}
 
 const unit = (h: number) => (h >>> 0) / 4294967296;
 
@@ -257,10 +303,117 @@ export class PlaceFightScene {
     return true;
   }
 
+  /**
+   * U15. Where one come from another town, at blows at the market, is drawn now (their party's name at the gate, their
+   * place in it, and where the gate's drawing has them): at their side of the spot, fists up, while the blows last; null:
+   * in no fight now (as the gate's drawing has them).
+   */
+  visitorAt(
+    visit: string,
+    k: number,
+    base: { x: number; z: number; yaw: number },
+  ): { x: number; z: number; yaw: number; task: string | null } | null {
+    const key = `${visit}|${k}`;
+    for (const sc of this.scenes) {
+      const v = sc.visitor;
+      if (!v || v.key !== key || sc.s >= sc.backAt) continue;
+      const at = { x: 0, z: 0, yaw: 0 };
+      this.fighterAt(sc, { role: "b" } as Fig, at);
+      if (sc.s < CLOSE) {
+        // (Closing on the one of the town from where they stood.)
+        const q = Math.max(0, sc.s / CLOSE);
+        return {
+          x: base.x + (at.x - base.x) * q,
+          z: base.z + (at.z - base.z) * q,
+          yaw: at.yaw,
+          task: null,
+        };
+      }
+      return { x: at.x, z: at.z, yaw: at.yaw, task: sc.s < sc.ends ? "brawl" : null };
+    }
+    return null;
+  }
+
+  /**
+   * U15. Raiders seen coming: those who saw them by the gate, where its road comes in, each doing as they did (the guard
+   * before it, the bold gathered behind, the less bold keeping back, the timid running indoors), facing out at the town's
+   * edge where the raiders stand.
+   */
+  private raidScene(f: PlaceFight): Scene | null {
+    const ground = villageGround(this.plan),
+      gate = gateOf(this.plan),
+      spot = { ...gate.within },
+      // (Toward the town's middle from the gate: those who gather stand on the town's side.)
+      inward = Math.atan2(-spot.x, -spot.z),
+      ends = CLOSE + BLOWS_MOST,
+      figs: Fig[] = [],
+      placed: Point[] = [spot],
+      q = (BLOWS_MOST * 0.5) / 12;
+    let front = 0,
+      ring = 0;
+    for (const s of f.seen) {
+      const k = this.index.get(s.id);
+      if (k === undefined) continue;
+      const soon = 0.3 + Math.min(BLOWS_MOST * 0.5, s.after * q),
+        fig = (role: string, goal: Point, speed: number, goIn = false) =>
+          figs.push({
+            k,
+            role,
+            goal,
+            face: gate.edge,
+            goIn,
+            setOff: soon,
+            speed,
+            way: null,
+            back: null,
+            backFrom: 0,
+            rising: false,
+            done: false,
+            x: 0,
+            z: 0,
+            yaw: 0,
+            size: 1,
+            stride: 0,
+            seen: false,
+          });
+      if (s.does === "guard") {
+        // (Before the gate, between the town and its edge, a step apart.)
+        const a0 = inward + Math.PI + (front % 2 ? 1 : -1) * Math.ceil(front / 2) * 0.45;
+        front++;
+        fig("guard", ringAbout(ground, spot, placed, RING * 0.7, a0), RUN);
+      } else if (s.does === "watch") {
+        const a0 = inward + (ring % 2 ? 1 : -1) * Math.ceil(ring / 2) * 0.4;
+        ring++;
+        fig("watch", ringAbout(ground, spot, placed, RING, a0), WALK * 1.2);
+      } else if (s.does === "flee") {
+        const door = s.to !== -1 ? this.body.spot(k, s.to) : null,
+          near = door && Math.hypot(door.x - spot.x, door.z - spot.z) <= HOME_NEAR * 2;
+        if (door && near) fig("flee", door, RUN, true);
+        else fig("flee", { x: Number.NaN, z: Number.NaN }, RUN);
+      } else fig("back", { x: Number.NaN, z: Number.NaN }, WALK);
+    }
+    if (!figs.length) return null;
+    return {
+      f,
+      s: 0,
+      spot,
+      axis: inward,
+      figs,
+      ends,
+      backAt: ends + AFTER,
+      down: -1,
+      killing: false,
+      taken: false,
+      raid: true,
+      visitor: null,
+    };
+  }
+
   /** A fight's scene laid out: its spot, the two's places, where each who saw it goes and when (null: none of it drawn). */
   private sceneOf(f: PlaceFight): Scene | null {
+    if (f.raid) return this.raidScene(f);
     const ka = this.index.get(f.a),
-      kb = this.index.get(f.b),
+      kb = f.visitor ? undefined : this.index.get(f.b),
       first = ka ?? kb;
     if (first === undefined) return null;
     const ground = villageGround(this.plan),
@@ -305,24 +458,7 @@ export class PlaceFightScene {
     placed.push(pa, pb);
     // (A free spot on a ring about it: at its own angle, off the line the two stand on, clear of the walls, the water and
     // every other stood there; turned a little at a time until one is.)
-    const ringSpot = (r: number, a0: number): Point => {
-      for (let turn = 0; turn < 12; turn++) {
-        const a = a0 + (turn % 2 ? 1 : -1) * Math.ceil(turn / 2) * 0.32,
-          p = { x: spot.x + Math.sin(a) * r, z: spot.z + Math.cos(a) * r };
-        keepOut(ground, p, REACH);
-        if (
-          clearAt(ground, p, REACH * 0.9) &&
-          placed.every((o) => Math.hypot(o.x - p.x, o.z - p.z) >= ROOM)
-        ) {
-          placed.push(p);
-          return p;
-        }
-      }
-      const p = { x: spot.x + Math.sin(a0) * r, z: spot.z + Math.cos(a0) * r };
-      keepOut(ground, p, REACH);
-      placed.push(p);
-      return p;
-    };
+    const ringSpot = (r: number, a0: number): Point => ringAbout(ground, spot, placed, r, a0);
     let ring = 0,
       parting = 0;
     f.seen.forEach((s) => {
@@ -379,6 +515,8 @@ export class PlaceFightScene {
       down,
       killing,
       taken: !!f.killing?.taken,
+      raid: false,
+      visitor: f.visitor ? { key: `${f.visitor.visit}|${f.visitor.k}`, pa, pb } : null,
     };
   }
 
@@ -667,7 +805,7 @@ export class PlaceFightScene {
             task: walking ? null : (task as Task | null),
             hidden: size <= 0,
             carry: null,
-            why: ABOUT[role] ?? null,
+            why: (sc.raid ? RAID_ABOUT[role] : undefined) ?? ABOUT[role] ?? null,
             reach: undefined,
             lean: 0,
           };

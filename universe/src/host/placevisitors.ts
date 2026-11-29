@@ -54,6 +54,7 @@ import {
   type Place,
 } from "./place.ts";
 import { byOrder, placeDay } from "./placeplan.ts";
+import { townVisits } from "./placeneighbours.ts";
 
 /** The most told on its page: those come lately, then those to come. */
 const GATE_PAST = 12,
@@ -340,7 +341,8 @@ export function placeGate(world: World, place: Place, ref?: string): PlaceInspec
 /**
  * The parties of a town's day for its view to draw passing (U11: view/gatefolk.ts), the day before's too: when each
  * comes to the gate and when it has gone, where it goes (a caravan the market place, the rest the square), whether it is
- * turned away at the gate or taken in to live, and how many of it are drawn. Raiders are U14's, and not here.
+ * turned away at the gate or taken in to live, and how many of it are drawn. And raiders (U15: host/placeneighbours.ts),
+ * seen coming up the road to the town's edge and no further.
  */
 export function placeVisits(world: World, place: Place): PlaceVisit[] {
   const today = Math.floor(place.t / DAY),
@@ -366,7 +368,7 @@ export function placeVisits(world: World, place: Place): PlaceVisit[] {
         taken: asks && !n.turned,
       });
     });
-  return out;
+  return out.concat(townVisits(world, place));
 }
 
 /**

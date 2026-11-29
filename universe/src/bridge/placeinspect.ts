@@ -8,6 +8,7 @@ import type { WoundMember } from "./wounds.ts";
 import type { PlaceBillRow, PlaceStoreTakes } from "./place.ts";
 import type { PlaceThread, PlaceTold } from "./placemodes.ts";
 import type { PlaceInspectCourt, PlaceInspectFight, PlaceInspectKilling } from "./placefight.ts";
+import type { PlaceInspectNeighbours, PlaceInspectRaid } from "./placetowns.ts";
 
 /** One reason a mood stands where it does: said, how much it moves it (points of a hundred), and for how long yet. */
 export type PlaceThought = {
@@ -1103,6 +1104,9 @@ export type PlaceInspect =
   // (A killing in the town, and its court, U14: bridge/placefight.ts.)
   | PlaceInspectKilling
   | PlaceInspectCourt
+  // (Town to town, U15: bridge/placetowns.ts.)
+  | PlaceInspectNeighbours
+  | PlaceInspectRaid
   | PlaceInspectChronicle
   | PlaceInspectDesk
   | PlaceInspectBeasts

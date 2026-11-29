@@ -16,6 +16,7 @@ import {
   placeLegendsRef,
   placeLevelsRef,
   placeMakingRef,
+  placeNeighboursRef,
   placeTownRef,
   type PlaceInspectHelp,
   type PlaceInspectTown,
@@ -462,6 +463,46 @@ export const HELP: Readonly<Record<string, Help>> = {
       "Open ▸ a name: their page.",
       "🎯 Go to: send the eye to where they fought.",
       "A tap on two fighting in the street, a fight's line in the Log or the Chronicle, or one on a person's Social tab opens it.",
+      "A brawl at the market with those come from another town is laid the same: Open ▸ one come leads to their town on Neighbours.",
+    ],
+  },
+  // (U15.)
+  "page:neighbours": {
+    title: "Neighbours",
+    what: "The towns near this one, as the world reckons them: how each stands to it (at war, at feud, rivals, bound, trading, at peace) and why, and what the town's people think of its folk.",
+    numbers: [
+      [
+        "What they think of its folk",
+        "From −100, cannot abide them, to +100: their realms' regard, deepened by blows at the market and blood between their crews.",
+      ],
+      [
+        "Units a year",
+        "Goods passing between the two lands in a year: a unit is a month's food, or so much of any other good.",
+      ],
+    ],
+    can: [
+      "Tap a town: what stands between them, each a key to its own page.",
+      "Open ▸ a raid or a brawl at the market it met: its page.",
+      "Only towns it stands against as rivals, at war or at feud can come to blows at its market.",
+    ],
+  },
+  "page:raid": {
+    title: "Raiders at the gate",
+    what: "Raiders come up the town's road: who and whence, the town's alarm and what its people did, the answers open to it, and what the raid cost as the world tells it.",
+    numbers: [
+      [
+        "Mood",
+        "How much seeing them come moved each one's mood: afraid, the less bold the more, for a few days.",
+      ],
+      [
+        "Fell",
+        "The world's own count of those who fell: of those who rose, the town's share by its people; the soldiers, of their own seat.",
+      ],
+    ],
+    can: [
+      "Shut the gate, Stand to arms, Post them at the walls: the town's own orders, given here.",
+      "🎯 Go to: send the eye to the square, where the road comes in.",
+      "Who of the town falls by where they stand is not fought here: the raid's end is the world's.",
     ],
   },
   // (U14.)
@@ -642,6 +683,27 @@ export const GLOSSARY: readonly {
     word: "The town's court",
     line: "Where the town's justice hears a wrong: who judges, how far it reaches, each killing and its verdict.",
     finds: /town's court|its court/i,
+  },
+  {
+    // (U15.)
+    key: "neighbours",
+    word: "Neighbours",
+    line: "The towns near this one as the world reckons them: at war, at feud, rivals, bound, trading or at peace, each with why.",
+    finds: /neighbours?/i,
+  },
+  {
+    // (U15.)
+    key: "raiders",
+    word: "Raiders",
+    line: "Those risen in the town's land against the realm that holds it, seen coming up its road: fought, not asked at the gate.",
+    finds: /raiders?|raids?/i,
+  },
+  {
+    // (U15.)
+    key: "fray",
+    word: "A brawl at the market",
+    line: "Blows at the market between the town's own and those come from a town it stands against, as rivals, at war or at feud.",
+    finds: /brawls? at the market|at the market with/i,
   },
   {
     // (U14.)
@@ -851,7 +913,7 @@ export const GLOSSARY: readonly {
   {
     key: "townpages",
     word: "The town's own pages",
-    line: "Pages of the town as a whole: below ground, its legends, its gate, the bound, faith, what it lives on, its works and orders, its beasts, its court, its history.",
+    line: "Pages of the town as a whole: below ground, its legends, its gate, its neighbours, the bound, faith, what it lives on, its works, its beasts, its court, its history.",
   },
   {
     // (U13.)
@@ -916,6 +978,13 @@ export function placeTownPages(town: string): PlaceInspectTown {
         name: "At the gate",
         words: "Who has come to the town, and who comes",
         ref: placeGateRef(town),
+      },
+      {
+        // (U15.)
+        icon: "🗺️",
+        name: "Neighbours",
+        words: "The towns near it, how each stands to it and why, its raids and brawls",
+        ref: placeNeighboursRef(town),
       },
       {
         icon: "⛓️",
