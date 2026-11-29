@@ -478,6 +478,7 @@ export function holdsLands(f: typeof HELD): void {
 /**
  * Whether a land's breaking away weighs its means against the seat's answer, not its grievance alone: grievance is a motive,
  * and a land goes its own way only where someone leads it and it can hold off its seat (false: grievance alone, as before).
+ * So it secedes, and so its grievance contests a throne its far lands would break from at a ruler's death.
  */
 export const SECEDING = { means: false } as const;
 /**
@@ -1017,8 +1018,12 @@ export function rulerDies(ctx: PopulationContext, p: Polity, t: SimTime, struck:
     steps = near.length > 3 ? reach(ctx, p) : null,
     far = steps ? Math.max(...near.map((c) => steps.get(c) ?? 0)) : 0,
     edge = steps ? near.filter((c) => (steps.get(c) ?? far) >= Math.max(1, far)) : [],
+    // (Their grievance as far as they have the means to break away, where that is weighed: SECEDING.)
     unrest = edge.length
-      ? edge.reduce((s, c) => s + store.discontent(c).level, 0) / edge.length
+      ? edge.reduce(
+          (s, c) => s + store.discontent(c).level * (SECEDING.means ? MEANS(ctx, p, c) : 1),
+          0,
+        ) / edge.length
       : 0,
     // (A throne is contested where no choice binds those who lose it (its voice), where arms lie in many hands to back a rival
     // (its force), and, where rule passes by birth, the more as its people count kin first: many kin, many claims. Then by the
