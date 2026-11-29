@@ -64,6 +64,11 @@ export const OCCUPYING = {
   /** Years without resisting after which a land is held, not occupied. */
   settled: 30,
   /**
+   * Whether a land that throws off its holder goes back to the realm it was taken from, where that realm still stands beside it
+   * (one of its lands a neighbour), and goes its own way only where none does (false: always its own way).
+   */
+  back: false,
+  /**
    * What being torn from a realm it shares all with (speech and faith, against its holder's none) adds to its grievance, at an
    * "us" that reaches a whole people: wholly aggrieved at the most.
    */
@@ -304,7 +309,7 @@ export function occupationYear(ctx: PopulationContext, t: SimTime): void {
     const d = realms.discontent(c);
     if (o.resistance > d.level)
       realms.setDiscontent(c, { level: o.resistance, cause: o.event ?? d.cause });
-    const tell = (kind: "rose" | "crushed" | "free") =>
+    const tell = (kind: "rose" | "crushed" | "free" | "back") =>
       world.events.emit({
         type: OCCUPATION_EVENTS.insurgency.type,
         subjects: [holder.ref, o.from],
@@ -349,8 +354,10 @@ export function occupationYear(ctx: PopulationContext, t: SimTime): void {
     }
     // At its height, the land throws off its holder and goes its own way.
     if (o.resistance >= OCCUPYING.free) {
-      const freed = tell("free");
+      const own = OCCUPYING.back ? takenBack(ctx, holder, o.from, c) : null,
+        freed = tell(own ? "back" : "free");
       realms.leave(holder, c);
+      if (own) realms.join(own, c);
       // (And what the holder held only through it is cut off from its seat, and goes its own way as after any land lost:
       // first light, year 300, Aer held a land thirteen years with no land or ship between it and the seat.)
       cutOff(ctx, holder, freed);
@@ -361,4 +368,18 @@ export function occupationYear(ctx: PopulationContext, t: SimTime): void {
     // A generation borne without resisting: held, not occupied.
     if (year - o.quiet >= OCCUPYING.settled) store.end(c);
   }
+}
+
+/**
+ * The realm a land that throws off its holder goes back to: the one it was taken from, where it still stands beside it (one of its
+ * lands the land's neighbour), and is not its holder. Null: none near to take it back, and it goes its own way.
+ */
+function takenBack(ctx: PopulationContext, holder: Polity, from: Ref, c: number): Polity | null {
+  const realms = politiesOf(ctx.world),
+    own = realms.get(from),
+    grid = ctx.generated.grid;
+  if (!own || own.ended !== null || own === holder) return null;
+  for (let k = grid.offsets[c]!; k < grid.offsets[c + 1]!; k++)
+    if (realms.of(grid.neighbours[k]!) === own) return own;
+  return null;
 }
