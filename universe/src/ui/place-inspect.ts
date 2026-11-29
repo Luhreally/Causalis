@@ -24,6 +24,7 @@ import type {
   PlaceInspectWhatNow,
   PlaceInspectDesk,
   PlaceInspectChronicle,
+  PlaceInspectHistory,
   PlaceInspectCharacter,
   PlaceInspectDead,
   PlaceInspectFamily,
@@ -48,6 +49,7 @@ import { belowEl } from "./place-below.ts";
 import { levelsEl } from "./place-levels.ts";
 import { captioned } from "./place-hud.ts";
 import { glossaryEl, helpFootEl } from "./place-guide.ts";
+import { lineChart, linesChart, type ChartOptions } from "./chart.ts";
 import type { VillagePlan } from "../bridge/index.ts";
 
 export type InspectHeight = "peek" | "half" | "full";
@@ -97,6 +99,17 @@ const MOOD_KEY = (at: number) =>
   `Mood runs from −100 to +100. Below the red tick (${signed(at)}) they stop heeding orders.`;
 /** How long a reading of a tab's section is kept before it is asked again (ms): their family, character, body. */
 const SECTION_EVERY = 3000;
+/** The lines of a history's two-line charts (U9): the sick and the hurt; births and deaths. */
+const PAST_COLOURS: Readonly<Record<string, readonly (readonly [number, number, number])[]>> = {
+  ill: [
+    [1, 0.63, 0.54],
+    [1, 0.85, 0.45],
+  ],
+  vital: [
+    [0.56, 0.94, 0.69],
+    [1, 0.63, 0.54],
+  ],
+};
 
 export class PlaceInspector {
   readonly element = el("section", "place-insp");
@@ -156,6 +169,8 @@ export class PlaceInspector {
   onHeight: (h: InspectHeight) => void = () => {};
   /** Another inspected: one of its people or a lot (their ref). */
   onInspect: (ref: string) => void = () => {};
+  /** The page shown read anew by another ref of its own, in its place: no step to go back by (U9: a history's range). */
+  onSwap: (ref: string) => void = (ref) => this.onInspect(ref);
   /** The town's plan, as its view holds it: its fields' page is laid off it (O6). */
   plan: () => VillagePlan | null = () => null;
   /** Where a lot of the town stands (metres from its square; R8's levels draw off it). */
@@ -400,6 +415,7 @@ export class PlaceInspector {
     else if (x.kind === "townpages") this.townPages(x);
     else if (x.kind === "desk") this.deskPage(x);
     else if (x.kind === "chronicle") this.chroniclePage(x);
+    else if (x.kind === "history") this.historyPage(x);
     else this.lot(x);
   }
 
@@ -1289,6 +1305,106 @@ export class PlaceInspector {
       threads.append(row);
     }
     body.push(threads);
+    this.body.replaceChildren(...body);
+  }
+  /**
+   * A town's history (U9): its range keys (30 days, A year, All: each draws the charts over that range in this page's
+   * place, not a step to go back by); a chart for each of its numbers, the axis in words and its last value at its top;
+   * and below, the orders given it, the latest first, each with its day, whose it was, and how a number moved after it.
+   */
+  private historyPage(x: PlaceInspectHistory): void {
+    this.picture(x);
+    const title = `${x.icon} ${x.name}`;
+    if (this.title.textContent !== title) this.title.textContent = title;
+    if (this.sub.textContent !== x.sub) this.sub.textContent = x.sub;
+    const body: HTMLElement[] = [],
+      ranges = el("div", "place-past-ranges");
+    for (const r of x.ranges) {
+      const on = r.key === x.range,
+        b = el("button", `place-past-range${on ? " on" : ""}`, r.words);
+      b.dataset.range = r.key;
+      b.setAttribute("aria-pressed", String(on));
+      b.setAttribute(
+        "aria-label",
+        r.key === "all"
+          ? "Draw the charts over all the town keeps"
+          : `Draw the charts over the last ${r.key === "year" ? "year" : `${r.key} days`}`,
+      );
+      b.onclick = () => {
+        if (!on) this.onSwap(r.ref);
+      };
+      ranges.append(b);
+    }
+    body.push(ranges);
+    if (x.few) body.push(el("p", "place-insp-why place-past-few", x.few));
+    // (The axis in words, from the town's day now: "today", "12 days ago", "30 weeks ago".)
+    const ago = (d: number): string => {
+        const n = Math.round(x.today - d);
+        return n <= 0
+          ? "today"
+          : n === 1
+            ? "yesterday"
+            : n < 60
+              ? `${n} days ago`
+              : n < 730
+                ? `${Math.round(n / 7)} weeks ago`
+                : `${Math.round(n / 365)} years ago`;
+      },
+      whole = (y: number) => `${Math.round(y)}`,
+      unitOf = (key: string) => (y: number) =>
+        key === "food"
+          ? `${Math.round(y)} ${Math.round(y) === 1 ? "day" : "days"}`
+          : key === "mood"
+            ? `${y > 0.5 ? "+" : y < -0.5 ? "−" : ""}${Math.abs(Math.round(y))}`
+            : key === "people" || key === "bare"
+              ? `${Math.round(y)} ${Math.round(y) === 1 ? "person" : "people"}`
+              : whole(y),
+      charts = el("div", "place-past-charts");
+    for (const c of x.charts) {
+      const box = el("div", "place-past-chart"),
+        opts: ChartOptions = {
+          label: c.label,
+          zero: c.zero,
+          x: ago,
+          few: "Not enough days yet.",
+          format: c.lines.length === 1 ? unitOf(c.key) : whole,
+        };
+      box.dataset.chart = c.key;
+      box.append(
+        c.lines.length === 1
+          ? lineChart(c.lines[0]!.points, opts)
+          : linesChart(
+              c.lines.map((l, k) => ({
+                name: l.name,
+                color: PAST_COLOURS[c.key]?.[k] ?? [0.56, 0.69, 1],
+                points: l.points,
+              })),
+              { ...opts, key: (s) => el("span", "key-name", s.name) },
+            ),
+        el("p", "place-insp-why place-past-words", `${c.words} Now: ${c.last}.`),
+      );
+      charts.append(box);
+    }
+    body.push(charts, el("h3", "place-insp-sub", "Orders given, and what moved after"));
+    if (!x.orders.length)
+      body.push(
+        el(
+          "p",
+          "place-insp-why",
+          "No order given yet. Each you give (priorities, bills, a draft, the gate, a raise, a site taken in hand, an answer the town is held to) is kept here with its day.",
+        ),
+      );
+    const list = el("div", "place-past-orders");
+    for (const o of x.orders) {
+      const row = el("div", `place-past-order${o.head ? " head" : ""}`);
+      row.append(
+        el("span", "place-past-when", `${o.when} · ${o.by}`),
+        el("p", "place-past-said", o.words),
+      );
+      if (o.after) row.append(el("p", "place-insp-why place-past-after", o.after));
+      list.append(row);
+    }
+    body.push(list);
     this.body.replaceChildren(...body);
   }
   private whatNow(x: PlaceInspectWhatNow): void {

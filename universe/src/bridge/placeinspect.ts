@@ -896,7 +896,61 @@ export type PlaceInspectChronicle = {
   readonly threads: readonly PlaceThread[];
 };
 
+/**
+ * A town's history (U9): its numbers as each day's turn read them, a chart each over the range asked, and its ledger of
+ * the orders given it. Read only.
+ */
+export type PlaceHistoryChart = {
+  /** Which (people, food, mood, ill, bare, vital), what it is called and what it is in a line. */
+  readonly key: string;
+  readonly label: string;
+  readonly words: string;
+  /** Its unit, in words ("days of food"), and the last value said with it. */
+  readonly unit: string;
+  readonly last: string;
+  /** Whether its scale starts at nothing (a count), or fits the line (a mood). */
+  readonly zero: boolean;
+  /** Its lines: one, or two drawn together (the sick and the hurt; births and deaths); x is the day. */
+  readonly lines: readonly {
+    readonly name: string;
+    readonly points: readonly { readonly x: number; readonly y: number }[];
+  }[];
+};
+/** An order given the town, as its ledger keeps it: when, whose, what it was, and how a number moved after it. */
+export type PlaceHistoryOrder = {
+  readonly when: string;
+  readonly day: number;
+  readonly by: string;
+  readonly head: boolean;
+  readonly words: string;
+  /** A number of the history before it and in the days after ("Days of food 41 → 58 in the 10 days after"); null: none. */
+  readonly after: string | null;
+};
+export type PlaceInspectHistory = {
+  readonly kind: "history";
+  readonly ref: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly sub: string;
+  /** The range drawn, and each range's key: its words and its ref. */
+  readonly range: string;
+  readonly ranges: readonly {
+    readonly key: string;
+    readonly words: string;
+    readonly ref: string;
+  }[];
+  /** The town's day now; and whether the points drawn are a day's each or a week's. */
+  readonly today: number;
+  readonly step: "day" | "week";
+  readonly charts: readonly PlaceHistoryChart[];
+  /** Said where it keeps too little to draw (null: it draws). */
+  readonly few: string | null;
+  /** The orders given it, the latest first. */
+  readonly orders: readonly PlaceHistoryOrder[];
+};
+
 export type PlaceInspect =
+  | PlaceInspectHistory
   | PlaceInspectChronicle
   | PlaceInspectDesk
   | PlaceInspectBeasts

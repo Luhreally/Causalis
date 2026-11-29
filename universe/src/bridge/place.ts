@@ -82,6 +82,15 @@ export const placeDeskRef = (town: string): string => `plck:${town}`;
 /** A town's chronicle (U8): a day of it told (none: the day before the one it is now), after a bar, as a help page's topic. */
 export const placeChronicleRef = (town: string, day?: number): string =>
   day === undefined ? `plcj:${town}` : `plcj:${town}|${day}`;
+/**
+ * A town's history (U9): its numbers day by day drawn over a range (after a bar: "30" days, a "year", or "all" it keeps;
+ * none, the 30 days), and the orders given it.
+ */
+export const placeHistoryRef = (town: string, range?: PlaceHistoryRange): string =>
+  range === undefined ? `plcp:${town}` : `plcp:${town}|${range}`;
+/** The ranges a town's history is drawn over (U9): its last thirty days, its last year, all it keeps. */
+export const PLACE_HISTORY_RANGES = ["30", "year", "all"] as const;
+export type PlaceHistoryRange = (typeof PLACE_HISTORY_RANGES)[number];
 /** The town's own pages listed (U3: below ground, its legends, its gate, … each a tap away). */
 export const placeTownRef = (town: string): string => `plct:${town}`;
 /** A ref for a thing one of a town's people holds (O5: its own page), by its holder's number and its kind (one of each). */

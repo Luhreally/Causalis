@@ -11,6 +11,7 @@ import {
   placeFaithRef,
   placeGateRef,
   placeHelpRef,
+  placeHistoryRef,
   placeLegendsRef,
   placeLevelsRef,
   placeMakingRef,
@@ -54,7 +55,7 @@ export const HELP: Readonly<Record<string, Help>> = {
   },
   "page:townpages": {
     title: "The town's own pages",
-    what: "Everything told of the town as a whole, each a tap away: what lies below it, its legends, who comes to its gate, its bound, its faith, what it lives on, its works and orders, its beasts.",
+    what: "Everything told of the town as a whole, each a tap away: what lies below it, its legends, who comes to its gate, its bound, its faith, what it lives on, its works and orders, its beasts, its history.",
     numbers: [],
     can: [
       "Tap a row to open that page; ‹ Back comes here again.",
@@ -377,6 +378,24 @@ export const HELP: Readonly<Record<string, Help>> = {
       "In a town watched, the Drama, Love, A family and Work keys on the bar follow these stories.",
     ],
   },
+  "page:history": {
+    title: "History",
+    what: "How the town has gone: its people, its days of food, their mood, the sick and hurt, those without a roof, and births and deaths, read at each day's turn; and below, the orders given it.",
+    numbers: [
+      [
+        "Each chart",
+        "A line over the days, its last value at the top right, its lowest and highest under it.",
+      ],
+      [
+        "The ledger",
+        "Each order with its day, yours (✋) or the head's (🏛), and how one number stood before it and in the days after. It says what moved, never why.",
+      ],
+    ],
+    can: [
+      "30 days, A year and All: draw the charts over that range.",
+      "📈 History in ≡, or 🏘️ Town at the foot, brings this page back.",
+    ],
+  },
   "page:why": {
     title: "Why?",
     what: "Why this person is doing what they do now, step by step: the reason, with the numbers that decided it, and what lies behind it in the town.",
@@ -507,6 +526,12 @@ export const GLOSSARY: readonly {
     finds: /head's desk|their desk/i,
   },
   {
+    key: "history",
+    word: "History",
+    line: "The town's numbers read at each day's turn while it is entered (people, food, mood, the sick, the roofless), drawn day by day.",
+    finds: /\bhistory\b/i,
+  },
+  {
     key: "household",
     word: "Household",
     line: "Those who live under one roof and eat from one pantry.",
@@ -520,6 +545,12 @@ export const GLOSSARY: readonly {
     key: "leanings",
     word: "Leanings",
     line: "How a person leans, against most of their people: 100 is as most are.",
+  },
+  {
+    key: "ledger",
+    word: "Ledger",
+    line: "The orders given the town, each with its day, yours or the head's, and how a number moved after it: what moved, never why.",
+    finds: /\bledger\b/i,
   },
   {
     key: "lot",
@@ -601,12 +632,12 @@ export const GLOSSARY: readonly {
     key: "thread",
     word: "Thread",
     line: "A story of the town read off its log and ties: a feud, a courtship, a household's days, a sickness, a rivalry at work. Who, its last beats, where it stands.",
-    finds: /threads?|stories going on/i,
+    finds: /bthreads?b|stories going on/i,
   },
   {
     key: "townpages",
     word: "The town's own pages",
-    line: "Pages of the town as a whole: below ground, its legends, its gate, the bound, faith, what it lives on, its works and orders, its beasts.",
+    line: "Pages of the town as a whole: below ground, its legends, its gate, the bound, faith, what it lives on, its works and orders, its beasts, its history.",
   },
   {
     key: "arms",
@@ -694,6 +725,12 @@ export function placeTownPages(town: string): PlaceInspectTown {
         name: "Beasts and power",
         words: "Who keeps its flock, what pulls for it, what drives its works",
         ref: placeBeastsRef(town),
+      },
+      {
+        icon: "📈",
+        name: "History",
+        words: "Its people, food, mood, sick and roofless day by day, and the orders given it",
+        ref: placeHistoryRef(town),
       },
     ],
   };

@@ -41,6 +41,7 @@ const SHEETS = ["people", "stocks", "work", "build", "dangers", "log"],
     "townpages",
     "desk",
     "chronicle",
+    "history",
   ];
 
 test("every sheet, tab and page has its own words: what it is, and what you can do", (t) => {
@@ -62,11 +63,11 @@ test("every sheet, tab and page has its own words: what it is, and what you can 
   assert.equal(x.kind, "help");
   assert.equal(x.ref, placeHelpRef(s.ref, "sheet:log"));
   assert.match(x.name, /Log/);
-  // (The town's own pages listed, U3: the eight and its ground level by level, each opening its own page.)
+  // (The town's own pages listed, U3: the eight and its ground level by level, each opening its own page; and its history, U9.)
   const list = placeInspect(w, s.ref, placeTownRef(s.ref)) as PlaceInspectTown;
   assert.equal(list.kind, "townpages");
   assert.equal(list.ref, placeTownRef(s.ref));
-  assert.equal(list.pages.length, 9, "the eight and the ground level by level");
+  assert.equal(list.pages.length, 10, "the eight, the ground level by level, and its history");
   const kinds = list.pages.map((p) => placeInspect(w, s.ref, p.ref)?.kind);
   assert.deepEqual(kinds, [
     "below",
@@ -78,6 +79,7 @@ test("every sheet, tab and page has its own words: what it is, and what you can 
     "making",
     "civic",
     "beasts",
+    "history",
   ]);
 });
 
@@ -108,6 +110,8 @@ test("the game's words: each in one plain line, A to Z, opened at any; a help pa
     "needs",
     "thread",
     "chronicle",
+    "history",
+    "ledger",
   ])
     assert.ok(
       GLOSSARY.some((g) => g.key === word),
