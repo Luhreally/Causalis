@@ -699,8 +699,16 @@ function laidOut(c: Columns) {
   };
 }
 
-/** (Scratch: a town's runs' years, as intoColumns gathers them.) */
-let YEARS = new Float64Array(1024);
+/** (Scratch: a town's runs' years, as intoColumns gathers them; by year, the town it was last marked for and its place.) */
+let YEARS = new Float64Array(1024),
+  MARK = new Int32Array(4096),
+  PLACE = new Int32Array(4096),
+  STAMP = 0;
+const grownInt32 = (a: Int32Array, n: number): Int32Array<ArrayBuffer> => {
+  const b = new Int32Array(n);
+  b.set(a);
+  return b;
+};
 
 /** A town written into the columns as toColumns writes what pack gives of it, with no list of its own between. */
 function intoColumns(c: Columns, f: Fabric): void {
@@ -722,27 +730,54 @@ function intoColumns(c: Columns, f: Fabric): void {
     designs: number[] = [],
     runs = c.runs,
     at = runs[0]!.n;
-  // (Its years, once each and in order: those its runs were begun and last changed in.)
+  // (Its years, once each and in order: those its runs were begun and last changed in. Marked by year where every one is a
+  // whole year not below 0, as they are, and only those marked sorted: a great city has thousands of runs and few years.)
   if (YEARS.length < 2 * R.length) YEARS = new Float64Array(4 * R.length);
-  for (let i = 0; i < R.length; i++) {
-    const s = R.slot(i);
-    YEARS[2 * i] = R.v(s, 3);
-    YEARS[2 * i + 1] = R.v(s, 4);
+  if (++STAMP > 2e9) {
+    MARK.fill(0);
+    STAMP = 1;
   }
-  const years = YEARS.subarray(0, 2 * R.length).sort();
-  let kinds = 0;
-  for (let k = 0; k < years.length; k++)
-    if (!k || years[k] !== years[k - 1]) years[kinds++] = years[k]!;
-  const placeOf = (year: number): number => {
-    let lo = 0,
-      hi = kinds - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (years[mid]! < year) lo = mid + 1;
-      else hi = mid;
+  let kinds = 0,
+    whole = true;
+  for (let i = 0; i < 2 * R.length && whole; i++) {
+    const y = R.v(R.slot(i >> 1), 3 + (i & 1));
+    if (!Number.isInteger(y) || y < 0 || y > 1e7) whole = false;
+    else {
+      if (y >= MARK.length) {
+        const n = Math.max(y + 1, 2 * MARK.length);
+        MARK = grownInt32(MARK, n);
+        PLACE = grownInt32(PLACE, n);
+      }
+      if (MARK[y] !== STAMP) {
+        MARK[y] = STAMP;
+        YEARS[kinds++] = y;
+      }
     }
-    return lo;
-  };
+  }
+  if (!whole) {
+    kinds = 0;
+    for (let i = 0; i < R.length; i++) {
+      const s = R.slot(i);
+      YEARS[2 * i] = R.v(s, 3);
+      YEARS[2 * i + 1] = R.v(s, 4);
+    }
+    const all = YEARS.subarray(0, 2 * R.length).sort();
+    for (let k = 0; k < all.length; k++) if (!k || all[k] !== all[k - 1]) all[kinds++] = all[k]!;
+  } else YEARS.subarray(0, kinds).sort();
+  const years = YEARS.subarray(0, kinds);
+  if (whole) for (let k = 0; k < kinds; k++) PLACE[years[k]!] = k;
+  const placeOf = whole
+    ? (year: number): number => PLACE[year]!
+    : (year: number): number => {
+        let lo = 0,
+          hi = kinds - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (years[mid]! < year) lo = mid + 1;
+          else hi = mid;
+        }
+        return lo;
+      };
   let to = 0;
   for (let i = 0; i < R.length; i++) {
     const s = R.slot(i),
