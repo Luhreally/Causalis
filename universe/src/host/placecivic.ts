@@ -1,13 +1,15 @@
 // A town's works and orders (town mode, R6), as Classic's civic inspectors had them: what is going up, each with how far
 // it has got, its crew and what bounds it (host/place.ts placeSites); what its land is coming to know (sim/lore findableAt:
 // what it may find next, with what each asks of its world's matter, and what it came to know last) and its learned; and
-// its management, every standing order given it (sim/town/managed.ts), said. Read only.
+// its management, every standing order given it (sim/town/managed.ts), said. Read only, but for study (U18,
+// host/placestandins.ts): its teacher, the town's own stand-in for its land's lore; and who decides what, said.
 import { YEAR, type World } from "../kernel/index.ts";
 import { GOODS } from "../rules/index.ts";
 import { academyOf, findableAt, loreOf, populationContext } from "../sim/index.ts";
 import { placeCivicRef, placeLotRef, type PlaceInspectCivic } from "../bridge/index.ts";
 import { ordersOf, placeSites, type Place } from "./place.ts";
 import { lotWords } from "./placeplan.ts";
+import { civicStudy } from "./placestandins.ts";
 
 /** The most of what its land may find next, and of what it came to know last, told. */
 const FINDABLE_TOLD = 8,
@@ -85,6 +87,7 @@ export function placeCivic(world: World, place: Place): PlaceInspectCivic {
     orders.push(["Gate", o.gate === 0 ? "Shut to newcomers" : "Open"]);
     if (o.freed?.length) orders.push(["Freed by your word", `${o.freed.length}`]);
   }
+  const study = civicStudy(world, place);
   return {
     kind: "civic",
     ref: placeCivicRef(place.town),
@@ -98,5 +101,7 @@ export function placeCivic(world: World, place: Place): PlaceInspectCivic {
     orders,
     managed: !!o,
     year,
+    study: { teacher: study.teacher, words: study.words, learned: study.learned },
+    decide: study.decide,
   };
 }

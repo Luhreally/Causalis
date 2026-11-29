@@ -125,6 +125,10 @@ export const HELP: Readonly<Record<string, Help>> = {
         "Healing and Cooking (⌂)",
         "The town's own work, kept in the town only: who is its healer, and who cooks at each hearth. · is as they would.",
       ],
+      [
+        "Training and Teaching (⌂)",
+        "Also the town's own: which keepers train its beasts to carry, and who teaches its young. Each leaves their own work for it.",
+      ],
       ["🕘", "They have hours set: on their page's Work tab."],
     ],
     can: [
@@ -132,6 +136,7 @@ export const HELP: Readonly<Record<string, Help>> = {
       "Open the grid to set each person's priorities.",
       "Find someone in the grid by name, and page through it with Prev and Next.",
       "Tap a Healing key to say who is the town's healer first, and a Cooking key to say who cooks at their hearth. 🩺 marks the healer now.",
+      "Tap a Training key to set a keeper to train the town's beasts, a Teaching key to choose its teacher. 🩺 marks its teacher now too.",
     ],
   },
   "sheet:build": {
@@ -348,9 +353,16 @@ export const HELP: Readonly<Record<string, Help>> = {
   },
   "page:below": {
     title: "Below the town",
-    what: "The ground under the town, what has been dug from it, and where its water comes from.",
-    numbers: [["mm of rain", "How much rain falls on its land in a year."]],
-    can: [],
+    what: "The ground under the town, what has been dug from it, and where its water comes from. A lode its land works can be dug by the town's own crew; the lode is its land's to decide.",
+    numbers: [
+      ["mm of rain", "How much rain falls on its land in a year."],
+      ["Brought up", "What the town's dig has brought up, kept in its own heap."],
+    ],
+    can: [
+      "⛏️ Dig a lode its land works: a crew of the town's willing grown leaves its own work to dig it.",
+      "Give the dig a hand more or less, stop it, or give it up.",
+      "Open its ground level by level.",
+    ],
   },
   "page:work": {
     title: "A work",
@@ -424,9 +436,18 @@ export const HELP: Readonly<Record<string, Help>> = {
   },
   "page:civic": {
     title: "Its works and orders",
-    what: "What is being built, what the town may learn next, and every order you have given it.",
-    numbers: [["%", "How far each building has got."]],
-    can: ["Open a building going up."],
+    what: "What is being built, what its land may learn next (its land's to decide), the town's own study, and every order you have given it.",
+    numbers: [
+      ["%", "How far each building has got."],
+      [
+        "h given",
+        "Hours of work the town's teacher has given its young, which they come of age with.",
+      ],
+    ],
+    can: [
+      "Open a building going up.",
+      "📖 Teach: set one of its most learned to teach the town's young; Let go to stop.",
+    ],
   },
   "page:whatnow": {
     title: "What now?",
@@ -608,10 +629,17 @@ export const HELP: Readonly<Record<string, Help>> = {
   },
   "page:beasts": {
     title: "Beasts and power",
-    what: "The town's herds and the wild beasts it could keep, who keeps them and how well, what pulls and carries for it, and what drives its work.",
-    numbers: [["Trained", "How well a keeper knows the herds, from their hours with them."]],
+    what: "The town's herds and the wild beasts it could keep, who keeps them and how well, its beasts trained to carry, and what drives its work. Its herds and power are its land's to decide.",
+    numbers: [
+      ["Hours at the herds", "How well a keeper knows the herds, from their hours with them."],
+      [
+        "Trained",
+        "Beasts its keepers trained to carry; each carries a share of its weight for a work by your hand.",
+      ],
+    ],
     can: [
       "Open a keeper's page.",
+      "🐂 Train: set a keeper to train its beasts; they win nothing from the flock meanwhile.",
       "See which kinds of power this land knows, and which it does not yet.",
     ],
   },
@@ -651,6 +679,20 @@ export const GLOSSARY: readonly {
     word: "Answers",
     line: "Standing orders the town is held to against a danger: a fire watch, the sick kept apart, grain put by, a call to arms.",
     finds: /an answer|firebreaks|keeping the sick apart/i,
+  },
+  {
+    // (U18.)
+    key: "dig",
+    word: "Dig",
+    line: "A lode its land works, dug by the town's own crew. What they bring up is kept in the town's own heap; the lode and when it gives out are its land's.",
+    finds: /\bthe dig\b|\bdig its\b|own heap/i,
+  },
+  {
+    // (U18.)
+    key: "landsdecide",
+    word: "Its land's to decide",
+    line: "What the town's world settles, not you: what its land comes to know, its lodes, its herds, its power. Each page says which is which.",
+    finds: /its land's to decide/i,
   },
   {
     key: "bills",
@@ -973,6 +1015,20 @@ export const GLOSSARY: readonly {
     key: "watch",
     word: "Watching",
     line: "A way to play with no orders: the eye is led to what happens, and the line at the foot says who it is with and why.",
+  },
+  {
+    // (U18.)
+    key: "teacher",
+    word: "Teacher",
+    line: "One of the town set to teach its young: they give them hours of the work they know, and do none of their own meanwhile.",
+    finds: /\bteach/i,
+  },
+  {
+    // (U18.)
+    key: "training",
+    word: "Training",
+    line: "A keeper set to train the town's beasts to carry. A trained beast carries a share of its weight on a load fetched for a work by your hand.",
+    finds: /\btrain(ing|ed)?\b/i,
   },
   {
     key: "zone",

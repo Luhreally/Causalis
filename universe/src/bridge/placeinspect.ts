@@ -138,6 +138,12 @@ export type PlaceInspectPerson = {
   readonly healer: boolean;
   readonly healerNot: string | null;
   /**
+   * U18. Whether they are its teacher now; and, for a child, the hours the town's teacher has given them, said (null:
+   * none given, or grown).
+   */
+  readonly teacher: boolean;
+  readonly lessons: string | null;
+  /**
    * Whom they know (the Social tab, N8), the most thought of first: each named, how they know them and what they think of
    * them (-100 … 100), and a line of the count (friends, rivals).
    */
@@ -455,11 +461,38 @@ export type PlaceInspectBelow = {
   readonly rocks: readonly { readonly name: string; readonly share: number }[];
   /** Each lode dug: what of, how deep (0 the top … 3 the deepest), and the year it gave out (null: worked still). */
   readonly lodes: readonly {
+    readonly kind: string;
     readonly name: string;
     readonly tier: number;
     readonly out: number | null;
     readonly words: string;
   }[];
+  /**
+   * U18. Each lode its land works that the town could take in hand, and why it cannot now (null: it can); the one in hand
+   * (its crew given and at it now, stopped, the year its lode gave out, and all of it said); the town's own heap of what
+   * its digs brought up, said (null: none); and who decides what here.
+   */
+  readonly take: readonly {
+    readonly kind: string;
+    readonly name: string;
+    readonly can: string | null;
+    /** The crew it is given at first. */
+    readonly hands: number;
+  }[];
+  readonly dig: {
+    readonly kind: string;
+    readonly name: string;
+    readonly hands: number;
+    /** The most hands it can be given, and those it goes on with once stopped. */
+    readonly most: number;
+    readonly goOn: number;
+    readonly crew: number;
+    readonly stopped: boolean;
+    readonly out: number | null;
+    readonly words: string;
+  } | null;
+  readonly heap: string | null;
+  readonly decide: PlaceDecide;
   /** Its water at hand (null: none), its wells standing, the rain on its land (mm a year), and all of it said. */
   readonly water: "river" | "lake" | "sea" | null;
   readonly wells: number;
@@ -834,7 +867,29 @@ export type PlaceInspectCivic = {
   /** Whether any order was given it (else it runs as its land runs it). */
   readonly managed: boolean;
   readonly year: number;
+  /**
+   * U18. Study, the town's stand-in for its land's lore: its teacher now (null: none), what they taught, said; its most
+   * learned grown, each with whether they are set to teach; and who decides what here.
+   */
+  readonly study: {
+    readonly teacher: { readonly id: number; readonly name: string; readonly ref: string } | null;
+    readonly words: string;
+    readonly learned: readonly {
+      readonly id: number;
+      readonly name: string;
+      readonly ref: string;
+      readonly words: string;
+      readonly set: boolean;
+    }[];
+  };
+  readonly decide: PlaceDecide;
 };
+
+/**
+ * U18. What a page says of who decides what (so no one looks for a key that cannot be): what is the town's to decide
+ * there, each a line; and what is its land's (its world's: lore, lodes, herds), each a line.
+ */
+export type PlaceDecide = { readonly town: readonly string[]; readonly land: readonly string[] };
 
 /** What a sheet, a tab or a page is, in plain words (G2): what it is, what its numbers mean, what you can do there. */
 export type PlaceInspectHelp = {
@@ -1010,13 +1065,26 @@ export type PlaceInspectBeasts = {
   readonly icon: string;
   readonly sub: string;
   readonly keepers: readonly {
+    readonly id: number;
     readonly name: string;
     readonly ref: string;
     readonly hours: number;
     readonly words: string;
+    /** U18. Whether they are set to train its beasts. */
+    readonly training: boolean;
   }[];
   readonly more: number;
   readonly carry: readonly string[];
+  /**
+   * U18. Training, the town's stand-in: its beasts trained and what they did, said; its keepers set to train them; why it
+   * cannot be (null: it can); and who decides what here.
+   */
+  readonly train: {
+    readonly words: string;
+    readonly trainers: readonly { readonly name: string; readonly ref: string }[];
+    readonly not: string | null;
+  };
+  readonly decide: PlaceDecide;
   readonly power: readonly {
     readonly rung: string;
     readonly on: boolean;

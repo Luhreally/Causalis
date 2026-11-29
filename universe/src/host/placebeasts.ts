@@ -3,13 +3,15 @@
 // beast and keeper alike); what pulls and carries for it (draught beasts, riding, the cart, where its land knows them);
 // and what drives its works, rung by rung: hands, beasts, engines, power by wire, each where its land knows it, with the
 // works it drives standing in the town. The flock itself, and the wild beasts of its land that could be kept, its view
-// draws off its plan. Read only.
+// draws off its plan. Read of its world but for training (U18, host/placestandins.ts): its keepers set to train its
+// beasts, and what its trained beasts did, the town's own; and who decides what, said.
 import { type World } from "../kernel/index.ts";
 import { OCC, PRINCIPLES } from "../rules/index.ts";
 import { knows, populationContext } from "../sim/index.ts";
 import { placeBeastsRef, type PlaceInspectBeasts } from "../bridge/index.ts";
-import { placeSkill, type Place } from "./place.ts";
+import { OWN, ownOf, placeSkill, type Place } from "./place.ts";
 import { placeWho } from "./placeplan.ts";
+import { beastsTraining } from "./placestandins.ts";
 
 /** The rungs of what drives a town's works, each by the principles that bring it (any one of them known). */
 const POWER: readonly (readonly [string, readonly string[], string])[] = [
@@ -52,9 +54,20 @@ export function placeBeasts(world: World, place: Place): PlaceInspectBeasts {
     if ((p.sexOcc[i]! & 15) !== OCC.herder) continue;
     const s = placeSkill(place, i),
       w = who(i);
-    keepers.push({ name: w.name, ref: w.ref, hours: s.hours, words: cap(s.words) });
+    keepers.push({
+      id: p.id[i]!,
+      name: w.name,
+      ref: w.ref,
+      hours: s.hours,
+      words: cap(s.words),
+      training: (ownOf(place, p.id[i]!, OWN.training) ?? 0) > 0,
+    });
   }
-  keepers.sort((a, b) => b.hours - a.hours || a.name.localeCompare(b.name));
+  // (Those set to train first, U18; then the best trained.)
+  keepers.sort(
+    (a, b) =>
+      Number(b.training) - Number(a.training) || b.hours - a.hours || a.name.localeCompare(b.name),
+  );
   const name = (id: string) => PRINCIPLES.find((x) => x.id === id)?.name ?? id,
     known = (id: string) => knows(ctx, cell, id),
     power = POWER.map(([rung, by, words]) => {
@@ -73,7 +86,8 @@ export function placeBeasts(world: World, place: Place): PlaceInspectBeasts {
     carry = CARRY.filter(([id]) => PRINCIPLES.some((x) => x.id === id) && known(id)).map(
       ([, w]) => w,
     ),
-    top = [...power].reverse().find((x) => x.on)!;
+    top = [...power].reverse().find((x) => x.on)!,
+    t = beastsTraining(world, place);
   return {
     kind: "beasts",
     ref: placeBeastsRef(place.town),
@@ -85,5 +99,7 @@ export function placeBeasts(world: World, place: Place): PlaceInspectBeasts {
     more: Math.max(0, keepers.length - 12),
     carry,
     power,
+    train: { words: t.words, trainers: t.trainers, not: t.not },
+    decide: t.decide,
   };
 }

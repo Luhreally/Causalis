@@ -3324,3 +3324,28 @@ body.placing:has(.page-window:not([hidden])) .place-chron {
 .place-hud .place-raid-key:disabled {
   opacity: 0.6;
 }
+
+/* Stand-ins (U18): the keys to train, teach and dig, each a fingertip that wraps its words, never cut, side by side
+   where the page is wide; and who decides what, at a page's foot. */
+.place-hud .place-insp-standin-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0;
+}
+.place-hud .place-insp-standin {
+  flex: 1 1 180px;
+  max-width: 100%;
+  margin: 0;
+  white-space: normal;
+  text-align: left;
+}
+.place-hud .place-insp-standin:disabled {
+  opacity: 0.6;
+}
+.place-insp-decide {
+  margin: 2px 0 6px;
+}
+.place-insp-decide .place-insp-label {
+  margin: 4px 0 0;
+}

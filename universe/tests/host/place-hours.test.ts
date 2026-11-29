@@ -308,7 +308,8 @@ test("the town's own healing says who its healer is; cooking, who cooks; Make he
   const g = workSheet(w, place).grid;
   assert.deepEqual(
     g.own.map((x) => x.key),
-    ["healing", "cooking"],
+    // (U18 added training and teaching.)
+    ["healing", "cooking", "training", "teaching"],
   );
   const row = g.rows.find((r) => r.id === jd);
   if (row) assert.ok(row.healer && row.own[0] === 3);

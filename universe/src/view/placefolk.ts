@@ -212,6 +212,11 @@ export class PlaceBodies implements PosedHook {
   private readonly wWay: (Way | null)[];
   /** Where each stands at the lot they were last at. */
   private readonly sAt: Int32Array;
+  /**
+   * U18. Whether each is of the crew at the town's lode in hand (the host has them at the fields, building): out at its
+   * workings, by its mine, and not in a field of their own; kept while they are at the fields or bound to or from them.
+   */
+  private readonly digs: Uint8Array;
   private readonly sx: Float64Array;
   private readonly sz: Float64Array;
   /** Each one as last drawn: with the clock stopped they stay so. */
@@ -266,6 +271,7 @@ export class PlaceBodies implements PosedHook {
     this.wHalf = f64();
     this.wWay = plan.people.map(() => null);
     this.sAt = new Int32Array(n).fill(-2147483648);
+    this.digs = new Uint8Array(n);
     this.sx = f64();
     this.sz = f64();
     this.last = plan.people.map(() => undefined);
@@ -336,6 +342,18 @@ export class PlaceBodies implements PosedHook {
         };
       }
     }
+    // (U18. One of the dig's crew: about its mine, where the plan draws one; else out past the pasture, the same way.)
+    if (lot === PLACE_AT.fields && this.digs[i]) {
+      const mine = plan.works?.mine,
+        r = 4 + 8 * Math.sqrt(unit(spread(id, 13)));
+      if (mine) return { x: mine.x + r * Math.cos(a), z: mine.z + r * Math.sin(a) };
+      const far = Math.hypot(plan.pasture.x, plan.pasture.z) || 1,
+        out = plan.pasture.r + 25;
+      return {
+        x: plan.pasture.x + (plan.pasture.x / far) * out + r * Math.cos(a),
+        z: plan.pasture.z + (plan.pasture.z / far) * out + r * Math.sin(a),
+      };
+    }
     if (lot === PLACE_AT.fields) {
       // (A herder with the flock, anyone else in a field of their own: the one the host reckons their walk to.)
       const f = plan.fields.length ? plan.fields[placeFieldOf(id, plan.fields.length)]! : null;
@@ -390,7 +408,7 @@ export class PlaceBodies implements PosedHook {
 
   /** The way one walks from a lot to another, by the town's streets. */
   private way(i: number, from: number, to: number): Way {
-    const key = `${i}|${from}|${to}`;
+    const key = `${i}|${from}|${to}|${this.digs[i]}`;
     let w = this.ways.get(key);
     if (w) return w;
     const a = this.spot(i, from),
@@ -512,6 +530,18 @@ export class PlaceBodies implements PosedHook {
         act = f.act[k] ?? 0,
         own = drawn[i];
       if (at === undefined || !own) continue;
+      // (U18. Of the dig's crew while at the fields or bound to or from them: building there is digging.)
+      // (Its spot at the fields read again where that changes.)
+      const dug =
+        at !== PLACE_AT.fields && to !== PLACE_AT.fields
+          ? 0
+          : act === PLACE_ACT.build
+            ? 1
+            : this.digs[i]!;
+      if (dug !== this.digs[i]) {
+        this.digs[i] = dug;
+        this.sAt[i] = -2147483648;
+      }
       if (at === PLACE_AT.none && !f.why[k]) {
         // (Gone since the plan was read: not drawn until it is read again.)
         drawn[i] = { moment: { ...own.moment, hidden: true }, size: 0, stride: own.stride };

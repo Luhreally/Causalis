@@ -164,6 +164,8 @@ import {
   LIFE_WANTS,
   OCCUPATIONS,
   RECIPES,
+  LODE,
+  LODE_KINDS,
   SEXES,
   TOOL_GAIN,
   WANTS,
@@ -240,6 +242,8 @@ import {
   peopleNameOf,
   moneyStore,
   populationContext,
+  knows,
+  lodesOf,
   townsOf,
   type Ask,
   type Managed,
@@ -253,7 +257,7 @@ import { battleWords, battlesOfYear, townTally } from "./burials.ts";
 import { linesOf, townRoster, workOf as lineWork, folkWork } from "./roster.ts";
 import { strikesOn, townPlan } from "./town.ts";
 import { townFieldsMeant, townSite } from "./village.ts";
-import { landCloth, toolMade, townStuff } from "./chain.ts";
+import { flockOf, landCloth, toolMade, townStuff } from "./chain.ts";
 import {
   GATE_ASKS,
   GATE_WHO,
@@ -403,6 +407,15 @@ export const WHY = {
    * or stayed at home (and work outside it is not done).
    */
   kept: 37,
+  /**
+   * U18: set to training the town's beasts (OWN.training), at the flock in the hours their work would have had; its
+   * teacher (OWN.teaching), teaching its young; one of the dig's crew, digging at the town's workings; and the dig stopped
+   * by your order, or its lode given out (its land's to say), at home.
+   */
+  train: 38,
+  teach: 39,
+  dig: 40,
+  digStopped: 41,
 } as const;
 
 /**
@@ -412,8 +425,11 @@ export const WHY = {
  * cold wakes them. What presses still comes first, as it does in any hour.
  */
 export const HOURS = { as: 0, work: 1, free: 2, sleep: 3 } as const;
-/** U10. The town's own kinds of work (PLACE_OWN_KINDS), by their place in Place.own's packed number. */
-export const OWN = { healing: 0, cooking: 1 } as const;
+/**
+ * U10. The town's own kinds of work (PLACE_OWN_KINDS), by their place in Place.own's packed number. U18 added two that
+ * stand in for what is its land's to decide: training its beasts (a keeper put to it), and teaching (its teacher).
+ */
+export const OWN = { healing: 0, cooking: 1, training: 2, teaching: 3 } as const;
 /** The hour of the town's day a moment falls in, 0 … 23. */
 export const hourAt = (t: number): number =>
   Math.floor(((((t % DAY) + DAY) % DAY) / DAY) * 24) % 24;
@@ -1559,6 +1575,71 @@ export type Place = {
    * (go), and only where anyone is kept to one. Absent: none set (a save from before U16 has none).
    */
   areas?: PlaceAreas;
+  /**
+   * U18. What its stand-ins for its land's lore, lodes and beasts have done (PlaceStandins): its beasts trained, its
+   * young taught, its lode in hand and what was dug. Kept with it and in its save, out of its world's hash; in its digest
+   * only where any is. Absent: none set (a save from before U18 has none).
+   */
+  standins?: PlaceStandins;
+};
+
+/**
+ * U18. The town's stand-ins for what is its land's to decide (the round's gap audit: "research, digging and beasts are
+ * read only; lore and lodes are the world's"), each the town's own and none its world's (host/placestandins.ts says each):
+ *   Training. Its keepers set to it (OWN.training) work their hours at the flock gentling its beasts to the halter, and
+ *   win nothing from it meanwhile. A beast trained walks beside one of the town's crews fetching for a work by your hand
+ *   and carries a share of its own weight; it is lost to age over its years of work. Its land's herds are its land's.
+ *   Study. Its teacher (OWN.teaching: the one set highest, the most learned of as many) teaches in their hours of work and
+ *   does no work of their trade meanwhile; at the day's turn its young of an age to learn take the day's lessons, as hours
+ *   at each kind of work the teacher knows, never more than the teacher has. Its land's lore is its land's.
+ *   The dig. A lode its land works, taken in hand: a crew of its willing grown digs at the town's workings, at its land's
+ *   own yield of a worker's year at that depth (rules/goods.ts RECIPES, rules/lodes.ts LODE.grades), and what they bring
+ *   up is kept in the town's own heap, out of its stores (they are its land's share at each matching). The lode, what it
+ *   holds, how deep it is worked and when it gives out are its land's: a lode given out stops the dig.
+ */
+export type PlaceStandins = {
+  /**
+   * Its beasts trained (millionths of a beast); the weight of one (kg), the most its keepers lead, and what a tick of a
+   * master's training brings (millionths of a beast), read at the day's turn; what they carried for its works (kg), and
+   * how many were trained and lost to age, since `from`.
+   */
+  beasts?: {
+    trained: number;
+    kg: number;
+    most: number;
+    per: number;
+    carried: number;
+    made: number;
+    lost: number;
+    from: number;
+  };
+  /**
+   * Its lessons: ticks taught today (the day), its young taught at the last day's turn, the hours given them in all, the
+   * days taught, since `from`.
+   */
+  study?: { day: number; today: number; pupils: number; given: number; days: number; from: number };
+  /** Its teacher now, by their number (absent: none chosen). */
+  teacher?: number;
+  /** Its lode in hand (absent: none). */
+  dig?: PlaceDig;
+  /** What its digs brought up, of each good (millionths; GOOD_COUNT long), kept as the town's own. */
+  heap?: number[];
+};
+/**
+ * U18. A lode taken in hand: its kind (rules/lodes.ts LODE_KINDS) and the good it gives; the depth its land works it at
+ * (LODE.depths' place, read at the day's turn); its crew (0: stopped by your order); when it was given; the ticks dug
+ * (thousandths, as a site's are counted) and what was brought up (millionths); and the year its lode gave out, by its
+ * land's own count (null: worked still).
+ */
+export type PlaceDig = {
+  readonly kind: string;
+  readonly good: number;
+  tier: number;
+  hands: number;
+  readonly t: number;
+  ticks: number;
+  dug: number;
+  out: number | null;
 };
 
 /**
@@ -1691,6 +1772,28 @@ export const FURNISH_MOST = 4,
 export const HOME_HANDS = 4,
   HAND_MOST = 12,
   FURNISH_HANDS = 2;
+/**
+ * U18. Training: the days of a master keeper's working day a beast takes to be gentled to the halter at the most docile
+ * (est.: some weeks of daily handling; a beast half as docile takes twice as long); the share of its own weight a pack
+ * beast carries (est.: a fifth to a third, as pack beasts are loaded); the years a trained beast works (est.); and how
+ * many a keeper leads (est.: a string of a few).
+ */
+export const TRAIN_DAYS = 20,
+  BEAST_LOAD = 0.25,
+  BEAST_YEARS = 8,
+  BEASTS_PER_KEEPER = 6;
+/**
+ * U18. Study: the share of their land's coming of age at which its young begin to learn (est.: six of fifteen years); the
+ * most a teacher teaches at once (est.: a schoolroom); what an hour taught is worth to one of them against an hour at
+ * the work itself (est.: a quarter, a lesson being words and not the work); and the most hours of a kind lessons give,
+ * the level after a hand's (rules/life.ts SKILL_LEVELS: a schoolroom teaches the ways of a work, not its mastery).
+ */
+export const SCHOOL_FROM = 0.4,
+  CLASS_MOST = 20,
+  LESSON_WORTH = 0.25,
+  LESSON_MOST = SKILL_LEVELS[2]! * 6;
+/** U18. The crew a lode taken in hand is given at first. */
+export const DIG_HANDS = 4;
 
 /**
  * U9. What a place's day's turn keeps of it, a list each, in this order: the day; its people; the days its food lasts them
@@ -2612,12 +2715,14 @@ function setSaved(p: Place): Record<string, unknown> {
   if (p.hand) out.hand = structuredClone(p.hand);
   // (Its allowed areas, U16: kept only where any is set.)
   if (p.areas) out.areas = structuredClone(p.areas);
+  // (Its stand-ins, U18: kept only where any is.)
+  if (p.standins) out.standins = structuredClone(p.standins);
   return out;
 }
 function setLoaded(
   raw: Record<string, unknown>,
-): Pick<Place, "hours" | "own" | "answers" | "owe" | "hand" | "areas"> {
-  const out: Pick<Place, "hours" | "own" | "answers" | "owe" | "hand" | "areas"> = {},
+): Pick<Place, "hours" | "own" | "answers" | "owe" | "hand" | "areas" | "standins"> {
+  const out: Pick<Place, "hours" | "own" | "answers" | "owe" | "hand" | "areas" | "standins"> = {},
     h = raw.hours as { id?: number[]; at?: string } | undefined;
   if (h?.id?.length && typeof h.at === "string") {
     const hours = new Map<number, Uint8Array>();
@@ -2662,6 +2767,52 @@ function setLoaded(
           ...(x.while && PLACE_DANGERS.includes(x.while) ? { while: x.while } : {}),
         })),
     };
+  // (A save from before U18 keeps none: nothing trained, taught or dug.)
+  const st = raw.standins as PlaceStandins | undefined;
+  if (st && typeof st === "object") out.standins = standinsLoaded(st);
+  return out;
+}
+/** U18. A place's stand-ins as its save keeps them, made its own (numbers only; what is not a number, let go). */
+function standinsLoaded(raw: PlaceStandins): PlaceStandins {
+  const n = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) ? x : 0),
+    out: PlaceStandins = {},
+    b = raw.beasts,
+    s = raw.study,
+    d = raw.dig;
+  if (b && typeof b === "object")
+    out.beasts = {
+      trained: n(b.trained),
+      kg: n(b.kg),
+      most: n(b.most),
+      per: n(b.per),
+      carried: n(b.carried),
+      made: n(b.made),
+      lost: n(b.lost),
+      from: n(b.from),
+    };
+  if (s && typeof s === "object")
+    out.study = {
+      day: n(s.day),
+      today: n(s.today),
+      pupils: n(s.pupils),
+      given: n(s.given),
+      days: n(s.days),
+      from: n(s.from),
+    };
+  if (typeof raw.teacher === "number") out.teacher = raw.teacher;
+  if (d && typeof d === "object" && typeof d.kind === "string" && LODE_KINDS.includes(d.kind))
+    out.dig = {
+      kind: d.kind,
+      good: n(d.good),
+      tier: n(d.tier),
+      hands: Math.max(0, Math.min(HAND_MOST, n(d.hands))),
+      t: n(d.t),
+      ticks: n(d.ticks),
+      dug: n(d.dug),
+      out: typeof d.out === "number" ? d.out : null,
+    };
+  if (Array.isArray(raw.heap))
+    out.heap = Array.from({ length: GOOD_COUNT }, (_, g) => n(raw.heap![g]));
   return out;
 }
 /** U13. A place's fights as its save keeps them, made its own (a copy: the save's lists are not the place's). */
@@ -2891,6 +3042,37 @@ export function placeDigest(p: Place): string {
         .int(x.stuff)
         .int(x.brought);
     for (const x of [...p.hand.homes, -1, ...p.hand.things]) h.int(x);
+  }
+  // (Its stand-ins, U18: hashed only where any is, so a place with none is told as it was.)
+  if (p.standins) {
+    const st = p.standins,
+      b = st.beasts,
+      s = st.study,
+      d = st.dig;
+    h.string("standins");
+    if (b)
+      h.int(b.trained)
+        .int(b.kg)
+        .int(b.most)
+        .int(b.per)
+        .int(b.carried)
+        .int(b.made)
+        .int(b.lost)
+        .int(b.from);
+    h.int(-1);
+    if (s) h.int(s.day).int(s.today).int(s.pupils).int(s.given).int(s.days).int(s.from);
+    h.int(-1).int(st.teacher ?? -1);
+    if (d)
+      h.string(d.kind)
+        .int(d.good)
+        .int(d.tier)
+        .int(d.hands)
+        .int(d.t)
+        .int(d.ticks)
+        .int(d.dug)
+        .int(d.out ?? -1);
+    h.int(-1);
+    for (const x of st.heap ?? []) h.int(x);
   }
   // (Its allowed areas, U16: hashed only where any is set, so a place with none is told as it was.)
   if (p.areas) {
@@ -5282,6 +5464,9 @@ function crewSites(world: World, place: Place, f: Frame): void {
   for (const x of place.sites) want.set(x.lot, asks[x.n]?.work?.hands ?? 0);
   // (U12. The work by your hand at each lot: the first given there, with the hands you gave it.)
   if (place.hand) for (const x of place.hand.work) if (!want.has(x.lot)) want.set(x.lot, x.hands);
+  // (U18. Its lode in hand, at the town's workings out at its fields: worked still.)
+  const dig = place.standins?.dig;
+  if (dig && dig.out === null) want.set(AT.fields, dig.hands);
   for (let i = 0; i < p.n; i++) {
     if (p.bound[i] !== BOUND_SITE) continue;
     if (!want.has(p.work[i]!)) release(i);
@@ -5293,7 +5478,7 @@ function crewSites(world: World, place: Place, f: Frame): void {
     while (crew.length > n) release(crew.pop()!);
     if (crew.length >= n) continue;
     const free: number[] = [],
-      handLot = !!place.hand?.work.some((x) => x.lot === lot);
+      handLot = lot === AT.fields || !!place.hand?.work.some((x) => x.lot === lot);
     for (let i = 0; i < p.n; i++)
       if (
         // (Held by no order; or only to the trade their priorities name, which say besides whether they build.)
@@ -5669,6 +5854,287 @@ function handDay(world: World, place: Place, f: Frame): void {
     const lot = hand.homes[k]!;
     if (!place.houses.home.some((x, h) => x === lot && place.houses.members[h]! > 0))
       handHouse(world, place, lot);
+  }
+}
+
+// —— Stand-ins for its land's lore, lodes and beasts (U18) ————————————————————————————————————————————————————————————
+
+/** U18. A place's stand-ins, made where none are yet. */
+const standinsOf = (place: Place): PlaceStandins => (place.standins ??= {});
+/** U18. Of a place's people, those set to training its beasts (their numbers; null: none set). */
+export function placeTrainers(place: Place): Set<number> | null {
+  if (!place.own?.size) return null;
+  let out: Set<number> | null = null;
+  for (const [id, packed] of place.own)
+    if (ownRank(packed, OWN.training) > 0) (out ??= new Set()).add(id);
+  return out;
+}
+/**
+ * U18. Its beasts as its land keeps them, read anew: the weight of one of its flock (kg), how many its keepers lead, and
+ * how docile they are (null: its land keeps no flock to train).
+ */
+export function placeFlock(
+  world: World,
+  place: Place,
+): { kg: number; most: number; docility: number; name: string } | null {
+  const beast = flockOf(world, place.cell);
+  if (!beast || !(beast.size > 0)) return null;
+  const p = place.people;
+  let keepers = 0;
+  for (let i = 0; i < p.n; i++) if (occOf(p, i) === OCC.herder) keepers++;
+  return {
+    kg: Math.round(beast.size),
+    most: keepers * BEASTS_PER_KEEPER,
+    docility: Math.max(0.2, Math.min(1, beast.docility)),
+    name: beast.name,
+  };
+}
+/** U18. What a tick of a master keeper's training brings its beasts (millionths of a beast), by how docile they are. */
+const trainPer = (docility: number): number => MICRO / ((TRAIN_DAYS * 144 * WORK_SHARE) / docility);
+/** U18. The grams a trained beast carries on a load fetched, by its weight. */
+export const beastLoad = (kg: number): number => Math.round(kg * BEAST_LOAD * 1000);
+/** U18. Its beasts trained, whole (each is one or none). */
+export const placeTrained = (place: Place): number =>
+  Math.floor((place.standins?.beasts?.trained ?? 0) / MICRO);
+/**
+ * U18. The grams its trained beasts add to a load fetched for a work by your hand, on the share of its crews' trips one
+ * goes on (as many trips as it has beasts trained, of the hands its works by hand are given): 0 where none is trained.
+ */
+function beastsOnTrips(place: Place): number {
+  const b = place.standins?.beasts,
+    n = placeTrained(place);
+  if (!b || n <= 0 || !place.hand?.work.length) return 0;
+  let hands = 0;
+  for (const x of place.hand.work) hands += x.hands;
+  return hands > 0 ? Math.round(beastLoad(b.kg) * Math.min(1, n / hands)) : 0;
+}
+
+/**
+ * U18. Its teacher now (their place among its people; -1: none): kept while they are set to teach, up and of the town;
+ * else, of those set to it, the one set highest, then the most learned (the most hours of all kinds of work), then the
+ * lowest numbered, so long as they are grown, keep a trade, are up, and are not its healer.
+ */
+function teacherNow(place: Place, f: Frame): number {
+  const i = teacherOf(place, f.life.adulthood),
+    s = place.standins;
+  if (s?.teacher !== undefined && (i < 0 || place.people.id[i] !== s.teacher)) delete s.teacher;
+  if (i >= 0) standinsOf(place).teacher = place.people.id[i]!;
+  return i;
+}
+/**
+ * U18. Its teacher, as its people's settings choose them, without keeping the choice (a page reads it the moment it is
+ * set, before the town's next tick has): the one chosen still able, else the one set highest, the most learned of as
+ * many (their place among its people; -1: none).
+ */
+export function placeTeacher(world: World, place: Place): number {
+  return place.own?.size ? teacherOf(place, frameOf(world, place.cell).life.adulthood) : -1;
+}
+function teacherOf(place: Place, adulthood: number): number {
+  const p = place.people,
+    s = place.standins,
+    own = place.own,
+    ok = (i: number): boolean =>
+      i >= 0 &&
+      p.health[i] !== 1 &&
+      p.health[i] !== 2 &&
+      occOf(p, i) !== OCC.dependent &&
+      ageOf(p, i, place.t) >= adulthood &&
+      place.healer !== p.id[i] &&
+      ownRank(own?.get(p.id[i]!), OWN.teaching) > 0;
+  if (s?.teacher !== undefined) {
+    const i = placeIndexOf(place, s.teacher);
+    if (ok(i)) return i;
+  }
+  if (!own?.size) return -1;
+  let best = -1,
+    rank = 0,
+    learned = -1;
+  for (const [id, packed] of own) {
+    const r = ownRank(packed, OWN.teaching);
+    if (r <= 0) continue;
+    const i = placeIndexOf(place, id);
+    if (!ok(i)) continue;
+    let h = 0;
+    for (let k = 0; k < KINDS_N; k++) h += hoursAt(p, i, k);
+    if (r > rank || (r === rank && (h > learned || (h === learned && id < p.id[best]!)))) {
+      best = i;
+      rank = r;
+      learned = h;
+    }
+  }
+  return best;
+}
+/** U18. Where its teacher teaches: its school, else its academy, hall or temple (a lot; -1: none, at their own home). */
+export function placeSchool(place: Place): number {
+  const b = buildingOf(place, ["school", "academy", "hall", "temple"]);
+  return b > 0 ? place.bldgs.lot[b]! : -1;
+}
+/** U18. Its young of an age to learn (their places among its people). */
+export function placePupils(world: World, place: Place): number[] {
+  const p = place.people,
+    life = frameOf(world, place.cell).life,
+    out: number[] = [];
+  for (let i = 0; i < p.n; i++) {
+    const age = ageOf(p, i, place.t);
+    if (age >= SCHOOL_FROM * life.adulthood && age < life.adulthood) out.push(i);
+  }
+  return out;
+}
+/**
+ * U18. The day's lessons taken: each of its young of an age to learn is given, of the ticks its teacher taught, a share
+ * as many as its schoolroom holds of them all, at what a lesson is worth, laid over the kinds of work its teacher knows
+ * by how well they know each, and never past the hours its teacher has of a kind or LESSON_MOST. What it gave in all.
+ */
+function lessons(world: World, place: Place, ticks: number): number {
+  const p = place.people,
+    s = place.standins!,
+    ti = s.teacher !== undefined ? placeIndexOf(place, s.teacher) : -1;
+  if (ti < 0 || ticks <= 0) return 0;
+  const pupils = placePupils(world, place),
+    know: number[] = [];
+  let weight = 0;
+  for (let k = 0; k < KINDS_N; k++) {
+    const lv = levelOf(Math.floor(hoursAt(p, ti, k) / 6));
+    know.push(lv);
+    weight += lv;
+  }
+  if (!pupils.length || weight <= 0) return 0;
+  const each = ticks * LESSON_WORTH * Math.min(1, CLASS_MOST / pupils.length);
+  let given = 0;
+  for (const i of pupils) {
+    // (One who has come of age within the day is no pupil: their hours are their skill now.)
+    if (occOf(p, i) !== OCC.dependent) continue;
+    for (let k = 0; k < KINDS_N; k++) {
+      if (!know[k]) continue;
+      const at = i * KINDS_N + k,
+        top = Math.min(LESSON_MOST, Math.floor(hoursAt(p, ti, k) / 2)),
+        add = Math.min(Math.max(0, top - p.hours[at]!), Math.round((each * know[k]!) / weight));
+      if (add <= 0) continue;
+      p.hours[at]! += add;
+      given += add;
+    }
+  }
+  s.study!.pupils = pupils.length;
+  if (given > 0) s.study!.days++;
+  return given;
+}
+
+/** U18. The ores and seams the town may dig: of each kind its land works, a worker-year's yield at the first depth. */
+export function digYield(kind: string): { good: number; year: number; knowledge: string } | null {
+  for (const r of RECIPES)
+    if ((r.needs?.ore === kind || r.needs?.seam === kind) && r.needs.knowledge)
+      return { good: r.output[0], year: r.output[1], knowledge: r.needs.knowledge };
+  return null;
+}
+/** U18. What a tick of a master's digging brings up at a lode taken in hand (millionths of its good). */
+function digPer(d: PlaceDig): number {
+  const y = digYield(d.kind);
+  if (!y) return 0;
+  return (MICRO * y.year * (LODE.grades[Math.max(0, Math.min(3, d.tier))] ?? 0)) / SKILL_YEAR;
+}
+/** U18. Its land's lode of a kind, as its land keeps it (undefined: its land has none dug). */
+export function placeLode(world: World, place: Place, kind: string) {
+  return lodesOf(world)
+    ?.all()
+    .find((l) => l.cell === place.cell && l.kind === kind);
+}
+/**
+ * U18. Why a lode cannot be taken in hand now (null: it can): its land must work it, still (not given out), at a depth
+ * its means reach, and know still how; and the town has none in hand.
+ */
+export function placeDigProblem(world: World, place: Place, kind: string): string | null {
+  const l = placeLode(world, place, kind),
+    y = digYield(kind);
+  if (!y || !l || l.dug <= 0) return "its land works no lode of it";
+  if (l.out !== null)
+    return `its land's lode gave out in the year ${l.out}: what it holds is its land's to say`;
+  if (!knows(populationContext(world), place.cell, y.knowledge))
+    return "its land no longer knows how to work it";
+  const d = place.standins?.dig;
+  if (d && d.out === null)
+    return d.kind === kind ? "it is in hand already" : "the town has a lode in hand already";
+  return null;
+}
+/** U18. A lode taken in hand, with so many hands (why not, or null): its crew made up from its willing grown. */
+export function placeDigTake(
+  world: World,
+  place: Place,
+  kind: string,
+  hands: number = DIG_HANDS,
+): string | null {
+  const no = placeDigProblem(world, place, kind);
+  if (no) return no;
+  const l = placeLode(world, place, kind)!;
+  standinsOf(place).dig = {
+    kind,
+    good: digYield(kind)!.good,
+    tier: Math.max(0, Math.min(3, l.tier)),
+    hands: Math.max(1, Math.min(HAND_MOST, Math.round(hands))),
+    t: place.t,
+    ticks: 0,
+    dug: 0,
+    out: null,
+  };
+  crewSites(world, place, frameOf(world, place.cell));
+  return null;
+}
+/** U18. The crew at its lode in hand set (0: stopped), or why not. */
+export function placeDigHands(world: World, place: Place, hands: number): string | null {
+  const d = place.standins?.dig;
+  if (!d) return "no lode is in hand";
+  if (d.out !== null) return `its lode gave out in the year ${d.out}`;
+  d.hands = Math.max(0, Math.min(HAND_MOST, Math.round(hands)));
+  crewSites(world, place, frameOf(world, place.cell));
+  return null;
+}
+/** U18. Its lode given up: its crew go back to their own work; what they brought up is the town's still. */
+export function placeDigDrop(world: World, place: Place): string | null {
+  if (!place.standins?.dig) return "no lode is in hand";
+  delete place.standins.dig;
+  crewSites(world, place, frameOf(world, place.cell));
+  return null;
+}
+/** U18. One set to train its beasts, or to teach, set anew: its teacher chosen again at its next tick. */
+export function standinsSet(place: Place, kind: number): void {
+  if (kind === OWN.teaching && place.standins) delete place.standins.teacher;
+}
+
+/**
+ * U18. Its stand-ins at the day's turn: its beasts lost to age, and how many its keepers lead read anew; the day's
+ * lessons taken by its young; its lode read off its land (the depth worked, and whether it gave out: a lode given out
+ * stops the dig, and its crew go back to their own work).
+ */
+function standinsDay(world: World, place: Place, f: Frame): void {
+  const s = place.standins!,
+    b = s.beasts;
+  if (b) {
+    const flock = placeFlock(world, place),
+      was = Math.floor(b.trained / MICRO);
+    b.kg = flock?.kg ?? 0;
+    b.most = flock?.most ?? 0;
+    b.per = flock ? Math.round(trainPer(flock.docility)) : 0;
+    b.trained = Math.max(
+      0,
+      Math.min(b.most * MICRO, b.trained - Math.round(b.trained / (BEAST_YEARS * 365))),
+    );
+    b.lost += Math.max(0, was - Math.floor(b.trained / MICRO));
+  }
+  if (s.study) {
+    const day = Math.floor(place.t / DAY);
+    if (s.study.day !== day) {
+      s.study.given += lessons(world, place, s.study.today);
+      s.study.today = 0;
+      s.study.day = day;
+    }
+  }
+  const d = s.dig;
+  if (d && d.out === null) {
+    const l = placeLode(world, place, d.kind);
+    if (l) d.tier = Math.max(0, Math.min(3, l.tier));
+    if (!l || l.out !== null) {
+      d.out = l?.out ?? Math.floor(place.t / YEAR);
+      crewSites(world, place, f);
+    }
   }
 }
 
@@ -8235,9 +8701,16 @@ export function placeDayStrip(world: World, place: Place, i: number): ("work" | 
 }
 /** What one of a place's people is doing, said ("at work", "at games"). */
 export function actWords(p: Place["people"], i: number): string {
-  return p.why[i] === WHY.play && p.act[i] === ACT.visit
+  const why = p.why[i]!;
+  return why === WHY.play && p.act[i] === ACT.visit
     ? "at games"
-    : (ACT_WORDS[p.act[i]!] ?? "");
+    : why === WHY.teach && p.act[i] === ACT.visit
+      ? "teaching"
+      : why === WHY.train && p.act[i] === ACT.work
+        ? "training beasts"
+        : why === WHY.dig && p.act[i] === ACT.build
+          ? "digging"
+          : (ACT_WORDS[p.act[i]!] ?? "");
 }
 
 function go(place: Place, i: number, to: number, world: World | null = null): void {
@@ -8395,12 +8868,17 @@ function tickCx(world: World, place: Place, f: Frame) {
     for (let i = 0; i < p.n; i++) if (p.health[i] === 2) sickHouses.add(p.house[i]!);
   }
   // Its sites in hand, by their lot: what each has yet to be worked (thousandths of a tick), and whether it is stopped.
-  let sitesNow: Map<number, { site: PlaceSite; b: number; left: number; stopped: boolean }> | null =
-    null;
+  // (`extra`: what its trained beasts add to a load fetched for it, grams: U18.)
+  let sitesNow: Map<
+    number,
+    { site: PlaceSite; b: number; left: number; stopped: boolean; extra: number }
+  > | null = null;
   if (place.sites.length || place.hand?.work.length) {
     const asks = asksIn(world, place.town);
     sitesNow = new Map();
     // (U12. The work by your hand at each lot, the first given there: worked as a site is, stopped where it has no hands.)
+    // (U18. Its trained beasts go with its crews' trips for it, as many as there are beasts: only where any is trained.)
+    const extra = place.standins?.beasts ? beastsOnTrips(place) : 0;
     if (place.hand)
       for (const x of place.hand.work)
         if (!sitesNow.has(x.lot))
@@ -8409,6 +8887,7 @@ function tickCx(world: World, place: Place, f: Frame) {
             b: bldgAt(place, x.lot),
             left: x.need - x.ticks,
             stopped: x.hands <= 0,
+            extra,
           });
     for (const site of place.sites) {
       const w = asks[site.n]?.work;
@@ -8426,6 +8905,7 @@ function tickCx(world: World, place: Place, f: Frame) {
         b: bldgAt(place, site.lot),
         left,
         stopped: w.stops.at(-1)?.to === null,
+        extra: 0,
       });
     }
   }
@@ -8631,6 +9111,46 @@ function tickCx(world: World, place: Place, f: Frame) {
     healerAt = healerOf(place, f);
     place.healer = healerAt >= 0 ? p.id[healerAt]! : undefined;
   }
+  // U18. Its stand-ins: those set to training its beasts (where its land keeps a flock its keepers lead), its teacher, its
+  // lode in hand; null or -1 where none is set, so a turn asks no more than whether it is.
+  let trainers = place.own?.size ? placeTrainers(place) : null;
+  if (trainers && !place.standins?.beasts) {
+    // (Its flock read once, where training is first set: none to train kept as none until the day's turn reads it again.)
+    const flock = placeFlock(world, place);
+    standinsOf(place).beasts = {
+      trained: 0,
+      kg: flock?.kg ?? 0,
+      most: flock?.most ?? 0,
+      per: flock ? Math.round(trainPer(flock.docility)) : 0,
+      carried: 0,
+      made: 0,
+      lost: 0,
+      from: t,
+    };
+  }
+  const beasts = trainers ? (place.standins?.beasts ?? null) : null;
+  if (!beasts || beasts.most <= 0 || beasts.per <= 0) trainers = null;
+  const teacherAt = place.own?.size ? teacherNow(place, f) : -1,
+    school = teacherAt >= 0 ? placeSchool(place) : -1;
+  if (teacherAt >= 0)
+    standinsOf(place).study ??= {
+      day: Math.floor(t / DAY),
+      today: 0,
+      pupils: 0,
+      given: 0,
+      days: 0,
+      from: t,
+    };
+  const dig = place.standins?.dig,
+    digNow =
+      dig && dig.out === null
+        ? {
+            dig,
+            per: digPer(dig),
+            stopped: dig.hands <= 0,
+            heap: (standinsOf(place).heap ??= new Array<number>(GOOD_COUNT).fill(0)),
+          }
+        : null;
   // (Those at home, by household: asked only where one lies with a wound undressed.)
   let atHome: Map<number, number[]> | null = null;
   const homeFolk = (h: number): readonly number[] => {
@@ -8738,6 +9258,11 @@ function tickCx(world: World, place: Place, f: Frame) {
     dyingWhy,
     hospital,
     healerAt,
+    trainers,
+    beasts,
+    teacherAt,
+    school,
+    digNow,
     homeFolk,
     keepTo,
     billOrder,
@@ -9317,8 +9842,11 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
       return;
     }
     if (sn && cAt[i] === sn.site.lot) {
-      sn.site.stuff += fk.load;
-      sn.site.brought += fk.load;
+      // (U18. A trained beast led with them, on its share of the trips: what it carries besides theirs.)
+      sn.site.stuff += fk.load + sn.extra;
+      sn.site.brought += fk.load + sn.extra;
+      if (sn.extra && place.standins?.beasts)
+        place.standins.beasts.carried += Math.round(sn.extra / 1000);
     }
     cAct[i] = ACT.idle;
   }
@@ -9501,6 +10029,37 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
         Math.round((1000 / HERB_TICKS) * ticksWorth(hoursAt(p, i, SK.healing)) * wk);
     return;
   }
+  // U18. Its teacher: with its young at its school (else its hall or temple, else their own home), in the hours their work
+  // would have had, doing none of their trade's. One of its keepers set to training its beasts: out at the flock, gentling
+  // them to the halter by their skill with beasts, and winning nothing from it meanwhile; not while a siege lies about the
+  // town. (Neither while held to a crew, under arms, or held by its justice.)
+  if ((cx.teacherAt >= 0 || cx.trainers) && cBound[i]! < BOUND_ARMS - 1) {
+    if (i === cx.teacherAt) {
+      const at = cx.school >= 0 ? cx.school : home;
+      cAct[i] = ACT.visit;
+      cWhy[i] = WHY.teach;
+      if (cAt[i] !== at) go(place, i, at, world);
+      else if (!moving) place.standins!.study!.today += wk;
+      return;
+    }
+    if (occ === OCC.herder && !matched.sieged && cx.trainers?.has(cId[i]!)) {
+      cAct[i] = ACT.work;
+      cWhy[i] = WHY.train;
+      if (cAt[i] !== AT.fields) go(place, i, AT.fields, world);
+      else if (!moving) {
+        const b = cx.beasts!,
+          was = Math.floor(b.trained / MICRO);
+        b.trained = Math.min(
+          b.most * MICRO,
+          b.trained + Math.round(b.per * wk * ticksWorth(hoursAt(p, i, SK.herds))),
+        );
+        b.made += Math.max(0, Math.floor(b.trained / MICRO) - was);
+        // (An hour with the beasts is an hour of skill at their own trade, the herds: as their work at it is.)
+        if (p.skill[i]! < SKILL_MOST) p.skill[i] = Math.min(SKILL_MOST, p.skill[i]! + wk);
+      }
+      return;
+    }
+  }
   // Work: what the next hour of it is worth passes every need. (Their own, or what they have turned to for now.)
   const turned = p.turn[i]!,
     doing = turned || occ,
@@ -9534,6 +10093,30 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
     cAct[i] = ACT.wait;
     cWhy[i] = WHY.siege;
     if (cAt[i] !== home) go(place, i, home, world);
+    return;
+  }
+  // U18. One of the crew at its lode in hand: out at the town's workings, digging by their skill at crafts (the land's
+  // own making of it), what they bring up kept in the town's own heap; the dig stopped by your order, at home.
+  if (cx.digNow && work === AT.fields && cBound[i] === BOUND_SITE) {
+    const d = cx.digNow;
+    if (d.stopped) {
+      cAct[i] = ACT.wait;
+      cWhy[i] = WHY.digStopped;
+      if (cAt[i] !== home) go(place, i, home, world);
+      return;
+    }
+    cAct[i] = ACT.build;
+    cWhy[i] = WHY.dig;
+    if (cAt[i] !== AT.fields) go(place, i, AT.fields, world);
+    else if (!moving) {
+      const got = Math.round(d.per * wk * ticksWorth(hoursAt(p, i, SK.crafts)));
+      d.dig.ticks += wk * 1000;
+      d.dig.dug += got;
+      d.heap[d.dig.good]! += got;
+      // (A maker's hours at the dig are hours at their own trade's kind, crafts.)
+      if (occ === OCC.crafter && p.skill[i]! < SKILL_MOST)
+        p.skill[i] = Math.min(SKILL_MOST, p.skill[i]! + wk);
+    }
     return;
   }
   const sn = cBound[i] === BOUND_SITE ? sitesNow?.get(work) : undefined;
@@ -11549,10 +12132,20 @@ function countHours(place: Place, f: Frame, T = -1): void {
     const act = p.act[i]!,
       home = houses.home[p.house[i]!]!;
     let kind = -1;
+    // (U18: training its beasts is at the herds, teaching is leading, digging at its lode is crafts.)
     if (act === ACT.work)
-      kind = p.why[i] === WHY.herbs ? SK.healing : p.turn[i] ? tradeKind(p.turn[i]!) : -1;
+      kind =
+        p.why[i] === WHY.herbs
+          ? SK.healing
+          : p.why[i] === WHY.train
+            ? SK.herds
+            : p.turn[i]
+              ? tradeKind(p.turn[i]!)
+              : -1;
     else if (act === ACT.tend) kind = SK.healing;
-    else if (act === ACT.build || act === ACT.stuff) kind = SK.building;
+    else if (act === ACT.build || act === ACT.stuff)
+      kind = p.why[i] === WHY.dig ? SK.crafts : SK.building;
+    else if (act === ACT.visit && p.why[i] === WHY.teach) kind = SK.leading;
     else if (act === ACT.brigade) kind = SK.fire;
     else if (act === ACT.eat && p.at[i] === home && !p.eta[i]) kind = SK.cooking;
     else if (
@@ -11718,7 +12311,8 @@ function applyOrders(world: World, place: Place, f: Frame): void {
     }
   }
   // (One of a site's crew put elsewhere by name is made up for; those standing to arms made up, or stood down.)
-  if (place.sites.length || place.hand?.work.length) crewSites(world, place, f);
+  if (place.sites.length || place.hand?.work.length || place.standins?.dig)
+    crewSites(world, place, f);
   armsCrew(world, place, f);
   reckonMeans(world, place);
 }
@@ -11927,6 +12521,7 @@ export function advancePlace(world: World, place: Place): number {
     // (U12. What its hand did while it was away stands, and its homes are looked to.)
     if (place.hand?.work.length) handHour(world, place);
     if (place.hand) handDay(world, place, f);
+    if (place.standins) standinsDay(world, place, f);
     // (What struck it while it was away is in its land's count already, matched just now: none of it is read again.)
     place.seen = world.now;
     place.fire = [];
@@ -11962,6 +12557,8 @@ export function advancePlace(world: World, place: Place): number {
       gateDay(world, place);
       // (U12. The homes raised by your hand looked to: only where any is.)
       if (place.hand) handDay(world, place, f);
+      // (U18. Its stand-ins at the day's turn: only where any is.)
+      if (place.standins) standinsDay(world, place, f);
     }
     // (U12. What is done by your hand stands on the hour: only where any work by it is under way.)
     if (place.hand?.work.length && place.t % HOUR === 0) handHour(world, place);

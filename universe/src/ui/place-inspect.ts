@@ -42,6 +42,7 @@ import type {
   PlaceInspectPerson,
   PlaceNamed,
   PlaceNeed,
+  PlaceDecide,
 } from "../bridge/index.ts";
 import { drawPortrait } from "./portrait.ts";
 import { drawBody } from "./body.ts";
@@ -77,6 +78,26 @@ const BODY_W = 150,
   BODY_H = 190;
 /** The hours of each level (rules/life.ts SKILL_LEVELS: a hand at 200, able at 800, skilled at 2,000, a master at 8,000). */
 const LEVEL_HOURS = [0, 200, 800, 2000, 8000];
+/** U18. The most of its keepers its beasts' page gives a Train key (the rest are on Work's grid). */
+const TRAIN_KEYS = 6;
+/**
+ * U18. Who decides what on a page, at its foot: what is the town's to decide here, and what is its land's (no key here
+ * moves those), so no one looks for a key that cannot be.
+ */
+function decideEl(d: PlaceDecide): HTMLElement[] {
+  const box = el("div", "place-insp-decide"),
+    ours = el("ul", "place-insp-life place-insp-decide-town"),
+    land = el("ul", "place-insp-life place-insp-decide-land");
+  for (const w of d.town) ours.append(el("li", "", `${w}.`));
+  for (const w of d.land) land.append(el("li", "", `${w}.`));
+  box.append(
+    el("p", "place-insp-label", "Yours to decide here"),
+    ours,
+    el("p", "place-insp-label", "Its land's to decide: no key moves these"),
+    land,
+  );
+  return [el("h3", "place-insp-sub place-insp-section", "Who decides what"), box];
+}
 /** What one can be put to by name: the world's occupation column and its word (null: let be). */
 const ORDER_TRADES: readonly (readonly [number | null, string])[] = [
   [2, "Fields"],
@@ -703,8 +724,11 @@ export class PlaceInspector {
         el("p", "place-insp-why", `${x.values}.`),
       );
     } else if (this.tab === "skills") {
-      if (!x.skills.length) body.push(el("p", "place-insp-why", "A child: they keep no work yet."));
-      else {
+      if (!x.skills.length) {
+        body.push(el("p", "place-insp-why", "A child: they keep no work yet."));
+        // (U18. What the town's teacher has given them, which they come of age with.)
+        if (x.lessons) body.push(el("p", "place-insp-why place-insp-lessons", `📖 ${x.lessons}.`));
+      } else {
         // (Its scale said over it, U4: the hours, and the levels the bar fills by.)
         body.push(
           el(
@@ -956,9 +980,13 @@ export class PlaceInspector {
         el(
           "p",
           "place-insp-why place-insp-own",
-          `Healing ${prio(x.own[0] ?? null)}; cooking ${prio(x.own[1] ?? null)}. Set on Work's grid, under Healing and Cooking.`,
+          `Healing ${prio(x.own[0] ?? null)}; cooking ${prio(x.own[1] ?? null)}; training ${prio(x.own[2] ?? null)}; teaching ${prio(x.own[3] ?? null)}. Set on Work's grid, under each.`,
         ),
       );
+      if (x.teacher)
+        out.push(
+          el("p", "place-insp-why place-insp-teacher", "📖 They are the town's teacher now."),
+        );
       if (x.healer)
         out.push(el("p", "place-insp-why place-insp-healer", "🩺 They are the town's healer now."));
       else if (this.orders) {
@@ -1737,6 +1765,29 @@ export class PlaceInspector {
     else body.push(el("p", "place-insp-why", "None of it keeps beasts."));
     if (x.more) body.push(el("p", "place-insp-why", `And ${x.more} more.`));
     if (x.carry.length) body.push(el("p", "place-insp-why", `${x.carry.join("; ")}.`));
+    // (U18. Training, the town's own: what its trained beasts do, and a key a keeper to set to it or let go.)
+    body.push(el("h3", "place-insp-sub place-insp-section", "Training · the town's own"));
+    body.push(el("p", "place-insp-why place-insp-train-words", x.train.words));
+    if (this.orders && !x.train.not && x.keepers.length) {
+      const keys = el("div", "place-insp-standin-keys");
+      for (const k of x.keepers.slice(0, TRAIN_KEYS)) {
+        const b = el(
+            "button",
+            "place-insp-order place-insp-standin place-insp-train",
+            k.training ? `✓ ${k.name} trains · Stop` : `🐂 Train: ${k.name}`,
+          ),
+          words = k.training
+            ? `Let ${k.name} keep the herds again: they stop training the town's beasts`
+            : `Set ${k.name} to train the town's beasts in their hours of work: they win nothing from the flock meanwhile`;
+        b.classList.toggle("on", k.training);
+        b.title = words;
+        b.setAttribute("aria-label", words);
+        b.onclick = () =>
+          this.onOrder("place.own", { person: k.id, kind: "training", to: k.training ? null : 3 });
+        keys.append(b);
+      }
+      body.push(keys);
+    }
     body.push(el("h3", "place-insp-sub", "What drives its works"));
     const list = el("div", "place-insp-power");
     for (const r of x.power) {
@@ -1747,7 +1798,7 @@ export class PlaceInspector {
       );
       list.append(row);
     }
-    body.push(list);
+    body.push(list, ...decideEl(x.decide));
     this.body.replaceChildren(...body);
   }
   /** The town's ground, level by level (R8): stepped up and down, each drawn from above and told. */
@@ -1848,9 +1899,44 @@ export class PlaceInspector {
       body.push(list);
     }
     body.push(el("p", "place-insp-why", x.learned));
+    // (U18. Study, the town's own stand-in for its land's lore: its teacher, and its most learned to set to teach.)
+    body.push(el("h3", "place-insp-sub place-insp-section", "Study · the town's own"));
+    body.push(el("p", "place-insp-why place-insp-study-words", x.study.words));
+    const keys = el("div", "place-insp-standin-keys"),
+      teacher = x.study.teacher;
+    if (teacher) {
+      const open = el(
+        "button",
+        "place-insp-order place-insp-standin",
+        `📖 ${teacher.name}, its teacher ▸`,
+      );
+      open.setAttribute("aria-label", `${teacher.name}'s page: the town's teacher`);
+      open.onclick = () => this.onInspect(teacher.ref);
+      keys.append(open);
+    }
+    if (this.orders)
+      for (const l of x.study.learned) {
+        if (teacher && l.id === teacher.id && !l.set) continue;
+        const b = el(
+            "button",
+            "place-insp-order place-insp-standin place-insp-teach",
+            l.set ? `✓ ${l.name} · Let go` : `📖 Teach: ${l.name}`,
+          ),
+          words = l.set
+            ? `Let ${l.name} go from teaching: they go back to their own work`
+            : `Set ${l.name} to teach the town's young (${l.words}): they do none of their own work meanwhile`;
+        b.classList.toggle("on", l.set);
+        b.title = words;
+        b.setAttribute("aria-label", words);
+        b.onclick = () =>
+          this.onOrder("place.own", { person: l.id, kind: "teaching", to: l.set ? null : 3 });
+        keys.append(b);
+      }
+    if (keys.childElementCount) body.push(keys);
     body.push(el("h3", "place-insp-sub", "Its standing orders"));
     if (x.orders.length) body.push(this.facts(x.orders.map(([a, b]) => [a, b, null] as const)));
     else body.push(el("p", "place-insp-why", "None given: it runs as its land runs it."));
+    body.push(...decideEl(x.decide));
     this.body.replaceChildren(...body);
   }
   /** What the town lives on (R5): its stuffs, its making today, water, fuel, poisons, what it is short of, how steady. */
@@ -2194,7 +2280,100 @@ export class PlaceInspector {
       "The town's ground one level at a time, and what is dug at each",
     );
     levels.onclick = () => this.onInspect(x.ref.replace(/^plcb:/, "plcz:"));
-    this.body.replaceChildren(...belowEl(x), levels);
+    this.body.replaceChildren(...belowEl(x), levels, ...this.digEls(x), ...decideEl(x.decide));
+  }
+  /**
+   * U18. The dig, the town's own: the lode in hand (its words, its crew less and more, Stop or Go on, Give up), else each
+   * lode its land works with a key to dig it (or why it cannot be); and the town's own heap.
+   */
+  private digEls(x: PlaceInspectBelow): HTMLElement[] {
+    const out: HTMLElement[] = [
+        el("h3", "place-insp-sub place-insp-section", "The dig · the town's own"),
+      ],
+      d = x.dig,
+      key = (cls: string, text: string, words: string, args: Record<string, unknown>) => {
+        const b = el("button", `place-insp-order place-insp-standin ${cls}`, text);
+        b.title = words;
+        b.setAttribute("aria-label", words);
+        b.onclick = () => this.onOrder("place.dig", args);
+        return b;
+      };
+    if (d) {
+      out.push(el("p", "place-insp-why place-insp-dig-words", `⛏️ ${d.words}`));
+      if (this.orders && d.out === null) {
+        const keys = el("div", "place-insp-standin-keys");
+        if (!d.stopped) {
+          const less = key(
+              "place-insp-dig-less",
+              "− a hand",
+              `One fewer at the dig: ${d.hands - 1} of the town's grown`,
+              { kind: d.kind, hands: d.hands - 1 },
+            ),
+            more = key(
+              "place-insp-dig-more",
+              "+ a hand",
+              `One more at the dig: ${d.hands + 1} of the town's willing grown`,
+              { kind: d.kind, hands: d.hands + 1 },
+            );
+          (less as HTMLButtonElement).disabled = d.hands <= 1;
+          (more as HTMLButtonElement).disabled = d.hands >= d.most;
+          keys.append(less, more);
+        }
+        keys.append(
+          key(
+            "place-insp-dig-stop",
+            d.stopped ? `Go on, with ${d.goOn} hands` : "Stop the dig",
+            d.stopped
+              ? `Put ${d.goOn} of the town's willing grown back to the dig`
+              : "Stop the dig: its crew go back to their own work, and it stays in hand",
+            { kind: d.kind, hands: d.stopped ? d.goOn : 0 },
+          ),
+          key(
+            "place-insp-dig-drop",
+            "Give it up",
+            "Give up the dig: its crew go back to their own work; what they brought up stays the town's",
+            { kind: d.kind, drop: true },
+          ),
+        );
+        out.push(keys);
+      }
+    }
+    if (!d || d.out !== null) {
+      if (x.take.length) {
+        out.push(
+          el(
+            "p",
+            "place-insp-why",
+            "A lode its land works can be dug by the town's own crew: they leave their own work for it, and what they bring up is kept in the town's own heap.",
+          ),
+        );
+        const keys = el("div", "place-insp-standin-keys");
+        for (const t of x.take) {
+          const b = key(
+            "place-insp-dig",
+            `⛏️ Dig its ${t.name}`,
+            t.can
+              ? `Its ${t.name} cannot be dug now: ${t.can}`
+              : `Put ${t.hands} of the town's willing grown to dig its land's lode of ${t.name}`,
+            { kind: t.kind, hands: t.hands },
+          ) as HTMLButtonElement;
+          b.disabled = !this.orders || t.can !== null;
+          keys.append(b);
+        }
+        out.push(keys);
+        for (const t of x.take)
+          if (t.can) out.push(el("p", "place-insp-why", `${cap(t.name)}: ${t.can}.`));
+      } else if (!d)
+        out.push(
+          el(
+            "p",
+            "place-insp-why",
+            "Its land works no lode the town could dig: what lies below, and what is dug from it, are its land's.",
+          ),
+        );
+    }
+    if (x.heap) out.push(el("p", "place-insp-why place-insp-heap", x.heap));
+    return out;
   }
   /** The town's fields and its flock (O6): laid off its plan, who is out in them now. */
   private fields(x: PlaceInspectFields): void {

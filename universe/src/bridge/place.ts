@@ -212,9 +212,10 @@ export const PLACE_TRADES = ["Fields", "Herds", "Crafts", "Hauling"] as const;
 /**
  * U10. The town's own kinds of work, set for each of its people in the town only (host/placehours.ts): healing (who is its
  * healer) and cooking (who cooks at their household's hearth). Hunting is none of them: no one of a town hunts, its land's
- * foragers do, outside it, so there is nothing in the town for it to steer.
+ * foragers do, outside it, so there is nothing in the town for it to steer. U18 added two that stand in for what is its
+ * land's to decide: training (its keepers set to gentle its beasts) and teaching (who is its teacher).
  */
-export const PLACE_OWN_KINDS = ["healing", "cooking"] as const;
+export const PLACE_OWN_KINDS = ["healing", "cooking", "training", "teaching"] as const;
 export type PlaceOwnKind = (typeof PLACE_OWN_KINDS)[number];
 /**
  * U10. One's hours as you set them, an hour of their day a sign each, from midnight: "." as they would, "w" at work, "f"
@@ -235,6 +236,8 @@ export const PLACE_KEPT_ORDERS: ReadonlySet<string> = new Set([
   // (Allowed areas, U16: an area named and its lots, and who keeps to one.)
   "place.area",
   "place.keep",
+  // (A lode of its land taken in hand, its crew, or given up: U18.)
+  "place.dig",
 ]);
 
 /**
@@ -479,13 +482,15 @@ export type PlaceWorkSheet = {
     readonly most: number;
     /**
      * U10. The town's own kinds of work (PLACE_OWN_KINDS' order), each a column after the priorities, kept in the town
-     * only: its name, what it steers in words, and why it steers nothing here (null: it does).
+     * only: its name, what it steers in words, and why it steers nothing here (null: it does); and the trades it is for
+     * (U18: training is its keepers'; absent: any).
      */
     readonly own: readonly {
       readonly key: PlaceOwnKind;
       readonly name: string;
       readonly words: string;
       readonly not: string | null;
+      readonly trades?: readonly number[];
     }[];
   };
 };
@@ -510,6 +515,8 @@ export type PlacePrioRow = {
    */
   readonly own: readonly (number | null)[];
   readonly healer: boolean;
+  /** U18. Whether they are its teacher now. */
+  readonly teacher: boolean;
   readonly hours: boolean;
 };
 /** One's skill at a kind of work, short: hours given to it, its level (0 new … 4 a master), how fit for it, whether taught it. */

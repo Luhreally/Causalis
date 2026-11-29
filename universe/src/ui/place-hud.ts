@@ -2467,8 +2467,9 @@ export class PlaceHud {
     // (The town's own kinds of work marked ⌂ over their columns, U10: kept in the town only.)
     s.grid.skills.forEach((kind, k) => {
       const own = s.grid.own[k - s.grid.kinds.length];
+      // (Called by their own name: U18's training is by the skill of the herds, teaching by that of leading.)
       top.append(
-        el("span", `place-grid-kind${own ? " place-grid-town" : ""}`, own ? `${kind} ⌂` : kind),
+        el("span", `place-grid-kind${own ? " place-grid-town" : ""}`, own ? `${own.name} ⌂` : kind),
       );
     });
     // (Over the keys that let one be.)
@@ -2542,16 +2543,21 @@ export class PlaceHud {
           said = (v: number | null) =>
             v === null ? "as they would" : (["never", "third", "second", "first"][v] ?? ""),
           key = el("button", "place-grid-key place-grid-town"),
-          healer = own.key === "healing" && r.healer;
+          healer = own.key === "healing" && r.healer,
+          // (U18. Its teacher now; and training, for its keepers only.)
+          teacher = own.key === "teaching" && r.teacher,
+          barred =
+            own.not ??
+            (own.trades && !own.trades.includes(r.occ) ? "Only keepers of its herds train" : null);
         key.append(el("span", "place-grid-num", x === null ? "·" : x > 0 ? String(4 - x) : "–"));
         const skill = skillOf(k, key),
-          words = `${r.name}, ${own.name} (the town's own): ${said(x)}${healer ? ", the town's healer now" : ""}; ${skill}. ${own.not ?? `Tap for ${said(next)}`}`;
+          words = `${r.name}, ${own.name} (the town's own): ${said(x)}${healer ? ", the town's healer now" : ""}${teacher ? ", the town's teacher now" : ""}; ${skill}. ${barred ?? `Tap for ${said(next)}`}`;
         key.classList.toggle("on", x !== null && x > 0);
         key.classList.toggle("first", x === 3);
         key.classList.toggle("own", x === null);
-        key.classList.toggle("healer", healer);
+        key.classList.toggle("healer", healer || teacher);
         key.dataset.own = own.key;
-        key.disabled = own.not !== null;
+        key.disabled = barred !== null;
         key.title = words;
         key.setAttribute("aria-label", words);
         key.onclick = () => this.onOrder("place.own", { person: r.id, kind: own.key, to: next });

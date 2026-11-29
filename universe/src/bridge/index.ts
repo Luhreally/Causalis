@@ -668,6 +668,7 @@ export type {
   PlaceInspectBelow,
   PlaceInspectLevels,
   PlaceInspectBeasts,
+  PlaceDecide,
   PlaceLevel,
   PlaceInspectLegends,
   PlaceInspectGate,
