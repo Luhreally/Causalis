@@ -34,6 +34,7 @@ import {
   lifeOf,
   managedOf,
   mixOf,
+  peopleNameOf,
   populationContext,
 } from "../sim/index.ts";
 import { figureBody } from "./folk.ts";
@@ -43,6 +44,7 @@ import {
   placePersonRef,
   placeGateRef,
   placeFightRef,
+  placeKillingRef,
   PEOPLE_GROUPS,
   PEOPLE_ONLY,
   PEOPLE_SORTS,
@@ -115,6 +117,7 @@ import {
   placeSkills,
   SK,
   placeKind,
+  placeMourned,
   placeSites,
   placesOf,
   pressOf,
@@ -146,6 +149,8 @@ import {
 import { townRoster } from "./roster.ts";
 import { HOUR_WORDS, OWN_NAMES, OWN_WORDS, hourNow } from "./placehours.ts";
 
+/** How many numbers each who saw a fight or a killing is kept in, the first their number (host/placefight.ts SEEN_STRIDE). */
+const FIGHT_SEEN_STRIDE = 8;
 const TRADE_WORDS = ["child", "forager", "farmer", "herder", "crafter", "trader", "leader"];
 /** What one does for a living, said ("a farmer"; one too old or too young for any: "of the household"). */
 export function tradeWords(occ: number, child: boolean): string {
@@ -573,6 +578,31 @@ export function placePlan(
   let dealt = 0;
   /** The peoples its place's drawn are of besides its world's first: their number, and what they are called. */
   const kinds = new Map<number, string>();
+  /** One of the place's people drawn, from their home in the plan (`at`). */
+  const draw = (i: number, at: number): void => {
+    const age = (place.t / DAY - p.born[i]!) / 365,
+      occ = p.sexOcc[i]! & 15,
+      sex = p.sexOcc[i]! >> 4,
+      child = age < grown,
+      { ref, name } = who(i),
+      of = placeKind(world, place, i);
+    if (of && of.kind > 0) kinds.set(of.kind, of.name);
+    people.push({
+      ref,
+      name,
+      home: at,
+      age,
+      occupation: occ,
+      child,
+      sex,
+      // (Of another people than its world's first: drawn in their own people's figure.)
+      ...(of && of.kind > 0 ? { kind: of.kind } : {}),
+      folk: true,
+      role: `${tradeWords(occ, child)} of ${plan.name}`,
+      page: ref,
+    });
+    placed.push(p.id[i]!);
+  };
   for (const house of houses) {
     const members = byHouse.get(house)!,
       at = homeOf.size
@@ -582,31 +612,60 @@ export function placePlan(
           : undefined;
     if (at === undefined) continue;
     if (people.length && people.length + members.length > most) break;
-    for (const i of members) {
-      if (figures.has(p.id[i]!)) continue;
-      const age = (place.t / DAY - p.born[i]!) / 365,
-        occ = p.sexOcc[i]! & 15,
-        sex = p.sexOcc[i]! >> 4,
+    for (const i of members) if (!figures.has(p.id[i]!)) draw(i, at);
+  }
+  // Those of the town's fights and killings its view may draw (U13, U14: the last day's, as place.fights tells them), the
+  // two and those who saw it, drawn whoever else is: else a fight among those its plan leaves out is never seen. After
+  // the rest, so those drawn before keep their places in the drawing; read off what the place kept, never chosen by it.
+  const drawnIds = new Set(placed),
+    homeAt = (house: number, lot: number): number | undefined =>
+      homeOf.get(lot) ?? (planHomes.length ? house % planHomes.length : undefined),
+    // (One of them dead of it since, the one killed: from what the town keeps of its dead, as they were.)
+    drawDead = (id: number): void => {
+      const m = placeMourned(place, id);
+      if (!m) return;
+      const house = h.key.indexOf(m.key),
+        at = homeAt(Math.max(0, house), m.home);
+      if (at === undefined) return;
+      const age = Math.max(0, (m.t / DAY - m.born) / 365),
+        occ = m.sexOcc & 15,
+        sex = m.sexOcc >> 4,
         child = age < grown,
-        { ref, name } = who(i),
-        of = placeKind(world, place, i);
-      if (of && of.kind > 0) kinds.set(of.kind, of.name);
+        ref = placePersonRef(place.town, id),
+        mixed = !!place.matched.mix && place.matched.mix.filter((x) => x > 0).length >= 2,
+        kind = mixed && house >= 0 ? (h.kind[house] ?? 0) : 0;
+      if (kind > 0) kinds.set(kind, peopleNameOf(homePlanet(world).generated, mixOf(world), kind));
       people.push({
         ref,
-        name,
+        name: placeNames(world, place)(id, sex, m.key),
         home: at,
         age,
         occupation: occ,
         child,
         sex,
-        // (Of another people than its world's first: drawn in their own people's figure.)
-        ...(of && of.kind > 0 ? { kind: of.kind } : {}),
+        ...(kind > 0 ? { kind } : {}),
         folk: true,
         role: `${tradeWords(occ, child)} of ${plan.name}`,
         page: ref,
       });
-      placed.push(p.id[i]!);
-    }
+      placed.push(id);
+    },
+    drawOne = (id: number): void => {
+      if (!id || drawnIds.has(id)) return;
+      drawnIds.add(id);
+      const i = placeIndexOf(place, id);
+      if (i < 0) return drawDead(id);
+      const at = homeAt(p.house[i]!, h.home[p.house[i]!]!);
+      if (at !== undefined) draw(i, at);
+    },
+    // (An hour's grace past the day it is told for: a plan asked as one is told comes after it, by the place's clock.)
+    since = place.t - DAY - 3600;
+  for (const x of [...(place.fights?.seen ?? []), ...(place.kills?.seen ?? [])]) {
+    if (x.lot === AT.none || x.t < since) continue;
+    drawOne(x.a);
+    drawOne(x.b);
+    for (let k = 0; k + FIGHT_SEEN_STRIDE - 1 < x.seen.length; k += FIGHT_SEEN_STRIDE)
+      drawOne(x.seen[k]!);
   }
   // (A figure no one of the place could be stands as the plan has them, before their door.)
   for (const q of plan.people)
@@ -1114,6 +1173,9 @@ const THOUGHT_SIGN: Readonly<Record<number, string>> = {
   [THOUGHT.parted]: "💔",
   // (A fight seen in the street, U13.)
   [THOUGHT.saw]: "😨",
+  // (A killing seen, and the fear in the street after one, U14.)
+  [THOUGHT.sawKilled]: "😱",
+  [THOUGHT.dread]: "😨",
 };
 /** What one at their work is at, as a sign over their head (Q1): by what they do, and at their trade by their trade. */
 const ACT_SIGN: Readonly<Record<number, string>> = {
@@ -1242,8 +1304,15 @@ export function placeFrame(world: World, town: string, ids: readonly number[]): 
     managed: !!ordersOf(world, town),
     unsettled: place.moves.length / 4 + place.dead.length / 3,
     month: Math.floor(place.t / MONTH),
-    // (When the last fight in its streets began, U13: the page asks for its fights when this changes.)
-    ...(place.fights?.seen.length ? { fought: place.fights.seen.at(-1)!.t } : {}),
+    // (When the last fight in its streets began, U13: the page asks for its fights when this changes. Or killing, U14.)
+    ...(place.fights?.seen.length || place.kills?.seen.length
+      ? {
+          fought: Math.max(
+            place.fights?.seen.at(-1)?.t ?? -Infinity,
+            place.kills?.seen.at(-1)?.t ?? -Infinity,
+          ),
+        }
+      : {}),
     sites: placeSites(world, place)
       .filter((x) => x.inHand)
       .map((x) => ({ lot: x.lot, share: x.share, stopped: x.stopped, raised: x.raised })),
@@ -1781,6 +1850,7 @@ export function placeSince(
     lines.push(`${of(want(HAP.judged), "was", "were")} brought before its justice.`);
   if (want(HAP.madeWork)) lines.push(`${of(want(HAP.madeWork), "work was", "works were")} made.`);
   if (want(HAP.brawl)) lines.push(`${of(want(HAP.brawl), "came to blows", "came to blows")}.`);
+  if (want(HAP.killed)) lines.push(`${of(want(HAP.killed), "was", "were")} killed in the town.`);
   if (want(HAP.stole))
     lines.push(`${of(want(HAP.stole), "stole", "stole")} from other households, in want.`);
   if (want(HAP.caught))
@@ -2379,6 +2449,8 @@ const HAP_WITH: ReadonlySet<number> = new Set([
   HAP.stole,
   HAP.caught,
   HAP.judged,
+  // (U14: `a` the one who killed them, where the town knows who.)
+  HAP.killed,
 ]);
 /**
  * Where the eye can go for a happening of the log (R7): to whom it was of and whom it was with, where they are of the
@@ -2408,7 +2480,18 @@ function logGo(
     const f = place.fights?.seen.find((q) => q.t === x.t && q.a === x.id && q.b === x.a);
     if (f && f.lot !== AT.none) go.push({ id: null, lot: f.lot, words: "Go to where they fought" });
   }
+  // (A killing, U14: to where it happened.)
+  if (x.what === HAP.killed) {
+    const k = place.kills?.seen.find((q) => q.b === x.id);
+    if (k && k.lot !== AT.none) go.push({ id: null, lot: k.lot, words: "Go to where it happened" });
+  }
   return go;
+}
+
+/** U14. The page of the killing one of the town died of (kept: their log's line found it). */
+function killedRef(place: Place, id: number): string {
+  const k = place.kills!.seen.find((q) => q.b === id)!;
+  return placeKillingRef(place.town, k.year, k.j);
 }
 
 export function logSheet(world: World, place: Place, most = 160): PlaceLogSheet {
@@ -2456,12 +2539,14 @@ export function logSheet(world: World, place: Place, most = 160): PlaceLogSheet 
         ref:
           x.what === HAP.brawl
             ? placeFightRef(place.town, x.t, x.id, x.a)
-            : one
-              ? one.ref
-              : (hapRef(place, x) ??
-                (x.what === HAP.gate
-                  ? placeGateRef(place.town)
-                  : placePersonRef(place.town, x.id))),
+            : x.what === HAP.killed && place.kills?.seen.some((q) => q.b === x.id)
+              ? killedRef(place, x.id)
+              : one
+                ? one.ref
+                : (hapRef(place, x) ??
+                  (x.what === HAP.gate
+                    ? placeGateRef(place.town)
+                    : placePersonRef(place.town, x.id))),
         day,
         go: logGo(place, x, index, who, one?.name ?? null),
       });

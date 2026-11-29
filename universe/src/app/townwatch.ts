@@ -58,7 +58,7 @@ export type WatchFlow = {
   letGo(): void;
   /** A kind of story followed (U8; null: let go, the eye led to what is seldomest again). */
   follow(kind: PlaceFollowKind | null): void;
-  /** A fight in the street begun as it is drawn (U13): Drama followed, the eye goes to it at once. */
+  /** A fight in the street begun as it is drawn (U13), or a killing (U14): Drama followed, the eye goes to it at once. */
   fight(f: PlaceFight): void;
   /** Whether nothing out of the way is happening now (U8: what the page's hurried nights wait on). */
   readonly quiet: boolean;
@@ -534,14 +534,15 @@ export function installWatch(d: WatchDeps): WatchFlow {
       tell();
     },
     fight: (f) => {
-      // (Drama followed, and the eye not kept with anyone: to the fight as it begins, with the one whose temper flared.)
+      // (Drama followed, and the eye not kept with anyone: to the fight as it begins, with the one whose temper flared; to
+      // a killing as it happens, U14, with the one who killed.)
       if (!town || kind !== "drama" || stay || free) return;
       lastSight = clock;
       take(
         {
           id: f.a,
           ref: f.ref,
-          title: "a fight in the street",
+          title: f.end === "dead" ? "a killing in the town" : "a fight in the street",
           words: f.words,
           why: f.words,
           lot: f.lot,

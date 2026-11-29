@@ -1134,6 +1134,7 @@ type Exposed = {
     gateFolkTry: PlaceFlow["gateFolkTry"];
     fights: PlaceFlow["fights"];
     fightTry: PlaceFlow["fightTry"];
+    killTry: PlaceFlow["killTry"];
     picking: PlaceFlow["picking"];
   };
   faunaNow?: () => {
@@ -10998,6 +10999,8 @@ async function runPlanetPage(): Promise<void> {
     // (Fights seen on the street, U13.)
     fights: () => placeFlow.fights(),
     fightTry: () => placeFlow.fightTry(),
+    // (A killing brought to now, U14.)
+    killTry: () => placeFlow.killTry(),
     // (The picker's lots lit, U12.)
     picking: () => placeFlow.picking(),
     peoples: () => village.peoplesDrawn(),

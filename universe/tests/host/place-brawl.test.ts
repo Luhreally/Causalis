@@ -33,7 +33,7 @@ import {
   placeFightsOf,
   placeFightsSeen,
 } from "../../src/host/placefight.ts";
-import { logSheet } from "../../src/host/placeplan.ts";
+import { logSheet, placePlan } from "../../src/host/placeplan.ts";
 import { placeChronicle } from "../../src/host/placestory.ts";
 import { inspectPerson, placeInspect } from "../../src/host/placeinspect.ts";
 import {
@@ -212,6 +212,22 @@ test("a fight's onlookers chosen from those near, each by their nature and ties;
     typeof placeFights
   >;
   assert.ok(told.some((x) => x.ref === ref && x.lot === lot && x.seen.length === seen.size));
+  // Drawn by the town's view whoever else is (its plan draws only a share of a great town): the two and those who saw it
+  // are in a plan of 24 people of four homes, after those it draws first, who keep their places.
+  const homes = [...new Set(place.houses.home)]
+      .slice(0, 4)
+      .map((lot) => ({ x: lot, z: 0, yaw: 0, household: null, lot })),
+    small = placePlan(
+      w,
+      { ref: s.ref, name: s.name, homes, people: [] } as unknown as VillagePlan,
+      place,
+      24,
+    ),
+    held = small.placed!;
+  for (const id of [f.a, f.b, ...[...seen.keys()].map((k) => p.id[k]!)])
+    assert.ok(held.includes(id), `${id} drawn`);
+  assert.equal(new Set(held).size, held.length, "none drawn twice");
+  for (const q of small.people) assert.ok(q.home >= 0 && q.home < homes.length);
   // Out of sight: the other of the two struck, where they met nowhere, and none saw it.
   const unseen = fight(w, place, b, a, true);
   assert.equal(unseen.lot, AT.none);

@@ -21,6 +21,7 @@ import {
 } from "./place.ts";
 import { placeDay, placeNamed, placeNames, placeWho, tradeWords } from "./placeplan.ts";
 import { MEMORY_WORDS } from "./placeinspect.ts";
+import { placeDeadKilling } from "./placekilling.ts";
 import { lifeOf } from "../sim/index.ts";
 
 /** The pairing set for a day to come (host/place.ts PROMISED). */
@@ -357,6 +358,8 @@ export function placeDead(world: World, place: Place, id: number): PlaceInspectD
       const w = MEMORY_WORDS[x.thought];
       return { icon: w?.[0] ?? "💭", words: w?.[1] ?? "A memory", size: x.size };
     }),
+    // (The killing they died of, U14: a key to its page.)
+    ...((k) => (k ? { killing: k } : {}))(placeDeadKilling(world, place, id)),
   };
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

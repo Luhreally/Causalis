@@ -1167,6 +1167,8 @@ export class PlaceHud {
         const go = b.go,
           k = el("button", "place-tip-go place-chron-go", "🎯 Go to");
         k.setAttribute("aria-label", `Go to it: ${b.words}`);
+        // (With whom it befell, or where: one gone from the town has their household's home. Read by the look tools.)
+        k.dataset.go = go.id !== null ? "with" : "where";
         k.onclick = () => this.onChronicleGo(go);
         keys.append(k);
       }
