@@ -238,16 +238,22 @@ export function naturalPrices(r: PriceRead): { worth: number[]; basis: PriceBasi
     }
     let best = NaN;
     if (!taking || !making) {
-      taking = Array.from({ length: n }, () => []);
-      making = Array.from({ length: n }, () => []);
+      // (Into lists kept from call to call, emptied: none of them is held past it. Each recipe's goods taken, each once, in the
+      // order it first takes them: TAKES, read once of the recipes.)
+      if (TAKING.length !== n) {
+        TAKING = Array.from({ length: n }, () => []);
+        MAKING = Array.from({ length: n }, () => []);
+      } else
+        for (let x = 0; x < n; x++) {
+          TAKING[x]!.length = 0;
+          MAKING[x]!.length = 0;
+        }
+      taking = TAKING;
+      making = MAKING;
       for (const i of r.recipes) {
         const rec = RECIPES[i]!;
         making[rec.output[0]]?.push(i);
-        for (let q = 0; q < rec.inputs.length; q++) {
-          const x = rec.inputs[q]![0];
-          if (inputOf(rec, x) !== undefined && rec.inputs.findIndex((y) => y[0] === x) === q)
-            taking[x]?.push(i);
-        }
+        for (const x of takesOf(i)) taking[x]?.push(i);
       }
     }
     for (const i of taking[g] ?? []) {
@@ -299,6 +305,26 @@ export function naturalPrices(r: PriceRead): { worth: number[]; basis: PriceBasi
         : Math.max(w, CHEAPEST_YEARS * living);
   }
   return { worth, basis };
+}
+
+/** (naturalPrices's recipes by what they take and what they make, kept from call to call.) */
+let TAKING: number[][] = [],
+  MAKING: number[][] = [];
+/** The goods a recipe takes, each once, in the order it first takes them (by its index in RECIPES): read once. */
+const TAKES: (readonly number[] | undefined)[] = [];
+function takesOf(i: number): readonly number[] {
+  let t = TAKES[i];
+  if (!t) {
+    const rec = RECIPES[i]!,
+      out: number[] = [];
+    for (let q = 0; q < rec.inputs.length; q++) {
+      const x = rec.inputs[q]![0];
+      if (inputOf(rec, x) !== undefined && rec.inputs.findIndex((y) => y[0] === x) === q)
+        out.push(x);
+    }
+    TAKES[i] = t = out;
+  }
+  return t;
 }
 
 /** How much of a good a recipe takes, by the first of its inputs that is it (undefined: it takes none). */
