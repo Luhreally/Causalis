@@ -44,8 +44,8 @@ export function fightEl(
       el("p", "place-tip-words", `${killing ? (dead ? "🕯️" : "🔪") : "👊"} ${t.name}`),
       el("p", "place-insp-why", t.words),
     );
-    // (The one killed is gone from the street: their page only.)
-    row.append(keys(t.name, t.ref, dead ? null : { id: t.id, lot: null }));
+    // (The one killed is gone from the street: their page only. One come from another town, U15: their town's.)
+    row.append(keys(t.name, t.ref, dead || t.id < 0 ? null : { id: t.id, lot: null }));
     two.append(row);
   }
   out.push(two);

@@ -55,6 +55,7 @@ import { glossaryEl, helpFootEl } from "./place-guide.ts";
 import { lineChart, linesChart, type ChartOptions } from "./chart.ts";
 import { NO_HOURS, hoursStrip } from "./place-hours.ts";
 import { courtEl, fightEl } from "./place-fight.ts";
+import { neighboursEl, raidEl } from "./place-towns.ts";
 import type { VillagePlan } from "../bridge/index.ts";
 
 export type InspectHeight = "peek" | "half" | "full";
@@ -461,6 +462,29 @@ export class PlaceInspector {
       if (this.title.textContent !== title) this.title.textContent = title;
       if (this.sub.textContent !== x.sub) this.sub.textContent = x.sub;
       this.body.replaceChildren(...courtEl(x, (ref) => this.onInspect(ref)));
+    } else if (x.kind === "neighbours" || x.kind === "raid") {
+      // (Town to town, U15: its neighbours, and a raid met.)
+      this.picture(x);
+      const title =
+        x.kind === "neighbours" && x.opened
+          ? `${x.opened.icon} ${x.opened.name}`
+          : `${x.icon} ${x.name}`;
+      if (this.title.textContent !== title) this.title.textContent = title;
+      const sub =
+        x.kind === "neighbours" && x.opened
+          ? `${x.opened.standingWords} · ${x.opened.where}`
+          : x.sub;
+      if (this.sub.textContent !== sub) this.sub.textContent = sub;
+      this.body.replaceChildren(
+        ...(x.kind === "neighbours"
+          ? neighboursEl(x, (ref) => this.onInspect(ref))
+          : raidEl(
+              x,
+              (ref) => this.onInspect(ref),
+              (g) => this.onGoFor(g),
+              this.orders ? (type, args) => this.onOrder(type, args) : null,
+            )),
+      );
     } else if (x.kind === "pick") this.pickPage(x);
     else if (x.kind === "furnish") this.furnishPage(x);
     else this.lot(x);

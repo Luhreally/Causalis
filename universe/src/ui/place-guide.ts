@@ -256,6 +256,16 @@ export const LESSONS: readonly Lesson[] = [
     ways: ALL,
   },
   {
+    // (U15: town to town, read off the world; raiders seen coming and answered; a brawl at the market.)
+    id: "neighbours",
+    title: "Your neighbours",
+    words:
+      "🗺️ Neighbours, under 🏘️ Town, lists the towns near this one as the world reckons them: at war, at feud, rivals, bound, trading or at peace, and why. Raiders are seen coming up the road; the town raises its alarm, and you can shut the gate, stand it to arms, post them at the walls. On a day a caravan comes from a town it stands against, blows may come at the market.",
+    show: '.place-tab[data-tab="town"], .place-menu-key',
+    first: "Open 🏘️ Town at the foot first, then Neighbours.",
+    ways: ALL,
+  },
+  {
     id: "inside",
     title: "Look inside",
     words: "On a building's page, Inside ▸ shows its rooms and who is in them.",
@@ -267,10 +277,10 @@ export const LESSONS: readonly Lesson[] = [
     id: "town",
     title: "The town's own pages",
     words:
-      "🏘️ Town at the foot lists the town's own pages: below ground, its legends, its gate, its bound, its faith, what it lives on, its works and orders, its beasts, its court, its history. Each is a tap away.",
+      "🏘️ Town at the foot lists the town's own pages: below ground, its legends, its gate, its neighbours, its bound, its faith, what it lives on, its works and orders, its beasts, its court, its history. Each is a tap away.",
     wordsBy: {
       watch:
-        "The town's own pages, in ≡: below ground, its legends, its gate, its bound, its faith, what it lives on, its works and orders, its beasts, its history. Each is a tap away.",
+        "The town's own pages, in ≡: below ground, its legends, its gate, its neighbours, its bound, its faith, what it lives on, its works and orders, its beasts, its history. Each is a tap away.",
     },
     show: '.place-tab[data-tab="town"], .place-menu-key',
     first:

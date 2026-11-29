@@ -2,7 +2,7 @@
 // (those of the homes the plan draws, household by household, as many as the eye is given), and where each of them is
 // tick by tick. Asking brings the place to the world's moment (host/place.ts advancePlace): the place is kept beside
 // the world and is no part of its history, so asking moves nothing of it.
-import { DAY, MONTH, YEAR, hashString, type Ref, type World } from "../kernel/index.ts";
+import { DAY, HOUR, MONTH, YEAR, hashString, type Ref, type World } from "../kernel/index.ts";
 import { cradleTongue, personName, tongueName, tonguePersonName } from "../gen/index.ts";
 import {
   CIVICS,
@@ -45,6 +45,8 @@ import {
   placeGateRef,
   placeFightRef,
   placeKillingRef,
+  placeFrayRef,
+  placeRaidRef,
   PEOPLE_GROUPS,
   PEOPLE_ONLY,
   PEOPLE_SORTS,
@@ -151,6 +153,18 @@ import { HOUR_WORDS, OWN_NAMES, OWN_WORDS, hourNow } from "./placehours.ts";
 
 /** How many numbers each who saw a fight or a killing is kept in, the first their number (host/placefight.ts SEEN_STRIDE). */
 const FIGHT_SEEN_STRIDE = 8;
+/**
+ * Fights of the town's told by other readings (U15: raiders met and brawls at the market, host/placeneighbours.ts), so the
+ * plan draws their people too, as it does its own fights' (none: absent, or town to town not lived).
+ */
+export const PLAN_FIGHTS: {
+  of:
+    | ((
+        world: World,
+        place: Place,
+      ) => readonly { a: number; b: number; at: number; seen: readonly { id: number }[] }[])
+    | null;
+} = { of: null };
 const TRADE_WORDS = ["child", "forager", "farmer", "herder", "crafter", "trader", "leader"];
 /** What one does for a living, said ("a farmer"; one too old or too young for any: "of the household"). */
 export function tradeWords(occ: number, child: boolean): string {
@@ -667,6 +681,12 @@ export function placePlan(
     for (let k = 0; k + FIGHT_SEEN_STRIDE - 1 < x.seen.length; k += FIGHT_SEEN_STRIDE)
       drawOne(x.seen[k]!);
   }
+  for (const f of PLAN_FIGHTS.of?.(world, place) ?? []) {
+    if (f.at < since) continue;
+    drawOne(f.a);
+    drawOne(f.b);
+    for (const s of f.seen) drawOne(s.id);
+  }
   // (A figure no one of the place could be stands as the plan has them, before their door.)
   for (const q of plan.people)
     if (q.figure && !place.figRef.includes(q.figure)) {
@@ -926,6 +946,27 @@ export function placeNotices(world: World, place: Place): PlaceNotice[] {
       HAP.mustered,
       { lot: AT.square },
     );
+  // (Raiders at the gate, its alarm raised, for the hour they stand there; and a brawl at its market, for an hour: U15.)
+  for (const r of place.towns?.raids ?? [])
+    if (place.t >= r.t && place.t < r.t + HOUR)
+      add(
+        `raid${r.t}`,
+        "🗡️",
+        3,
+        `${r.count} raiders at the gate, come up the road from ${r.from}: the alarm is raised`,
+        HAP.raid,
+        { n: r.count, lot: AT.square, ref: placeRaidRef(place.town, r.party) },
+      );
+  for (const f of place.towns?.frays ?? [])
+    if (place.t >= f.t && place.t < f.t + HOUR)
+      add(
+        `fray${f.t}.${f.party}`,
+        "👊",
+        2,
+        `A brawl at the market with those come from ${place.towns!.called[f.town] ?? "another town"}`,
+        HAP.fray,
+        { n: f.pairs.length, lot: f.lot, ref: placeFrayRef(place.town, f.t, 0, f.party) },
+      );
   // (One of its realm's key figures hurt or sick: their page is the god game's, and the realm's.)
   const who = placeWho(world, place);
   for (let k = 0; k < place.figId.length; k++) {
@@ -1176,6 +1217,8 @@ const THOUGHT_SIGN: Readonly<Record<number, string>> = {
   // (A killing seen, and the fear in the street after one, U14.)
   [THOUGHT.sawKilled]: "😱",
   [THOUGHT.dread]: "😨",
+  // (Raiders at the gate, U15.)
+  [THOUGHT.raided]: "😨",
 };
 /** What one at their work is at, as a sign over their head (Q1): by what they do, and at their trade by their trade. */
 const ACT_SIGN: Readonly<Record<number, string>> = {
@@ -1304,12 +1347,18 @@ export function placeFrame(world: World, town: string, ids: readonly number[]): 
     managed: !!ordersOf(world, town),
     unsettled: place.moves.length / 4 + place.dead.length / 3,
     month: Math.floor(place.t / MONTH),
-    // (When the last fight in its streets began, U13: the page asks for its fights when this changes. Or killing, U14.)
-    ...(place.fights?.seen.length || place.kills?.seen.length
+    // (When the last fight in its streets began, U13: the page asks for its fights when this changes. Or killing, U14; or
+    // raiders seen coming, or a brawl at its market, U15.)
+    ...(place.fights?.seen.length ||
+    place.kills?.seen.length ||
+    place.towns?.raids.length ||
+    place.towns?.frays.length
       ? {
           fought: Math.max(
             place.fights?.seen.at(-1)?.t ?? -Infinity,
             place.kills?.seen.at(-1)?.t ?? -Infinity,
+            place.towns?.raids.at(-1)?.t ?? -Infinity,
+            place.towns?.frays.at(-1)?.t ?? -Infinity,
           ),
         }
       : {}),
@@ -1851,6 +1900,12 @@ export function placeSince(
   if (want(HAP.madeWork)) lines.push(`${of(want(HAP.madeWork), "work was", "works were")} made.`);
   if (want(HAP.brawl)) lines.push(`${of(want(HAP.brawl), "came to blows", "came to blows")}.`);
   if (want(HAP.killed)) lines.push(`${of(want(HAP.killed), "was", "were")} killed in the town.`);
+  // (U15: raiders at the gate, and blows at the market with those come from a town it stands against.)
+  if (want(HAP.raid)) lines.push("Raiders came up the road, and the town raised its alarm.");
+  if (want(HAP.fray))
+    lines.push(
+      `${of(want(HAP.fray), "came to blows", "came to blows")} at the market with those come from another town.`,
+    );
   if (want(HAP.stole))
     lines.push(`${of(want(HAP.stole), "stole", "stole")} from other households, in want.`);
   if (want(HAP.caught))
@@ -2452,6 +2507,32 @@ const HAP_WITH: ReadonlySet<number> = new Set([
   // (U14: `a` the one who killed them, where the town knows who.)
   HAP.killed,
 ]);
+/** U15. The page of a raid met or a brawl at the market a line of the log tells of (null: none kept). */
+export function townsRef(place: Place, x: PlaceHap): string | null {
+  if (x.what === HAP.raid) {
+    const r = place.towns?.raids.find((q) => q.t === x.t);
+    return r ? placeRaidRef(place.town, r.party) : null;
+  }
+  if (x.what === HAP.fray) {
+    // (Its brawl: begun then, with that town's folk, this one of the town at blows in it; one is in one brawl an hour.)
+    const f =
+      place.towns?.frays.find(
+        (q) => q.t === x.t && q.town === x.a && q.pairs.some((pr) => pr.a === x.id),
+      ) ?? place.towns?.frays.find((q) => q.t === x.t);
+    return f
+      ? placeFrayRef(
+          place.town,
+          f.t,
+          Math.max(
+            0,
+            f.pairs.findIndex((q) => q.a === x.id),
+          ),
+          f.party,
+        )
+      : null;
+  }
+  return null;
+}
 /**
  * Where the eye can go for a happening of the log (R7): to whom it was of and whom it was with, where they are of the
  * town still; to where it happened, where its telling keeps it (a work made or a masterwork: `a`, its lot; a crew put to a
@@ -2485,6 +2566,13 @@ function logGo(
     const k = place.kills?.seen.find((q) => q.b === x.id);
     if (k && k.lot !== AT.none) go.push({ id: null, lot: k.lot, words: "Go to where it happened" });
   }
+  // (A brawl at the market, U15: to the market; raiders coming, to the square, where the road comes in.)
+  if (x.what === HAP.fray) {
+    const f = place.towns?.frays.find((q) => q.t === x.t);
+    if (f) go.push({ id: null, lot: f.lot, words: "Go to the market" });
+  }
+  if (x.what === HAP.raid)
+    go.push({ id: null, lot: AT.square, words: "Go to the square, where the road comes in" });
   return go;
 }
 
@@ -2541,12 +2629,14 @@ export function logSheet(world: World, place: Place, most = 160): PlaceLogSheet 
             ? placeFightRef(place.town, x.t, x.id, x.a)
             : x.what === HAP.killed && place.kills?.seen.some((q) => q.b === x.id)
               ? killedRef(place, x.id)
-              : one
-                ? one.ref
-                : (hapRef(place, x) ??
-                  (x.what === HAP.gate
-                    ? placeGateRef(place.town)
-                    : placePersonRef(place.town, x.id))),
+              : (x.what === HAP.raid || x.what === HAP.fray) && townsRef(place, x)
+                ? townsRef(place, x)!
+                : one
+                  ? one.ref
+                  : (hapRef(place, x) ??
+                    (x.what === HAP.gate
+                      ? placeGateRef(place.town)
+                      : placePersonRef(place.town, x.id))),
         day,
         go: logGo(place, x, index, who, one?.name ?? null),
       });

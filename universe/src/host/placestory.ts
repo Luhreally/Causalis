@@ -55,6 +55,7 @@ import {
   placeNamed,
   placeRarity,
   placeWho,
+  townsRef,
 } from "./placeplan.ts";
 import { ORDERED } from "./placewatch.ts";
 
@@ -149,6 +150,9 @@ const ICONS: Readonly<Record<number, string>> = {
   [HAP.gate]: "🚪",
   [HAP.inspired]: "✨",
   [HAP.killed]: "🔪",
+  // (Raiders seen coming up the road, and blows at the market with those come from another town: U15.)
+  [HAP.raid]: "🗡️",
+  [HAP.fray]: "👊",
 };
 const iconOf = (what: number): string => ICONS[what] ?? (hapIsDeath(what) ? "⚰️" : "👁");
 /** Each kind of thread, in a sign. */
@@ -867,11 +871,13 @@ export function placeChronicle(world: World, place: Place, day?: number): PlaceC
           ? placeFightRef(place.town, x.t, x.id, x.a)
           : x.what === HAP.killed && place.kills?.seen.some((q) => q.b === x.id)
             ? killedRef(place, x.id)
-            : i >= 0
-              ? c.who(i).ref
-              : named
-                ? placePersonRef(place.town, x.id)
-                : hapRef(place, x),
+            : (x.what === HAP.raid || x.what === HAP.fray) && townsRef(place, x)
+              ? townsRef(place, x)!
+              : i >= 0
+                ? c.who(i).ref
+                : named
+                  ? placePersonRef(place.town, x.id)
+                  : hapRef(place, x),
       go:
         i >= 0
           ? { id: x.id, lot: null }

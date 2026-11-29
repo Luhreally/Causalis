@@ -538,11 +538,22 @@ export function installWatch(d: WatchDeps): WatchFlow {
       // a killing as it happens, U14, with the one who killed.)
       if (!town || kind !== "drama" || stay || free) return;
       lastSight = clock;
+      // (Raiders seen coming, U15: with the first who gathers toward the gate, at the square where the road comes in.)
+      const id = f.raid
+        ? (f.seen.find((s) => s.does === "guard" || s.does === "watch") ?? f.seen[0])?.id
+        : f.a;
+      if (id === undefined) return;
       take(
         {
-          id: f.a,
+          id,
           ref: f.ref,
-          title: f.end === "dead" ? "a killing in the town" : "a fight in the street",
+          title: f.raid
+            ? "raiders at the gate"
+            : f.visitor
+              ? "a brawl at the market"
+              : f.end === "dead"
+                ? "a killing in the town"
+                : "a fight in the street",
           words: f.words,
           why: f.words,
           lot: f.lot,

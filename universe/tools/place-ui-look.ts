@@ -1381,8 +1381,8 @@ for (const view of [
       await page.waitForTimeout(400);
       say(`the town's pages: ${(await text(".place-insp-body")).slice(0, 300)}`);
       check(
-        (await shown(".place-town-row")) === 11,
-        `the Town key lists the town's eight pages, its levels, its court and its history (${await shown(".place-town-row")})`,
+        (await shown(".place-town-row")) === 12,
+        `the Town key lists the town's eight pages, its levels, its neighbours, its court and its history (${await shown(".place-town-row")})`,
       );
       if (phone)
         check(
@@ -1965,6 +1965,244 @@ for (const view of [
         await k(`globalThis.causalis.rig.flyTo(${JSON.stringify(eyeWas)}, 0.2)`);
         await page.waitForTimeout(600);
       } else say("no one of the town could kill or be killed in a day: no killing drawn");
+      await press(`.place-pace[data-pace="${paceWas}"]`, "the pace as it was");
+    }
+    // Town to town (U15): its neighbours from the Town key, a row each, one opened on what stands between them, Back to the
+    // list and to the town's pages; raiders brought to its gate by the look hook (its land is seldom risen), seen coming up
+    // the road with the town's alarm (its alert chip, those about doing by their nature: signs over their heads), its page
+    // from the alert with the answers open to it, each key a fingertip, Back; a brawl at the market brought to now with
+    // those come from the town it stands worst with, drawn at the market, its page from a tap on one in it, Back; nothing
+    // over anything.
+    {
+      type Fights = {
+        told: number;
+        drawn: number;
+        figures: number;
+        onScreen: { ref: string; x: number; y: number }[];
+        signs: { k: number; sign: string }[];
+        where: { x: number; z: number }[];
+        ms: number;
+        frames: number;
+      };
+      const fights = () => k<Fights>("globalThis.causalis.place.fights()"),
+        kindNow = () => k<string>('document.querySelector(".place-insp")?.dataset.kind ?? ""'),
+        openedNow = () => k<string | null>("globalThis.causalis.place.state().inspected.ref"),
+        keySizes = () =>
+          k<number[]>(
+            `[...document.querySelectorAll(".place-insp .place-tip-open, .place-insp .place-tip-go, .place-insp .place-raid-key, .place-insp .place-nb-town, .place-insp .place-nb-all")].filter((b) => b.getBoundingClientRect().width > 0).map((b) => Math.min(b.getBoundingClientRect().width, b.getBoundingClientRect().height))`,
+          ),
+        gateFolk = () =>
+          k<{ visits: number; drawn: number; onScreen: { ref: string; x: number; y: number }[] }>(
+            "globalThis.causalis.place.gateFolk()",
+          ),
+        paceWas = await k<string>('document.querySelector(".place-pace.on")?.dataset.pace ?? "0"');
+      // Its neighbours, from the Town key.
+      await k("globalThis.causalis.place.inspect(null)");
+      if (phone) await k('globalThis.causalis.place.inspectHeight("peek")');
+      await page.waitForTimeout(400);
+      await press('.place-tab[data-tab="town"]', "🏘️ Town, for its neighbours");
+      await until(
+        "the town's own pages, for its neighbours",
+        async () => (await kindNow()) === "townpages",
+        8000,
+      );
+      await press('.place-town-row[data-ref^="plcnb:"]', "🗺️ Neighbours, from the town's pages");
+      await until("its neighbours", async () => (await kindNow()) === "neighbours", 8000);
+      if (phone) await k('globalThis.causalis.place.inspectHeight("full")');
+      await page.waitForTimeout(600);
+      const nbWords = await text(".place-insp");
+      say(`neighbours: ${nbWords.slice(0, 400)}`);
+      check(
+        (await shown(".place-nb-row")) >= 1 && nbWords.includes("What the world does not tell"),
+        `its neighbours listed, a row each, and what the world does not tell (${await shown(".place-nb-row")} rows)`,
+      );
+      const nbKeys = await keySizes();
+      check(
+        nbKeys.length > 0 && nbKeys.every((x) => x >= 44),
+        `the neighbours' keys a fingertip each (${nbKeys.map((x) => Math.round(x)).join(", ")})`,
+      );
+      await look("20k11-neighbours", "the town's neighbours, each how it stands to it");
+      if ((await shown(".place-nb-row .place-tip-open")) > 0) {
+        await press(".place-nb-row .place-tip-open", "Open ▸ one of its neighbours");
+        await until(
+          "one neighbour opened",
+          async () => ((await openedNow()) ?? "").includes("|"),
+          8000,
+        );
+        await page.waitForTimeout(500);
+        check(
+          (await shown(".place-nb-between .place-tip")) >= 1 &&
+            (await text(".place-insp")).includes("What stands between them"),
+          "one neighbour opened on what stands between them",
+        );
+        await look("20k12-neighbour", "one neighbour, what stands between them and why");
+        await press(".place-insp-back", "‹ Back to the neighbours");
+        await until(
+          "the neighbours again",
+          async () =>
+            (await kindNow()) === "neighbours" && !((await openedNow()) ?? "").includes("|"),
+          8000,
+        );
+        check((await kindNow()) === "neighbours", "Back from one neighbour comes to the list");
+      }
+      await press(".place-insp-back", "‹ Back from the neighbours");
+      await until("the town's pages again", async () => (await kindNow()) === "townpages", 8000);
+      check(
+        (await kindNow()) === "townpages",
+        "Back from the neighbours comes to the town's pages",
+      );
+      if (phone) await k('globalThis.causalis.place.inspectHeight("peek")');
+      await k("globalThis.causalis.place.inspect(null)");
+      // Raiders brought to the gate: seen coming up the road, the alarm, those about doing by their nature.
+      const eyeWas = await k<unknown>("globalThis.causalis.rig.view");
+      await press('.place-pace[data-pace="60"]', "the minute-a-second pace, to watch raiders come");
+      if (await k<boolean>("globalThis.causalis.place.raidTry()")) {
+        await until(
+          "raiders seen coming",
+          async () => (await gateFolk()).visits > 0 && (await fights()).drawn > 0,
+          12000,
+        );
+        const at = (await fights()).where.at(-1);
+        if (at)
+          await k(
+            `globalThis.causalis.rig.flyTo({ target: { x: ${at.x * 0.1}, y: 0, z: ${at.z * 0.1} }, distance: 14, pitch: -42 }, 0.2)`,
+          );
+        await page.waitForTimeout(1500);
+        await fights();
+        await page.waitForTimeout(1000);
+        const g = await fights(),
+          folk = await gateFolk(),
+          each = g.ms / Math.max(1, g.frames);
+        say(
+          `raid: ${folk.drawn} come drawn, ${g.figures} of the town in its alarm, signs ${g.signs.map((s) => s.sign).join("")}, ${each.toFixed(3)} ms a frame`,
+        );
+        check(folk.drawn > 0, `the raiders drawn coming up the road (${folk.drawn})`);
+        check(
+          g.signs.some((s) => ["😱", "😨", "👀", "🛡️"].includes(s.sign)),
+          "those about do by their nature, a sign over each",
+        );
+        check(each < 0.15, `posing the alarm is cheap (${each.toFixed(3)} ms a frame)`);
+        const chip = await k<boolean>(`!!document.querySelector('.place-alert[data-key^="raid"]')`);
+        check(chip, "the town's alert says raiders are at the gate");
+        await look("20k13-raid", "raiders at the gate, the town's alarm");
+        // Its page, from the alert where it stands, else as the Log opens it.
+        const ref = await k<string | null>(
+          '(globalThis.causalis.place.state().told?.notices ?? []).find((n) => n.key.startsWith("raid"))?.ref ?? null',
+        );
+        if (ref) await k(`globalThis.causalis.place.inspect(${JSON.stringify(ref)})`);
+        else await k(`globalThis.causalis.place.inspect(${JSON.stringify(`plcnb:${town.ref}`)})`);
+        await until(
+          "the raid's page",
+          async () => (await kindNow()) === "raid" || (await kindNow()) === "neighbours",
+          8000,
+        );
+        if (
+          (await kindNow()) === "neighbours" &&
+          (await shown(".place-nb-met-row .place-tip-open")) > 0
+        )
+          await press(".place-nb-met-row .place-tip-open", "Open ▸ the raid, from the neighbours");
+        await until("the raid's page", async () => (await kindNow()) === "raid", 8000);
+        if (phone) await k('globalThis.causalis.place.inspectHeight("full")');
+        await page.waitForTimeout(600);
+        const words = await text(".place-insp");
+        check(
+          words.includes("The alarm") &&
+            words.includes("Your answers") &&
+            /Shut the gate|The gate is shut/.test(words),
+          "its page says the alarm and the answers open to it",
+        );
+        check(
+          (await shown(".place-raid-answer")) === 4,
+          `its four answers, each a row (${await shown(".place-raid-answer")})`,
+        );
+        const keys = await keySizes();
+        check(
+          keys.length > 0 && keys.every((x) => x >= 44),
+          `its keys a fingertip each (${keys.map((x) => Math.round(x)).join(", ")})`,
+        );
+        await look("20k14-raid-page", "the raid's page: the alarm, the answers");
+        await press(".place-insp-back", "‹ Back from the raid's page");
+        await until(
+          "the raid's page closed by Back",
+          async () => !((await openedNow()) ?? "").startsWith("plcrd:"),
+          8000,
+        );
+        check(!((await openedNow()) ?? "").startsWith("plcrd:"), "Back from the raid's page");
+        if (phone) await k('globalThis.causalis.place.inspectHeight("peek")');
+        await k("globalThis.causalis.place.inspect(null)");
+      } else say("town to town is not lived here: no raiders brought");
+      // A brawl at the market, with those come from the town it stands worst with.
+      if (await k<boolean>("globalThis.causalis.place.frayTry()")) {
+        await until(
+          "a brawl at the market drawn",
+          async () =>
+            (await fights()).onScreen.some((s) => s.ref.startsWith("plcmb:")) ||
+            (await fights()).signs.some((s) => s.sign === "💢"),
+          12000,
+        );
+        const at = (await fights()).where.at(-1);
+        if (at)
+          await k(
+            `globalThis.causalis.rig.flyTo({ target: { x: ${at.x * 0.1}, y: 0, z: ${at.z * 0.1} }, distance: 9, pitch: -48 }, 0.2)`,
+          );
+        await page.waitForTimeout(1200);
+        await fights();
+        await page.waitForTimeout(1000);
+        const g = await fights(),
+          each = g.ms / Math.max(1, g.frames);
+        say(
+          `brawl at the market: ${g.drawn} drawn, ${g.figures} figures, signs ${g.signs.map((s) => s.sign).join("")}, ${each.toFixed(3)} ms a frame`,
+        );
+        check(
+          g.signs.some((s) => s.sign === "💢"),
+          "a sign over the one of the town at blows",
+        );
+        check((await gateFolk()).drawn > 0, "those come from the other town drawn at the market");
+        await look("20k15-fray", "a brawl at the market with those come from another town");
+        const W = await k<number>("innerWidth"),
+          H = await k<number>("innerHeight"),
+          one = g.onScreen.find(
+            (s) =>
+              s.ref.startsWith("plcmb:") && s.x > 50 && s.x < W - 50 && s.y > 150 && s.y < H - 200,
+          );
+        if (one) {
+          await tap(one.x, one.y);
+          await until(
+            "the brawl's page from a tap on one in it",
+            async () => ((await openedNow()) ?? "").startsWith("plcmb:"),
+            8000,
+          );
+          check(
+            (await kindNow()) === "fight",
+            "a tap on one at blows at the market opens its page",
+          );
+          if (phone) await k('globalThis.causalis.place.inspectHeight("full")');
+          await page.waitForTimeout(600);
+          const words = await text(".place-insp");
+          check(
+            words.includes("A brawl at the market") && words.includes("What it cost"),
+            "its page says who, where, what it cost",
+          );
+          const keys = await keySizes();
+          check(
+            keys.length > 0 && keys.every((x) => x >= 44),
+            `its keys a fingertip each (${keys.map((x) => Math.round(x)).join(", ")})`,
+          );
+          await look("20k16-fray-page", "a brawl at the market's page");
+          await press(".place-insp-back", "‹ Back from the brawl's page");
+          await until(
+            "the brawl's page closed by Back",
+            async () => !((await openedNow()) ?? "").startsWith("plcmb:"),
+            8000,
+          );
+          check(!((await openedNow()) ?? "").startsWith("plcmb:"), "Back from the brawl's page");
+        } else
+          problems.push(`${view.name}: no one at blows at the market stood on the screen to tap`);
+        if (phone) await k('globalThis.causalis.place.inspectHeight("peek")');
+        await k("globalThis.causalis.place.inspect(null)");
+      } else say("no market in this town, or town to town not lived: no brawl brought");
+      await k(`globalThis.causalis.rig.flyTo(${JSON.stringify(eyeWas)}, 0.2)`);
+      await page.waitForTimeout(600);
       await press(`.place-pace[data-pace="${paceWas}"]`, "the pace as it was");
     }
     // Its history (U9): from the Town key's pages and from ≡, Back to the pages each way; its six charts drawn and named,

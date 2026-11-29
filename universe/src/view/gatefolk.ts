@@ -43,6 +43,8 @@ export type GateFolkPose = {
   z: number;
   yaw: number;
   walking: boolean;
+  /** What their arms and legs are about where they stand (U15: "brawl", one come at blows at the market; null: nothing). */
+  task: string | null;
   /** How much of them is drawn (0 gone … 1 whole). */
   size: number;
   /** Their party's place in the list set, its kind, and who they are in it. */
@@ -77,6 +79,26 @@ function along(w: Way, s: number, out: { x: number; z: number; yaw: number }): v
   if (b.x !== a.x || b.z !== a.z) out.yaw = Math.atan2(b.x - a.x, b.z - a.z);
 }
 
+/**
+ * Where the town's road comes in at its edge (m), where it is first seen on it, and a little within it (U15: where raiders
+ * stand at its edge, and where the town gathers against them): each clear of every wall and of the water.
+ */
+export function gateOf(plan: VillagePlan): { edge: Point; out: Point; within: Point } {
+  const ground = villageGround(plan),
+    r = plan.road,
+    far = Math.hypot(r.x, r.z) || 1,
+    ux = r.x / far,
+    uz = r.z / far,
+    edge = ground.homesReach,
+    out = { x: ux * Math.min(far, edge + ROAD_OUT), z: uz * Math.min(far, edge + ROAD_OUT) },
+    gate = { x: ux * (edge + 2), z: uz * (edge + 2) },
+    within = { x: ux * Math.max(4, edge - 8), z: uz * Math.max(4, edge - 8) };
+  keepOut(ground, out, REACH);
+  keepOut(ground, gate, REACH);
+  keepOut(ground, within, REACH);
+  return { edge: gate, out, within };
+}
+
 export class GateFolk {
   private readonly plan: VillagePlan;
   private visits: readonly PlaceVisit[] = [];
@@ -103,17 +125,7 @@ export class GateFolk {
 
   /** Where the road comes in at the town's edge, and where on it a party is first seen (m). */
   private road(): { edge: Point; out: Point } {
-    const ground = villageGround(this.plan),
-      r = this.plan.road,
-      far = Math.hypot(r.x, r.z) || 1,
-      ux = r.x / far,
-      uz = r.z / far,
-      edge = ground.homesReach,
-      out = { x: ux * Math.min(far, edge + ROAD_OUT), z: uz * Math.min(far, edge + ROAD_OUT) },
-      gate = { x: ux * (edge + 2), z: uz * (edge + 2) };
-    keepOut(ground, out, REACH);
-    keepOut(ground, gate, REACH);
-    return { edge: gate, out };
+    return gateOf(this.plan);
   }
 
   /** Where a lot's door stands on its street (bridge/streets.ts streetDoor), as the place's own people go to it. */
@@ -226,6 +238,7 @@ export class GateFolk {
           z: 0,
           yaw: 0,
           walking: false,
+          task: null,
           size: 0,
           visit: 0,
           kind: "",
@@ -236,6 +249,7 @@ export class GateFolk {
         // (Walking out, the other way; standing, facing the way they came in by.)
         p.yaw = t >= leave && !goneIn && walking ? at.yaw + Math.PI : at.yaw;
         p.walking = walking;
+        p.task = null;
         p.size = size;
         p.visit = visit;
         p.kind = v.kind;

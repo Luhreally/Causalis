@@ -86,6 +86,7 @@ import { bondWords, placeBound } from "./placebound.ts";
 import { placeFaith } from "./placefaith.ts";
 import { placeFightPage, placeFightsOf } from "./placefight.ts";
 import { placeCourt, placeKillingPage, placeKillingsOf } from "./placekilling.ts";
+import { placeFrayPage, placeNeighbours, placeRaidPage } from "./placeneighbours.ts";
 import {
   ACT,
   AT,
@@ -221,6 +222,8 @@ export const MEMORY_WORDS: Readonly<Record<number, readonly [string, string]>> =
   // (A killing seen, and the fear in the street after one, U14.)
   [THOUGHT.sawKilled]: ["😱", "Saw one of the town killed"],
   [THOUGHT.dread]: ["😨", "Afraid in the street, after a killing"],
+  // (Raiders seen coming up the road, U15.)
+  [THOUGHT.raided]: ["😨", "Afraid, raiders at the gate"],
 };
 /** What each way one lives that bears on a mood is, said short, with its sign (host/place.ts COND). */
 const COND_WORDS: Readonly<Record<number, readonly [string, string]>> = {
@@ -1214,6 +1217,11 @@ export function placeInspect(world: World, town: string, ref: string): PlaceInsp
   // (A killing in the town, U14: plckl:<town>:<year>:<which of the year's>; and the town's court. Read only.)
   if (ref.startsWith("plckl:")) return placeKillingPage(world, place, ref);
   if (ref.startsWith("plcju:")) return placeCourt(world, place);
+  // (Town to town, U15: its neighbours, plcnb:<town>[|<one of them>]; a raid met, plcrd:<town>:<its party>; a brawl at its
+  // market, plcmb:<town>:<when>:<the pair>. Read only.)
+  if (ref.startsWith("plcnb:")) return placeNeighbours(world, place, ref);
+  if (ref.startsWith("plcrd:")) return placeRaidPage(world, place, ref);
+  if (ref.startsWith("plcmb:")) return placeFrayPage(world, place, ref);
   if (ref.startsWith("plcq:")) {
     const id = Number(ref.slice(ref.lastIndexOf(":") + 1)),
       x = Number.isInteger(id) ? inspectPerson(world, place, id) : null;

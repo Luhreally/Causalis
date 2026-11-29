@@ -67,6 +67,13 @@ if (argv[0] === "--child") {
       (m: { placeKillingsOn?: (on: boolean) => void }) => m.placeKillingsOn?.(false),
       () => undefined,
     );
+  // (PLACE_TOWNS=off: nothing of town to town lived in the town (raiders' alarm, brawls at the market, feuds' grudges), as
+  // before U15. A tree before U15 has no such module, and runs so anyway.)
+  if (process.env.PLACE_TOWNS === "off")
+    await at("/src/host/placeneighbours.ts").then(
+      (m: { placeTownsOn?: (on: boolean) => void }) => m.placeTownsOn?.(false),
+      () => undefined,
+    );
   // (Strides set otherwise: PLACE_STRIDES=light,folk.)
   if (process.env.PLACE_STRIDES)
     place.placeStrides?.(...process.env.PLACE_STRIDES.split(",").map(Number));
