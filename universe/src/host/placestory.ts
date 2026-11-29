@@ -14,6 +14,7 @@ import { DAY, HOUR, type World } from "../kernel/index.ts";
 import {
   PLACE_FOLLOW,
   placeChronicleRef,
+  placeFightRef,
   placePersonRef,
   type PlaceBeat,
   type PlaceChronicle,
@@ -848,7 +849,15 @@ export function placeChronicle(world: World, place: Place, day?: number): PlaceC
       t: x.t,
       icon: iconOf(x.what),
       words: `${logBeat(c, x, k).words}.`,
-      ref: i >= 0 ? c.who(i).ref : named ? placePersonRef(place.town, x.id) : hapRef(place, x),
+      // (Blows, to their own page, U13: who saw them and what they cost.)
+      ref:
+        x.what === HAP.brawl
+          ? placeFightRef(place.town, x.t, x.id, x.a)
+          : i >= 0
+            ? c.who(i).ref
+            : named
+              ? placePersonRef(place.town, x.id)
+              : hapRef(place, x),
       go:
         i >= 0
           ? { id: x.id, lot: null }

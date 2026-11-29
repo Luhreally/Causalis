@@ -149,6 +149,17 @@ type Drawn = { moment: Moment; size: number; stride: number };
 
 export class PlaceBodies implements PosedHook {
   readonly downed = new Set<number>();
+  /**
+   * What is drawn over them after they are posed where the place has them (U13: a fight in the street and those who see
+   * it, view/placefight.ts), each frame; null: nothing.
+   */
+  after:
+    | ((
+        drawn: { moment: Moment; size: number; stride: number }[],
+        presence: Map<string, Presence>,
+        clock: number,
+      ) => void)
+    | null = null;
   /** The plan's people by who they are in the place (null: not of it, one of the plan's own). */
   readonly ids: readonly (number | null)[];
   frame: PlaceFrame | null = null;
@@ -675,6 +686,7 @@ export class PlaceBodies implements PosedHook {
         p.stride = this.strides[i]!;
       }
     }
+    this.after?.(drawn, presence, clock);
   }
 }
 

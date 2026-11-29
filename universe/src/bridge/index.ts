@@ -707,6 +707,17 @@ export type {
   PlaceOverlayKind,
   PlaceOverlayLot,
 } from "./placeinspect.ts";
+// (A fight seen in a town's street, U13.)
+export {
+  PLACE_FIGHT_DOES,
+  PLACE_FIGHT_ENDS,
+  placeFightRef,
+  type PlaceFight,
+  type PlaceFightDoes,
+  type PlaceFightEnd,
+  type PlaceFightWitness,
+  type PlaceInspectFight,
+} from "./placefight.ts";
 export {
   PLACE_MODES,
   PLACE_FOLLOW,

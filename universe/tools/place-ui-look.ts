@@ -1700,6 +1700,92 @@ for (const view of [
         await page.waitForTimeout(600);
       } else say("no party comes to the gate in these days: none drawn");
     }
+    // Fights seen on the street (U13): the town's clock run at a day a second till blows come, then the latest of them
+    // begun again now (the view's own: the place untouched) at a minute a second; the two drawn fighting where they are,
+    // those who saw it about them, a sign over each head, cheap a frame; a tap on the two opens the fight's page, its
+    // rows each a key a fingertip; Back closes it; nothing over anything.
+    {
+      type Fights = {
+        told: number;
+        drawn: number;
+        figures: number;
+        onScreen: { ref: string; x: number; y: number }[];
+        signs: { k: number; sign: string }[];
+        where: { x: number; z: number }[];
+        ms: number;
+        frames: number;
+      };
+      const fights = () => k<Fights>("globalThis.causalis.place.fights()"),
+        kindNow = () => k<string>('document.querySelector(".place-insp")?.dataset.kind ?? ""'),
+        openedNow = () => k<string | null>("globalThis.causalis.place.state().inspected.ref"),
+        paceWas = await k<string>('document.querySelector(".place-pace.on")?.dataset.pace ?? "0"');
+      await k("globalThis.causalis.place.inspect(null)");
+      if (phone) await k('globalThis.causalis.place.inspectHeight("peek")');
+      const eyeWas = await k<unknown>("globalThis.causalis.rig.view");
+      if ((await fights()).told === 0) {
+        await press('.place-pace[data-pace="86400"]', "the day-a-second pace, for blows to come");
+        await until("blows in the town's streets", async () => (await fights()).told > 0, 25000);
+      }
+      await press('.place-pace[data-pace="60"]', "the minute-a-second pace, to watch a fight");
+      if (await k<boolean>("globalThis.causalis.place.fightTry()")) {
+        await until("a fight drawn", async () => (await fights()).drawn > 0, 8000);
+        const spot = (await fights()).where[0];
+        if (spot)
+          await k(
+            `globalThis.causalis.rig.flyTo({ target: { x: ${spot.x * 0.1}, y: 0, z: ${spot.z * 0.1} }, distance: 9, pitch: -48 }, 0.2)`,
+          );
+        await page.waitForTimeout(1200);
+        await fights();
+        await page.waitForTimeout(1000);
+        const g = await fights(),
+          each = g.ms / Math.max(1, g.frames);
+        say(
+          `fights: ${g.drawn} drawn of ${g.told} told, ${g.figures} figures in it, signs ${g.signs.map((s) => s.sign).join("")}, ${each.toFixed(3)} ms a frame to pose`,
+        );
+        check(
+          g.drawn > 0 && g.figures >= 2,
+          `a fight drawn where it happens (${g.figures} figures)`,
+        );
+        check(
+          g.signs.some((s) => s.sign === "💢"),
+          "a sign over the two who fight",
+        );
+        check(each < 0.15, `posing a fight is cheap (${each.toFixed(3)} ms a frame)`);
+        await look("20k6-fight", "a fight in the street, those who saw it about it");
+        const W = await k<number>("innerWidth"),
+          H = await k<number>("innerHeight"),
+          one = g.onScreen.find((s) => s.x > 50 && s.x < W - 50 && s.y > 150 && s.y < H - 200);
+        if (one) {
+          await tap(one.x, one.y);
+          await until(
+            "a fight's page from a tap on the two",
+            async () => ((await openedNow()) ?? "").startsWith("plcbr:"),
+            8000,
+          );
+          check((await kindNow()) === "fight", "a tap on the two fighting opens the fight's page");
+          if (phone) await k('globalThis.causalis.place.inspectHeight("full")');
+          await page.waitForTimeout(600);
+          check(
+            (await text(".place-insp")).includes("Who saw it") &&
+              (await text(".place-insp")).includes("What it cost"),
+            "its page says who saw it and what it cost",
+          );
+          await look("20k7-fight-page", "a fight's page, from a tap on the two");
+          await press(".place-insp-back", "‹ Back from the fight's page");
+          await until(
+            "the fight's page closed by Back",
+            async () => !((await openedNow()) ?? "").startsWith("plcbr:"),
+            8000,
+          );
+          check(!((await openedNow()) ?? "").startsWith("plcbr:"), "Back from the fight's page");
+          if (phone) await k('globalThis.causalis.place.inspectHeight("peek")');
+        } else
+          problems.push(`${view.name}: neither of the two fighting stood on the screen to tap`);
+        await k(`globalThis.causalis.rig.flyTo(${JSON.stringify(eyeWas)}, 0.2)`);
+        await page.waitForTimeout(600);
+      } else say("no blows came in these days: no fight drawn");
+      await press(`.place-pace[data-pace="${paceWas}"]`, "the pace as it was");
+    }
     // Its history (U9): from the Town key's pages and from ≡, Back to the pages each way; its six charts drawn and named,
     // the axis in words; a range key draws another range in the page's place; an order just given in its ledger, with its
     // day; every key a fingertip, nothing over anything.

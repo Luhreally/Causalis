@@ -42,6 +42,8 @@ const SHEETS = ["people", "stocks", "work", "build", "dangers", "log"],
     "desk",
     "chronicle",
     "history",
+    // (A fight seen in the street, U13.)
+    "fight",
   ];
 
 test("every sheet, tab and page has its own words: what it is, and what you can do", (t) => {
@@ -112,6 +114,9 @@ test("the game's words: each in one plain line, A to Z, opened at any; a help pa
     "chronicle",
     "history",
     "ledger",
+    "fight",
+    "saw",
+    "thewatch",
   ])
     assert.ok(
       GLOSSARY.some((g) => g.key === word),

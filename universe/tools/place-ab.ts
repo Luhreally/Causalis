@@ -54,6 +54,13 @@ if (argv[0] === "--child") {
   const from = Number(from0 ?? 0) + Number(process.env.PLACE_FROM ?? 0);
   if (from > 0) w.runTo(w.now + from * k.DAY);
   if (tiers0 === "off") place.placeTiered?.(false);
+  // (PLACE_FIGHTS=off: fights not seen in the street, blows told at the day's turn as before U13. A tree before U13 has
+  // no such module, and runs so anyway.)
+  if (process.env.PLACE_FIGHTS === "off")
+    await at("/src/host/placefight.ts").then(
+      (m: { placeFightsSeen?: (on: boolean) => void }) => m.placeFightsSeen?.(false),
+      () => undefined,
+    );
   // (Strides set otherwise: PLACE_STRIDES=light,folk.)
   if (process.env.PLACE_STRIDES)
     place.placeStrides?.(...process.env.PLACE_STRIDES.split(",").map(Number));

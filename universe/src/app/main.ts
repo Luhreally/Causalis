@@ -1132,6 +1132,8 @@ type Exposed = {
     overlaid: PlaceFlow["overlaid"];
     gateFolk: PlaceFlow["gateFolk"];
     gateFolkTry: PlaceFlow["gateFolkTry"];
+    fights: PlaceFlow["fights"];
+    fightTry: PlaceFlow["fightTry"];
     picking: PlaceFlow["picking"];
   };
   faunaNow?: () => {
@@ -10993,6 +10995,9 @@ async function runPlanetPage(): Promise<void> {
     // (Those come to its gate as drawn, U11.)
     gateFolk: () => placeFlow.gateFolk(),
     gateFolkTry: (on?: boolean) => placeFlow.gateFolkTry(on),
+    // (Fights seen on the street, U13.)
+    fights: () => placeFlow.fights(),
+    fightTry: () => placeFlow.fightTry(),
     // (The picker's lots lit, U12.)
     picking: () => placeFlow.picking(),
     peoples: () => village.peoplesDrawn(),

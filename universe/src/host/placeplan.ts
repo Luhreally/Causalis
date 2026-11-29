@@ -42,6 +42,7 @@ import {
   placeLotRef,
   placePersonRef,
   placeGateRef,
+  placeFightRef,
   PEOPLE_GROUPS,
   PEOPLE_ONLY,
   PEOPLE_SORTS,
@@ -1111,6 +1112,8 @@ const THOUGHT_SIGN: Readonly<Record<number, string>> = {
   [THOUGHT.newGear]: "🛠️",
   [THOUGHT.robbed]: "🧺",
   [THOUGHT.parted]: "💔",
+  // (A fight seen in the street, U13.)
+  [THOUGHT.saw]: "😨",
 };
 /** What one at their work is at, as a sign over their head (Q1): by what they do, and at their trade by their trade. */
 const ACT_SIGN: Readonly<Record<number, string>> = {
@@ -1239,6 +1242,8 @@ export function placeFrame(world: World, town: string, ids: readonly number[]): 
     managed: !!ordersOf(world, town),
     unsettled: place.moves.length / 4 + place.dead.length / 3,
     month: Math.floor(place.t / MONTH),
+    // (When the last fight in its streets began, U13: the page asks for its fights when this changes.)
+    ...(place.fights?.seen.length ? { fought: place.fights.seen.at(-1)!.t } : {}),
     sites: placeSites(world, place)
       .filter((x) => x.inHand)
       .map((x) => ({ lot: x.lot, share: x.share, stopped: x.stopped, raised: x.raised })),
@@ -2398,6 +2403,11 @@ function logGo(
         ? x.b
         : null;
   if (lot !== null && lot >= 0) go.push({ id: null, lot, words: `Go to ${lotWords(place, lot)}` });
+  // (Blows seen in the street, U13: to where they were fought.)
+  if (x.what === HAP.brawl) {
+    const f = place.fights?.seen.find((q) => q.t === x.t && q.a === x.id && q.b === x.a);
+    if (f && f.lot !== AT.none) go.push({ id: null, lot: f.lot, words: "Go to where they fought" });
+  }
   return go;
 }
 
@@ -2441,11 +2451,17 @@ export function logSheet(world: World, place: Place, most = 160): PlaceLogSheet 
         told: hapTold(place, x, named),
         many: hapMany(place, x.what, HAP_GRAVE.has(x.what) ? x.a & 255 : 0),
         words: `${one ? one.name : (hapSubject(place, x) ?? gone(x.id) ?? "One of the town")} ${hapTold(place, x, named)}`,
-        // (One gone leads to what took them, where a page tells of it: the battle, the sickness.)
-        ref: one
-          ? one.ref
-          : (hapRef(place, x) ??
-            (x.what === HAP.gate ? placeGateRef(place.town) : placePersonRef(place.town, x.id))),
+        // (One gone leads to what took them, where a page tells of it: the battle, the sickness. Blows, to their own
+        // page, U13: who saw them and what they cost.)
+        ref:
+          x.what === HAP.brawl
+            ? placeFightRef(place.town, x.t, x.id, x.a)
+            : one
+              ? one.ref
+              : (hapRef(place, x) ??
+                (x.what === HAP.gate
+                  ? placeGateRef(place.town)
+                  : placePersonRef(place.town, x.id))),
         day,
         go: logGo(place, x, index, who, one?.name ?? null),
       });

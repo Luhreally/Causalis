@@ -211,6 +211,8 @@ import { placePastQueries } from "./placepast.ts";
 import { placeHoursQueries } from "./placehours.ts";
 import { placeHandQueries } from "./placehand.ts";
 import { placeGateQueries } from "./placevisitors.ts";
+// (Fights seen on the street, U13: loading it is what puts blows off to the hour the two meet.)
+import { placeFightQueries } from "./placefight.ts";
 import { placeOverlayQueries } from "./placeoverlay.ts";
 import { HELD_QUERIES } from "./held.ts";
 import { SEARCH_QUERIES } from "./search.ts";
@@ -1606,6 +1608,8 @@ function planetUniverse(name: string, prior: Prior): Universe {
       ...placeHandQueries(),
       // (The gate answered, and its parties for the view, U11: kept with the place, out of its world's hash.)
       ...placeGateQueries(),
+      // (A town's fights for the view, U13: asked when its frame says one more was fought.)
+      ...placeFightQueries(),
       ...placeOverlayQueries(),
       /** The towns whose levy comes home wounded this year, the most borne first (Phase 55 M226; the look tools). */
       "village.wounded": (world, args) =>

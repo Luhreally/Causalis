@@ -162,6 +162,11 @@ export type PlaceFrame = {
   /** The month of the world's clock its tick stands in: at its turn what is unsettled is told. */
   readonly month: number;
   /**
+   * U13. When the last fight in its streets began (its clock; absent: none kept): the page asks for its fights (place.fights)
+   * when this changes, and never else.
+   */
+  readonly fought?: number;
+  /**
    * Its sites in hand (buildings it was asked to raise, worked by its own people): the lot each stands on, how far it has
    * got (0 … 1), whether it is stopped, and whether all it wants is done here and its land has yet to be told.
    */

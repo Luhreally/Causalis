@@ -236,6 +236,16 @@ export const LESSONS: readonly Lesson[] = [
     ways: RUN,
   },
   {
+    // (U13: blows seen where they happen, those near reacting by their nature and ties.)
+    id: "fight",
+    title: "A fight in the street",
+    words:
+      "When two come to blows it is drawn where they are: those near look on, step back, run, part them or run for the watch, each by their nature and their ties. Tap the two, or the fight's line in the Log, for its page: who saw it and what it cost.",
+    show: '.place-tab[data-tab="log"]',
+    first: "",
+    ways: ALL,
+  },
+  {
     id: "inside",
     title: "Look inside",
     words: "On a building's page, Inside ▸ shows its rooms and who is in them.",

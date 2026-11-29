@@ -444,6 +444,25 @@ export const HELP: Readonly<Record<string, Help>> = {
       "In a town watched, the Drama, Love, A family and Work keys on the bar follow these stories.",
     ],
   },
+  "page:fight": {
+    title: "A fight in the street",
+    what: "Two of the town come to blows: who, where and when, how it ended, who saw it and what each did and made of it, and what it cost them all, the case before the town's justice too.",
+    numbers: [
+      [
+        "Mood",
+        "How much the fight moved each one's mood who saw it: below nought it weighs on them, above it they were glad.",
+      ],
+      [
+        "Thinks the worse",
+        "How far they think the less of one of the two for it, on the way they think of them (−100 to +100).",
+      ],
+    ],
+    can: [
+      "Open ▸ a name: their page.",
+      "🎯 Go to: send the eye to where they fought.",
+      "A tap on two fighting in the street, a fight's line in the Log or the Chronicle, or one on a person's Social tab opens it.",
+    ],
+  },
   "page:history": {
     title: "History",
     what: "How the town has gone: its people, its days of food, their mood, the sick and hurt, those without a roof, and births and deaths, read at each day's turn; and below, the orders given it.",
@@ -562,6 +581,13 @@ export const GLOSSARY: readonly {
     key: "festering",
     word: "Festering",
     line: "A wound gone bad: it worsens without a healer's remedies, and can kill.",
+  },
+  {
+    // (U13.)
+    key: "fight",
+    word: "A fight in the street",
+    line: "Two who cannot abide each other come to blows where they are, those near looking on; tap the fight (👊) for its page.",
+    finds: /fights?|blows/i,
   },
   {
     key: "follow",
@@ -738,6 +764,13 @@ export const GLOSSARY: readonly {
     line: "A lot where a building is going up: how far it has got is on its page.",
   },
   {
+    // (U13.)
+    key: "saw",
+    word: "Those who saw it",
+    line: "Those near a fight: each runs, steps back, watches, steps in or runs for the watch by their nature and ties, and remembers it.",
+    finds: /saw it/i,
+  },
+  {
     key: "take",
     word: "Taking over",
     line: "An order of yours on a matter the head had set: the head leaves it to you from then, and says so in the Log. Give back on their desk returns it.",
@@ -758,6 +791,13 @@ export const GLOSSARY: readonly {
     key: "townpages",
     word: "The town's own pages",
     line: "Pages of the town as a whole: below ground, its legends, its gate, the bound, faith, what it lives on, its works and orders, its beasts, its history.",
+  },
+  {
+    // (U13.)
+    key: "thewatch",
+    word: "The watch",
+    line: "Those standing to arms where a guard's post is given: one who sees a fight may run for them, and they come to part it.",
+    finds: /the watch/i,
   },
   {
     key: "arms",

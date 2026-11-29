@@ -1094,6 +1094,95 @@ export const PLACE_HOOKS: {
   heads: ((place: Place, key: string) => boolean) | null;
 } = { look: null, told: null, heads: null };
 
+/**
+ * U13. What a place reads of fights seen in its streets (host/placefight.ts), set where that is loaded: blows decided at
+ * the day's turn put off to the hour the two are together that day (`blows`: true where it took them), and those put off
+ * fought, at each tick while any waits (`due`). Absent: blows are remembered, told and judged at once at the day's turn,
+ * as before U13; and a place's digest is as it was.
+ */
+export const FIGHT_HOOKS: {
+  blows: ((world: World, place: Place, i: number, j: number) => boolean) | null;
+  due: ((world: World, place: Place) => void) | null;
+} = { blows: null, due: null };
+/**
+ * U13. A fight seen in a town's street, as its place keeps it (host/placefight.ts): when it began (its clock), the two
+ * (their numbers; `a` the one whose temper flared first), and where (a lot; AT.none: out of the town's sight); how long it
+ * went on (seconds), how it ended (placefight.ts FIGHT_END's), the one knocked down (0: none) and when it was stopped
+ * (seconds after it began: parted, or the watch come; its length where neither). Those who saw it, eight numbers each:
+ * who, what they did (PLACE_FIGHT_DOES' place), how soon (seconds), the lot they made for, what they are to the two
+ * (FIGHT_TIE's), what it moved their mood by, whom they think the worse of for it (0: neither; -1: both) and by how much.
+ * And the verdict of the case it brought (the judged line's `b`; -1: none brought).
+ */
+export type PlaceFought = {
+  readonly t: number;
+  readonly a: number;
+  readonly b: number;
+  readonly lot: number;
+  readonly len: number;
+  readonly end: number;
+  readonly down: number;
+  readonly stopped: number;
+  readonly seen: number[];
+  readonly verdict: number;
+};
+/** U13. A place's fights: those put off to the hour the two meet (three numbers each: the two, and from when), those fought. */
+export type PlaceFights = { due: number[]; seen: PlaceFought[] };
+/**
+ * U13. The place's own ways that blows were remembered, told and judged by at the day's turn, for a fight fought when the
+ * two meet (host/placefight.ts); and the lie of its lots, as its walks are reckoned by.
+ */
+export const PLACE_FIGHT_WAYS = {
+  remember: (place: Place, i: number, kind: number, size: number, src = 0): void =>
+    remember(place, i, kind, size, src),
+  reason: (place: Place, a: number, b: number, kind: number, size: number): void =>
+    reason(place, a, b, kind, size),
+  judge: (world: World, place: Place, i: number, j: number): void => judge(world, place, i, j),
+  opinion: (place: Place, i: number, j: number): number =>
+    opinionNow(place, i, j, Math.floor(place.t / DAY)),
+  /** Where a lot's door stands (or its middle, past the doors read; the square its middle), metres from the square. */
+  door: (world: World, place: Place, lot: number): { x: number; z: number } | null => {
+    layLots(world, place);
+    const laid = LAID.get(place);
+    if (lot === AT.square || lot === AT.none) return { x: 0, z: 0 };
+    if (!laid || lot < 0 || lot >= laid.lots) return null;
+    return lot < laid.doorX.length
+      ? { x: laid.doorX[lot]!, z: laid.doorZ[lot]! }
+      : { x: laid.x[lot]!, z: laid.z[lot]! };
+  },
+  /** Where one's own field (a herder's, the pasture) lies, metres from the square (null: its fields not read). */
+  field: (world: World, place: Place, i: number): { x: number; z: number } | null => {
+    layLots(world, place);
+    const laid = LAID.get(place);
+    if (!laid?.pasture || !laid.fieldX.length) return null;
+    const p = place.people;
+    if (occOf(p, i) === OCC.herder) return { x: laid.pasture[0], z: laid.pasture[1] };
+    const k = placeFieldOf(p.id[i]!, laid.fieldX.length);
+    return { x: laid.fieldX[k]!, z: laid.fieldZ[k]! };
+  },
+  /** One standing to arms by order (BOUND_ARMS): of the watch, where a guard's post is given. */
+  armed: (place: Place, i: number): boolean => place.people.bound[i] === BOUND_ARMS,
+  /** One grown, as their land's life has it. */
+  grown: (world: World, place: Place, i: number): boolean =>
+    ageOf(place.people, i, place.t) >= frameOf(world, place.cell).life.adulthood,
+  /** Kin of one another: of one household, paired, a parent and child, or born to one parent. */
+  kin: (place: Place, i: number, j: number): boolean => {
+    const p = place.people,
+      a = p.id[i]!,
+      b = p.id[j]!;
+    return (
+      p.house[i] === p.house[j] ||
+      p.mate[i] === b ||
+      p.mate[j] === a ||
+      p.mother[i] === b ||
+      p.father[i] === b ||
+      p.mother[j] === a ||
+      p.father[j] === a ||
+      (!!p.mother[i] && p.mother[i] === p.mother[j]) ||
+      (!!p.father[i] && p.father[i] === p.father[j])
+    );
+  },
+} as const;
+
 export type Place = {
   readonly town: Ref;
   readonly cell: number;
@@ -1252,6 +1341,12 @@ export type Place = {
    */
   answers?: Map<string, number>;
   owe?: number[];
+  /**
+   * U13. Its fights: blows put off to the hour the two meet that day, and those fought, with who saw them and what each
+   * did (host/placefight.ts). Kept with it and in its save, out of its world's hash; in its digest only where any is.
+   * Absent: none (a save from before U13, or a place where fights are not seen: blows told at the day's turn).
+   */
+  fights?: PlaceFights;
   /**
    * U12. What the town raises and makes by your hand (PlaceHand): homes on lots you pick, and things made for its homes
    * and buildings. Kept with it and in its save, out of its world's hash; in its digest only where any is set. Absent:
@@ -2143,6 +2238,8 @@ export class PlaceStore implements StateStore {
         ...(p.mourned?.length ? { mourned: p.mourned } : {}),
         ...(p.pins?.length ? { pins: p.pins } : {}),
         ...(p.vital ? { vital: p.vital } : {}),
+        // (Its fights, U13: kept only where there is any.)
+        ...(p.fights ? { fights: p.fights } : {}),
         // (Its history in numbers and its orders' ledger, U9: its view's memory, kept only where there is any.)
         ...(p.past ? { past: p.past } : {}),
         ...(p.ledger?.length ? { ledger: p.ledger } : {}),
@@ -2249,6 +2346,8 @@ export class PlaceStore implements StateStore {
         ...(raw.mourned ? { mourned: [...(raw.mourned as number[])] } : {}),
         ...(raw.pins ? { pins: [...(raw.pins as number[])] } : {}),
         ...(raw.vital ? { vital: [...(raw.vital as number[])] } : {}),
+        // (A save from before U13 keeps no fights.)
+        ...(raw.fights ? { fights: fightsLoaded(raw.fights as PlaceFights) } : {}),
         // (A save from before U9 keeps neither: its history begins empty, at its next day's turn.)
         ...pastLoaded(raw.past),
         ...(Array.isArray(raw.ledger)
@@ -2332,6 +2431,13 @@ function setLoaded(
   if (hd && Array.isArray(hd.work) && Array.isArray(hd.homes) && Array.isArray(hd.things))
     out.hand = structuredClone({ work: hd.work, homes: hd.homes, things: hd.things });
   return out;
+}
+/** U13. A place's fights as its save keeps them, made its own (a copy: the save's lists are not the place's). */
+function fightsLoaded(raw: PlaceFights): PlaceFights {
+  return {
+    due: Array.isArray(raw.due) ? [...raw.due] : [],
+    seen: Array.isArray(raw.seen) ? raw.seen.map((x) => ({ ...x, seen: [...x.seen] })) : [],
+  };
 }
 /** U10. Those with hours or the town's own work set who are gone from it, let go of (each day, where any is set). */
 function pruneSet(place: Place): void {
@@ -2465,6 +2571,16 @@ export function placeDigest(p: Place): string {
     for (const [k, v] of [...p.answers.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)))
       h.string(k).int(v);
   if (p.owe?.some((x) => x > 0)) for (const x of p.owe) h.int(x);
+  // (Its fights, U13: hashed only where any is kept, so a place with none is told as it was.)
+  if (p.fights) {
+    h.int(p.fights.due.length).int(p.fights.seen.length);
+    for (const x of p.fights.due) h.int(x);
+    for (const x of p.fights.seen) {
+      h.int(x.t).int(x.a).int(x.b).int(x.lot).int(x.len).int(x.end).int(x.down).int(x.stopped);
+      h.int(x.verdict).int(x.seen.length);
+      for (const y of x.seen) h.int(y);
+    }
+  }
   // (Its own hand, U12: hashed only where anything is raised or made by it, so a place with none is told as it was.)
   if (p.hand) {
     for (const x of p.hand.work)
@@ -5790,10 +5906,12 @@ export const THOUGHT = {
   robbed: 15,
   /** Q2: parted from the one they were paired with. */
   parted: 16,
+  /** U13: saw a fight in the street (dismay, fear or delight, by their nature and their ties to the two). */
+  saw: 17,
 } as const;
-/** Days in which each kind fades to half. */
+/** Days in which each kind fades to half (a fight seen, U13: as words had, est.: talked of for a few days, then let go). */
 const THOUGHT_HALF: readonly number[] = [
-  0, 30, 60, 20, 30, 10, 3, 10, 5, 15, 5, 10, 10, 4, 10, 20, 30,
+  0, 30, 60, 20, 30, 10, 3, 10, 5, 15, 5, 10, 10, 4, 10, 20, 30, 4,
 ];
 const thoughtKind = (v: number): number => v >>> 24;
 const thoughtSize = (v: number): number => ((v >>> 16) & 255) - 128;
@@ -6362,9 +6480,11 @@ export const REASON = {
   jealous: 5,
   wed: 6,
   parted: 7,
+  /** U13: saw them come to blows (with one of theirs, or at all). */
+  saw: 8,
 } as const;
 /** Days in which each kind of reason fades to half. */
-const REASON_HALF: readonly number[] = [0, 6, 20, 30, 8, 10, 60, 40];
+const REASON_HALF: readonly number[] = [0, 6, 20, 30, 8, 10, 60, 40, 10];
 /** What each kind of reason is, said of the other (the Social tab). */
 export const REASON_WORDS: readonly string[] = [
   "",
@@ -6375,6 +6495,7 @@ export const REASON_WORDS: readonly string[] = [
   "too taken with their mate",
   "were paired",
   "parted",
+  "saw them come to blows",
 ];
 /** How many reasons one followed in full keeps at once, of all they know. */
 export const OPINIONS = 10;
@@ -6748,6 +6869,9 @@ function meetDay(world: World, place: Place, rounds = 1): void {
           oj <= BRAWL_AT &&
           bold >= BRAWL_BOLD &&
           flare < QUARREL_ODDS * bold * clash;
+        // (U13: blows put off to the hour the two are together that day, there to be fought, remembered, told and judged,
+        // seen by those about them: host/placefight.ts. Where fights are not seen, all of it now, as ever.)
+        if (blows && FIGHT_HOOKS.blows?.(world, place, i, j)) continue;
         for (const [a, b] of [
           [i, j],
           [j, i],
@@ -8007,6 +8131,8 @@ function tickCx(world: World, place: Place, f: Frame) {
     place.usedDay.fill(0);
     place.cameDay.fill(0);
   }
+  // (U13: blows put off to the hour the two meet, fought where they are now. Once a tick, and only while any waits.)
+  if (place.fights?.due.length) FIGHT_HOOKS.due?.(world, place);
   let wants: [number, number][] | null = null,
     hauls: [number, number][] | null = null;
   // (Before another load is taken up, what is in hand is set down where they stand: one put from the fields to hauling
@@ -11540,6 +11666,20 @@ export function siteStage(share: number, kind = ""): string {
           : "being fitted out";
 }
 
+/**
+ * U13. How blows ended, as a brawl's line of the log keeps it in `b` (host/placefight.ts FIGHT_END's, + 1): told at the
+ * day's turn and parted (0, as before U13), till both were spent, parted by those about, knocking the other down, knocked
+ * down, till the watch came, and out of the town's sight.
+ */
+export const BRAWL_TOLD: readonly string[] = [
+  " and was parted from them",
+  " in the street, till both were spent",
+  " in the street, and was parted from them by those about",
+  " in the street, and knocked them down",
+  " in the street, and was knocked down",
+  " in the street, till the watch came",
+  ", out of the town's sight",
+];
 /** What happened to someone, said in full: what struck them, which battle, which sickness. */
 export function hapTold(
   place: Place,
@@ -11576,10 +11716,12 @@ export function hapTold(
       return PLACE_HOOKS.told?.(place, x) ?? HAP_WORDS[x.what]!;
     case HAP.quarrel:
       return named?.(x.a) ? `quarrelled with ${named(x.a)}, whom they cannot abide` : "quarrelled";
-    case HAP.brawl:
-      return named?.(x.a)
-        ? `came to blows with ${named(x.a)} and was parted from them`
-        : "came to blows";
+    case HAP.brawl: {
+      // (U13: how a fight seen in the street ended, in `b` (BRAWL_TOLD's); 0, told at the day's turn as before.)
+      const other = named?.(x.a);
+      if (!other) return "came to blows";
+      return `came to blows with ${other}${BRAWL_TOLD[x.b] ?? BRAWL_TOLD[0]}`;
+    }
     case HAP.broke:
       return x.a === BREAK.wreck
         ? "broke down, their mood too low to bear, and lashed out at what lay about their work"
