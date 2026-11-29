@@ -3027,3 +3027,88 @@ body.placing:has(.page-window:not([hidden])) .place-chron {
 .place-thread-now {
   margin: 2px 0 4px;
 }
+/* A town's history (U9): its range keys a fingertip each across the page; its charts one under another, each the page's
+   width (on a phone, 430 px of it); its orders each a row, whose and when above what it was. */
+.place-hud .place-past-ranges {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 6px;
+}
+.place-hud .place-past-range {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 8px;
+}
+.place-past-charts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.place-past-chart .chart {
+  margin: 4px 0 0;
+}
+.place-past-chart .chart figcaption {
+  color: var(--muted, #a9bbe2);
+  font-size: 13px;
+}
+.place-past-chart .chart figcaption strong {
+  color: var(--ink, #e9eaf0);
+}
+.place-past-chart .chart-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+}
+.place-past-chart .chart-key .key {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.place-past-chart .chart-key .swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.place-past-chart .chart-series {
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.place-past-chart .chart-grid {
+  stroke: rgba(190, 205, 255, 0.18);
+  vector-effect: non-scaling-stroke;
+}
+.place-past-chart .chart-cursor {
+  stroke: rgba(190, 205, 255, 0.6);
+  vector-effect: non-scaling-stroke;
+}
+.place-past-words {
+  margin: 2px 0 6px;
+}
+.place-past-orders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 2px 0 8px;
+}
+.place-past-order {
+  padding: 4px 8px;
+  border-left: 3px solid rgba(143, 240, 176, 0.6);
+}
+.place-past-order.head {
+  border-left-color: rgba(255, 214, 120, 0.7);
+}
+.place-past-when {
+  display: block;
+  font-size: 12px;
+  color: var(--muted, #a9bbe2);
+}
+.place-past-said {
+  margin: 1px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.place-past-after {
+  margin: 1px 0 0;
+}

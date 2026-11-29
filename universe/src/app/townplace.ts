@@ -21,6 +21,7 @@ import {
   placeTownRef,
   placeDeskRef,
   placeChronicleRef,
+  placeHistoryRef,
   placeWhatNowRef,
   placedId,
   type BarRead,
@@ -609,12 +610,14 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       hud.lesson("head");
     // (Their desk opened, U7: the head met there as well.)
     if (ref?.startsWith("plck:")) hud.lesson("head");
+    // (Its history opened, U9: from the Town key's pages or from ≡.)
+    if (ref?.startsWith("plcp:")) hud.lesson("history");
     if (ref) hud.guideAside();
     stopInspect?.();
     stopInspect = null;
     if (
       ref &&
-      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|folk|person):/.test(
+      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|folk|person):/.test(
         ref,
       )
     ) {
@@ -651,7 +654,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       return;
     }
     const id = placedId(ref);
-    if (/^plc[ligbwyafcmsvhnqzxdrtkj]:/.test(ref)) choose(null);
+    if (/^plc[ligbwyafcmsvhnqzxdrtkjp]:/.test(ref)) choose(null);
     else if (id !== null) choose(id);
     // (Any page but one of its people opens at half the screen on a phone, U3: at a peek it was cut mid-sentence. Not over
     // a sheet open, whose place it would take, nor from an alert, whose words are told above a peek.)
@@ -1039,6 +1042,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       if (type === "place.zone" && args.zone !== null) hud.lesson("zone");
       if (type === "town.ask" && args.kind === "raise") hud.lesson("build");
       if (!byHead) ordersLearned(type, args);
+      noted(type, args, byHead);
       ordered();
       return null;
     } catch (error) {
@@ -1046,6 +1050,24 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     }
   };
 
+  /**
+   * An order the world has taken written into the town's ledger (U9), as it is given: yours, or its head's; one given to
+   * many (`ids`: whom) as one line. Kept with the place by the host's asking, out of the world's hash; nothing waits on it.
+   */
+  const noted = (
+    type: string,
+    args: Record<string, unknown>,
+    byHead = false,
+    ids: readonly number[] = [],
+  ): void => {
+    if (!town || type === "place.settle") return;
+    void d.client
+      .query({
+        type: "place.ordered",
+        args: { ref: town, type, args, head: byHead, ids: [...ids] },
+      })
+      .catch(() => undefined);
+  };
   /**
    * Lessons done by an order of yours (U6): your priorities, a bill, a draft, the gate answered; and, while its head runs
    * the town, a matter taken over.
@@ -1176,6 +1198,10 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
   };
   // (The game's words, U6: a help page of the inspector's, from the menu.)
   hud.onWords = () => help("glossary");
+  // (Its history, U9: from ≡; and from the Town key's pages, as a row of theirs.)
+  hud.onHistory = () => void (town && inspect(placeHistoryRef(town)));
+  // (A history's range drawn in its page's place, U9: no step to go back by.)
+  inspector.onSwap = (ref) => inspect(ref, false, false);
   // (What a sheet is, told in the sheet itself, U3: read as the inspector's help page is, the same words.)
   hud.onSheetHelp = (topic) => {
     const at = town;
@@ -1327,7 +1353,19 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
         ),
       );
     const took = each.find((_, k) => out[k] === null);
-    if (took) ordersLearned(type, took);
+    if (took) {
+      ordersLearned(type, took);
+      // (One line in its ledger for all who took it, U9: whom, by their number.)
+      noted(
+        type,
+        took,
+        false,
+        each
+          .filter((_, k) => out[k] === null)
+          .map((a) => a.person)
+          .filter((x): x is number => typeof x === "number"),
+      );
+    }
     ordered();
     return out;
   };

@@ -1162,6 +1162,67 @@ export type Place = {
    * is that year's turn's: its people are the count with these, and with what waits. Absent: none yet.
    */
   vital?: number[];
+  /**
+   * U9. Its history in numbers: read at each day's turn of its clock (pastDay), the last PAST_DAYS of them day by day and
+   * the last PAST_WEEKS week by week. Its own view's memory: in its save, out of its world's hash and out of its digest
+   * (placeDigest), so keeping it moves nothing of its people. Absent: none read yet, or a save from before it was kept.
+   */
+  past?: PlacePast;
+  /** U9. The orders given it, the oldest first, at most LEDGER_MOST (host/placepast.ts says each). Kept as `past` is. */
+  ledger?: PlaceOrderLine[];
+};
+
+/**
+ * U9. What a place's day's turn keeps of it, a list each, in this order: the day; its people; the days its food lasts them
+ * (tenths); their mood on average (-100 … 100); its sick, and its hurt; those without a roof; and the births and the
+ * deaths of the day gone (of a week, in its weeks).
+ */
+export const PAST_KEYS = [
+  "day",
+  "people",
+  "food",
+  "mood",
+  "sick",
+  "hurt",
+  "bare",
+  "born",
+  "died",
+] as const;
+export const PAST = {
+  day: 0,
+  people: 1,
+  food: 2,
+  mood: 3,
+  sick: 4,
+  hurt: 5,
+  bare: 6,
+  born: 7,
+  died: 8,
+} as const;
+/** Days kept day by day (two years of them), and weeks week by week (ten years). */
+export const PAST_DAYS = 730,
+  PAST_WEEKS = 520;
+/**
+ * A place's history in numbers (U9): its days, and its weeks (each: its first day read, the numbers as they stood at its
+ * last, and the births and deaths of all its days), each a list for every one of PAST_KEYS, the oldest first.
+ */
+export type PlacePast = { days: number[][]; weeks: number[][] };
+/**
+ * U9. An order given a town, as its ledger keeps it (host/placepast.ts): when (its clock); whose (0 yours, 1 its head's,
+ * with the head's name then); its command; what it was, in words; the number of PAST_KEYS a line after it may say how it
+ * moved (absent: none); and where one order went to many, or to one after another the same day, how many, whom (their
+ * numbers) and its words for many ("#" for how many).
+ */
+export type PlaceOrderLine = {
+  t: number;
+  by: number;
+  head?: string;
+  type: string;
+  words: string;
+  of?: number;
+  n?: number;
+  ids?: number[];
+  many?: string;
 };
 
 /**
@@ -1782,7 +1843,9 @@ export class PlaceStore implements StateStore {
         p.houses.n * (5 + FOODS.length) * 8 +
         p.bldgs.lot.length * (4 + GOOD_COUNT) * 8 +
         p.sites.length * 48 +
-        p.log.length * 40;
+        p.log.length * 40 +
+        ((p.past?.days[0]?.length ?? 0) + (p.past?.weeks[0]?.length ?? 0)) * PAST_KEYS.length * 8 +
+        (p.ledger?.length ?? 0) * 120;
     return b;
   }
 
@@ -1859,6 +1922,9 @@ export class PlaceStore implements StateStore {
         ...(p.mourned?.length ? { mourned: p.mourned } : {}),
         ...(p.pins?.length ? { pins: p.pins } : {}),
         ...(p.vital ? { vital: p.vital } : {}),
+        // (Its history in numbers and its orders' ledger, U9: its view's memory, kept only where there is any.)
+        ...(p.past ? { past: p.past } : {}),
+        ...(p.ledger?.length ? { ledger: p.ledger } : {}),
         ...(UNPAIRED.has(p) ? { unpaired: true } : {}),
         // (Read from a save kept before skill was, and not brought on since: still to be reckoned.)
         ...(UNSKILLED.has(p) ? { unskilled: true } : {}),
@@ -1960,6 +2026,16 @@ export class PlaceStore implements StateStore {
         ...(raw.mourned ? { mourned: [...(raw.mourned as number[])] } : {}),
         ...(raw.pins ? { pins: [...(raw.pins as number[])] } : {}),
         ...(raw.vital ? { vital: [...(raw.vital as number[])] } : {}),
+        // (A save from before U9 keeps neither: its history begins empty, at its next day's turn.)
+        ...pastLoaded(raw.past),
+        ...(Array.isArray(raw.ledger)
+          ? {
+              ledger: (raw.ledger as PlaceOrderLine[]).map((x) => ({
+                ...x,
+                ...(x.ids ? { ids: [...x.ids] } : {}),
+              })),
+            }
+          : {}),
         ...(raw.deep
           ? { deep: deepLoaded(raw.deep as { n: number[]; stuffs: string[]; ops?: number[] }) }
           : {}),
@@ -6326,6 +6402,8 @@ type NeedsDay = {
   /** The lot of the finest work in sight of its door, and how fine (WORK_QUALITY's; -1: none). */
   readonly seen: Int32Array;
   readonly fine: Int8Array;
+  /** U9. Those of its households with no roof, counted as its homes are gone through (absent: a reading kept from a save). */
+  readonly bare?: number;
 };
 const NEEDS_DAY = new WeakMap<Place, NeedsDay>();
 /**
@@ -6352,10 +6430,13 @@ function needsDayOf(world: World, place: Place): NeedsDay {
       const level = lot < fab.next ? levelsOf(fab, lot, lot + 1)[0]! : -1;
       beds.set(lot, level >= 0 ? (HOLDS[level] ?? 5) : 0);
     }
+  let bare = 0;
   for (let h = 0; h < n; h++) {
     const lot = houses.home[h]!,
       b = beds.get(lot) ?? 0;
     if (lot >= 0 && b > 0) room[h] = b / Math.max(1, sleepers.get(lot) ?? 1);
+    // (Without a roof: a household whose home is none, the square, as the Dangers sheet counts them.)
+    else if (lot < 0) bare += houses.members[h]!;
   }
   // (The finest work to be made out from each door: works stand at lots of the town's laid plan.)
   if (place.works?.length) {
@@ -6378,7 +6459,7 @@ function needsDayOf(world: World, place: Place): NeedsDay {
         }
       }
   }
-  return { day: Math.floor(place.t / DAY), room, seen, fine };
+  return { day: Math.floor(place.t / DAY), room, seen, fine, bare };
 }
 /** The day's reading of its homes' comfort and beauty: kept by the tick, else read for the asking. */
 function needsDay(world: World, place: Place, keep = false): NeedsDay {
@@ -6407,6 +6488,13 @@ type HouseDay = {
   cook: Int32Array;
   level: Int8Array;
   abed: Int32Array;
+  /**
+   * U9. Counted as they are gone through for it: the sick, the hurt, and the sum of all their moods (for the day's turn's
+   * reading, pastDay). Absent in a reading kept from a save: that day's turn was read already.
+   */
+  sick?: number;
+  hurt?: number;
+  mood?: number;
 };
 const HOUSE_DAY = new WeakMap<Place, HouseDay>();
 /**
@@ -6454,9 +6542,16 @@ function houseDayOf(place: Place, f: Frame): HouseDay {
     level = new Int8Array(n),
     abed = new Int32Array(n),
     most = new Int32Array(n).fill(-1);
+  let sick = 0,
+    hurt = 0,
+    mood = 0;
   for (let i = 0; i < p.n; i++) {
-    const h = p.house[i]!;
-    if (p.health[i] === 1 || p.health[i] === 2) {
+    const h = p.house[i]!,
+      ail = p.health[i]!;
+    mood += p.mood[i]!;
+    if (ail === 1 || ail === 2) {
+      if (ail === 1) hurt++;
+      else sick++;
       if (!abed[h]) abed[h] = p.id[i]!;
       continue;
     }
@@ -6468,7 +6563,7 @@ function houseDayOf(place: Place, f: Frame): HouseDay {
       level[h] = levelOf(Math.floor(hours / 6));
     }
   }
-  return { day: Math.floor(place.t / DAY), cook, level, abed };
+  return { day: Math.floor(place.t / DAY), cook, level, abed, sick, hurt, mood };
 }
 /** The day's reading of its households: kept by the tick (dayOf: true), else read for the asking and not kept. */
 function houseDay(place: Place, f: Frame, keep = false): HouseDay {
@@ -6479,6 +6574,79 @@ function houseDay(place: Place, f: Frame, keep = false): HouseDay {
   const d = houseDayOf(place, f);
   if (keep) HOUSE_DAY.set(place, d);
   return d;
+}
+/**
+ * U9. A place's numbers at its day's turn, kept with it (Place.past): its people; the days its food lasts them all (what
+ * its stores and pantries hold, `stored`, as the tick has just counted it; a unit is one person's for a month, as the
+ * Stocks sheet says it); their mood on average; its sick and its hurt; those without a roof; and the day gone's births
+ * and deaths. Each is read off what the day's turn has counted already (its households' day and its homes' day,
+ * houseDay and needsDay, each gone through once a day as it was) and the day gone's lines of its log, the latest first:
+ * nothing of its people is gone through for it. Kept out of its world's hash and its digest.
+ */
+function pastDay(place: Place, was: number, stored: number): void {
+  const day = place.day,
+    hd = HOUSE_DAY.get(place),
+    nd = NEEDS_DAY.get(place);
+  // (Read as this day's turn has them: a reading of the day kept from a save carries none, and that day was read.)
+  if (hd?.day !== day || hd.mood === undefined || nd?.day !== day || nd.bare === undefined) return;
+  const n = place.people.n,
+    // (The day gone only: a place gone on with after days unread has nothing of those days to tell.)
+    from = Math.max(was, day - 1) * DAY,
+    to = day * DAY,
+    log = place.log;
+  let born = 0,
+    died = 0;
+  for (let k = log.length - 1; k >= 0; k--) {
+    const x = log[k]!;
+    if (x.t >= to) continue;
+    if (x.t < from) break;
+    if (x.what === HAP.born) born++;
+    else if (HAP_DEATH.has(x.what)) died++;
+  }
+  const row = [
+      day,
+      n,
+      n > 0 ? Math.round((stored * 300) / (MICRO * n)) : 0,
+      n > 0 ? Math.round(hd.mood / n) : 0,
+      hd.sick ?? 0,
+      hd.hurt ?? 0,
+      nd.bare,
+      born,
+      died,
+    ],
+    past = (place.past ??= {
+      days: PAST_KEYS.map(() => []),
+      weeks: PAST_KEYS.map(() => []),
+    }),
+    days = past.days,
+    weeks = past.weeks,
+    last = weeks[0]!.length - 1;
+  for (let k = 0; k < row.length; k++) days[k]!.push(row[k]!);
+  if (days[0]!.length > PAST_DAYS) for (const c of days) c.splice(0, c.length - PAST_DAYS);
+  if (last >= 0 && Math.floor(weeks[0]![last]! / 7) === Math.floor(day / 7)) {
+    // (The week so far: its numbers as they stand at its latest day, its births and deaths of all its days.)
+    for (let k = 1; k < PAST.born; k++) weeks[k]![last] = row[k]!;
+    weeks[PAST.born]![last]! += born;
+    weeks[PAST.died]![last]! += died;
+  } else {
+    for (let k = 0; k < row.length; k++) weeks[k]![last + 1] = row[k]!;
+    if (weeks[0]!.length > PAST_WEEKS) for (const c of weeks) c.splice(0, c.length - PAST_WEEKS);
+  }
+}
+/** A place's history in numbers as a save keeps it (U9), copied; nothing where it keeps none, or none that reads whole. */
+function pastLoaded(raw: unknown): { past?: PlacePast } {
+  const r = raw as { days?: unknown; weeks?: unknown } | undefined,
+    whole = (x: unknown): x is number[][] =>
+      Array.isArray(x) &&
+      x.length === PAST_KEYS.length &&
+      x.every(
+        (c) =>
+          Array.isArray(c) &&
+          c.length === (x[0] as unknown[]).length &&
+          c.every((v) => typeof v === "number"),
+      );
+  if (!r || !whole(r.days) || !whole(r.weeks)) return {};
+  return { past: { days: r.days.map((c) => [...c]), weeks: r.weeks.map((c) => [...c]) } };
 }
 /**
  * What bears on one's mood now, each by how much, weighed by their own temper (placeTemper): from needs met over the days
@@ -7066,7 +7234,10 @@ function tickCx(world: World, place: Place, f: Frame) {
   let visitor = -1,
     hasGrown: Uint8Array | null = null;
   if (Math.floor(t / DAY) !== place.day) {
+    const dayWas = place.day;
     place.day = Math.floor(t / DAY);
+    // (U9. Its numbers at the day's turn kept, as its view's own memory: a few counts the turn has made already.)
+    pastDay(place, dayWas, stored);
     meetDay(world, place);
     // (Whom its healer has seen of the festering is begun again each day.)
     if (place.tended) place.tended = [place.day];

@@ -226,10 +226,10 @@ export const LESSONS: readonly Lesson[] = [
     id: "town",
     title: "The town's own pages",
     words:
-      "🏘️ Town at the foot lists the town's own pages: below ground, its legends, its gate, its bound, its faith, what it lives on, its works and orders, its beasts. Each is a tap away.",
+      "🏘️ Town at the foot lists the town's own pages: below ground, its legends, its gate, its bound, its faith, what it lives on, its works and orders, its beasts, its history. Each is a tap away.",
     wordsBy: {
       watch:
-        "The town's own pages, in ≡: below ground, its legends, its gate, its bound, its faith, what it lives on, its works and orders, its beasts. Each is a tap away.",
+        "The town's own pages, in ≡: below ground, its legends, its gate, its bound, its faith, what it lives on, its works and orders, its beasts, its history. Each is a tap away.",
     },
     show: '.place-tab[data-tab="town"], .place-menu-key',
     first:
@@ -243,6 +243,16 @@ export const LESSONS: readonly Lesson[] = [
       "On People, tap Pick many, then tap each one you want (or Pick all on this page), and choose one order for all of them. It says how many took it, and why any did not.",
     show: ".place-pick-key",
     first: "Open People at the foot first: Pick many is beside its name box.",
+    ways: HAND,
+  },
+  {
+    // (U9: the town's numbers day by day, and what moved after each order given it.)
+    id: "history",
+    title: "See how the town has gone",
+    words:
+      "📈 History, in ≡ or among 🏘️ Town's pages, draws its people, food, mood, sick and roofless day by day, and lists each order you gave with how a number moved after it.",
+    show: '.place-tab[data-tab="town"], .place-menu-key',
+    first: "",
     ways: HAND,
   },
   {

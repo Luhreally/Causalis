@@ -504,6 +504,8 @@ export class PlaceHud {
   onWhatNow: () => void = () => {};
   /** The game's words asked for (U6). */
   onWords: () => void = () => {};
+  /** The town's history asked for (U9): its numbers day by day, and the orders given it. */
+  onHistory: () => void = () => {};
   /** Its lessons asked for on a phone, or put back (G1): the inspector goes down while they are out. */
   onGuide: (out: boolean) => void = () => {};
   /** A sheet opened or closed, by a tab or from the page (for what lies beside it). */
@@ -702,6 +704,19 @@ export class PlaceHud {
       this.menuOpen(false);
       this.onChronicle(null);
     };
+    // (Its history, U9: its numbers day by day and the orders given it, a page of the inspector's in any way it is run.
+    // On a phone the sheet goes first, as for any page taller than a peek.)
+    const history = el("button", "place-menu-item place-menu-history", "📈  History");
+    history.setAttribute(
+      "aria-label",
+      "History: the town's people, food, mood, sick and roofless day by day, and the orders given it",
+    );
+    history.onclick = () => {
+      this.menuOpen(false);
+      if (this.tab && !this.desk) this.open(null);
+      this.guideAside();
+      this.onHistory();
+    };
     this.menu.append(
       pages,
       this.soundKey,
@@ -710,6 +725,7 @@ export class PlaceHud {
       ways,
       now,
       chronicle,
+      history,
       lessons,
       words,
       again,

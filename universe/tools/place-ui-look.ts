@@ -1370,8 +1370,8 @@ for (const view of [
       await page.waitForTimeout(400);
       say(`the town's pages: ${(await text(".place-insp-body")).slice(0, 300)}`);
       check(
-        (await shown(".place-town-row")) === 9,
-        `the Town key lists the town's eight pages and its levels (${await shown(".place-town-row")})`,
+        (await shown(".place-town-row")) === 10,
+        `the Town key lists the town's eight pages, its levels and its history (${await shown(".place-town-row")})`,
       );
       if (phone)
         check(
@@ -1575,6 +1575,107 @@ for (const view of [
     await press(".place-insp-back", "‹ Back to the square's page from its gate");
     await until("the square's page from its gate", async () => (await kind()) === "lot", 8000);
     check((await kind()) === "lot", "Back from its gate comes to the square's page");
+    // Its history (U9): from the Town key's pages and from ≡, Back to the pages each way; its six charts drawn and named,
+    // the axis in words; a range key draws another range in the page's place; an order just given in its ledger, with its
+    // day; every key a fingertip, nothing over anything.
+    {
+      // (An order given now, by the page's own path, so the ledger has one whatever the gate's key did above.)
+      await k('globalThis.causalis.place.order("place.hold", { months: 1 })');
+      await k('globalThis.causalis.place.order("place.hold", { months: 0 })');
+      await k("globalThis.causalis.place.inspect(null)");
+      if (phone) await k('globalThis.causalis.place.inspectHeight("peek")');
+      await page.waitForTimeout(400);
+      await press('.place-tab[data-tab="town"]', "🏘️ Town, for its history");
+      await until(
+        "the town's own pages, for its history",
+        async () => (await kind()) === "townpages",
+        8000,
+      );
+      await press('.place-town-row[data-ref^="plcp:"]', "📈 History, from the town's pages");
+      await until("its history", async () => (await kind()) === "history", 8000);
+      await page.waitForTimeout(600);
+      say(`history: ${(await text(".place-insp-body")).slice(0, 500)}`);
+      type Drawn = { key: string; label: string; drawn: boolean; axis: string };
+      const charts = () =>
+        k<Drawn[]>(
+          `[...document.querySelectorAll(".place-past-chart")].map((c) => ({ key: c.dataset.chart ?? "", label: c.querySelector("figcaption")?.textContent ?? "", drawn: !!c.querySelector("svg path"), axis: c.querySelector(".axis")?.textContent ?? "" }))`,
+        );
+      const drawn = await charts();
+      check(
+        drawn.length === 6 && drawn.every((c) => c.label.length > 3),
+        `its six charts, each named (${drawn.map((c) => c.label).join(" | ")})`,
+      );
+      check(
+        drawn.some((c) => c.drawn) || (await shown(".place-past-few")) > 0,
+        "its charts drawn, or it says it keeps too little yet",
+      );
+      check(
+        drawn.filter((c) => c.drawn).every((c) => /today|yesterday|ago/.test(c.axis)),
+        `each chart's axis in words (${drawn.map((c) => c.axis).join(" | ")})`,
+      );
+      const ledger = await text(".place-past-orders");
+      check(
+        /food back in the granary/.test(ledger) && /(Today|Yesterday|Day \d+)/.test(ledger),
+        `an order given is in its ledger, with its day (${ledger.slice(0, 160)})`,
+      );
+      const keys = await k<{ h: number; w: number }[]>(
+        `[...document.querySelectorAll(".place-past-range")].map((b) => { const r = b.getBoundingClientRect(); return { h: r.height, w: r.width }; })`,
+      );
+      check(
+        keys.length === 3 && keys.every((x) => x.h >= 44 && x.w >= 44),
+        `its range keys a fingertip each (${keys.map((x) => `${Math.round(x.w)}x${Math.round(x.h)}`).join(", ")})`,
+      );
+      if (phone)
+        check(
+          (await inspected()).height !== "peek",
+          "its history opens taller than a peek on a phone",
+        );
+      await look("20t-history", "the town's history");
+      const pressed = (r: string) =>
+        k<string | null>(
+          `document.querySelector('.place-past-range[data-range="${r}"]')?.getAttribute("aria-pressed") ?? null`,
+        );
+      check((await pressed("30")) === "true", "the thirty days drawn first");
+      await press('.place-past-range[data-range="year"]', "A year, on its history");
+      await until(
+        "its history over a year",
+        async () =>
+          (await inspected()).ref?.endsWith("|year") === true && (await pressed("year")) === "true",
+        8000,
+      );
+      check(
+        (await inspected()).ref?.endsWith("|year") === true && (await pressed("year")) === "true",
+        "a range key draws its history over that range",
+      );
+      await page.waitForTimeout(400);
+      await look("20u-history-year", "the town's history over a year");
+      await press(".place-insp-back", "‹ Back from its history");
+      await until(
+        "the town's pages from its history",
+        async () => (await kind()) === "townpages",
+        8000,
+      );
+      check(
+        (await kind()) === "townpages",
+        "Back from its history comes to the town's pages (a range is no step back)",
+      );
+      await press(".place-menu-key", "the menu, for its history");
+      await press(".place-menu-history", "📈 History, in the menu");
+      await until("its history, from the menu", async () => (await kind()) === "history", 8000);
+      check((await kind()) === "history", "the menu opens its history too");
+      await press(".place-insp-back", "‹ Back from its history, opened from the menu");
+      await until(
+        "the town's pages again, from its history",
+        async () => (await kind()) === "townpages",
+        8000,
+      );
+      check((await kind()) === "townpages", "Back from it comes to the page it was opened over");
+      await press(".place-insp-shut", "× the town's pages, after its history");
+      await page.waitForTimeout(300);
+    }
+    // (Its history was opened over the town's pages: the square's page opened again for the rest, as below's was.)
+    await k(`globalThis.causalis.place.inspect(${JSON.stringify(`plcl:${town.ref}:0`)})`);
+    await until("the square's page after its history", async () => (await kind()) === "lot", 8000);
     // Its bound (P6): from the square's page, and Back.
     await k('document.querySelector(".place-insp-bound")?.scrollIntoView({ block: "center" })');
     await page.waitForTimeout(300);
@@ -1827,8 +1928,8 @@ for (const view of [
   // The menu: the town's pages, sound, the ways, what now, the lessons, leaving.
   await press(".place-menu-key", "≡");
   check(
-    (await shown(".place-menu-item")) === 11,
-    "the menu has its eleven items: the town's pages, sound, the pause on danger, the hurry through quiet nights, the ways, what now, the lessons, the game's words, the guide again, the chronicle, leaving",
+    (await shown(".place-menu-item")) === 12,
+    "the menu has its twelve items: the town's pages, sound, the pause on danger, the hurry through quiet nights, the ways, what now, the lessons, the game's words, the guide again, the chronicle, the history, leaving",
   );
   await look("06-menu", "the menu open");
   await press(".place-menu-key", "≡ again, to close it");

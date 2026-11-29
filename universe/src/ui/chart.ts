@@ -19,7 +19,13 @@ export type ChartOptions = {
   readonly zero?: boolean;
   /** Its own colour (a thing's), rather than the page's. */
   readonly color?: readonly [number, number, number];
+  /** What a point's x is, said at the axis's ends and under the pointer (absent: its year, "year 1200"). */
+  readonly x?: (x: number) => string;
+  /** What is said where there are fewer than two points (absent: "Not enough years yet."). */
+  readonly few?: string;
 };
+const yearWords = (x: number): string => `year ${x}`;
+const capped = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 function svg<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -33,7 +39,8 @@ function svg<K extends keyof SVGElementTagNameMap>(
 /** A small line chart of a series over the years. */
 export function lineChart(points: readonly ChartPoint[], options: ChartOptions): HTMLElement {
   const box = el("figure", "chart"),
-    format = options.format ?? ((y: number) => Math.round(y).toLocaleString());
+    format = options.format ?? ((y: number) => Math.round(y).toLocaleString()),
+    xw = options.x ?? yearWords;
   const last = points.at(-1);
   const head = el("figcaption");
   head.append(
@@ -42,7 +49,7 @@ export function lineChart(points: readonly ChartPoint[], options: ChartOptions):
   );
   box.append(head);
   if (points.length < 2) {
-    box.append(el("p", "muted", "Not enough years yet."));
+    box.append(el("p", "muted", options.few ?? "Not enough years yet."));
     return box;
   }
   const W = 300,
@@ -59,7 +66,9 @@ export function lineChart(points: readonly ChartPoint[], options: ChartOptions):
   const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img" });
   chart.setAttribute(
     "aria-label",
-    `${options.label}: from ${format(points[0]!.y)} in year ${x0} to ${format(last!.y)} in year ${x1}`,
+    options.x
+      ? `${options.label}: from ${format(points[0]!.y)}, ${xw(x0)}, to ${format(last!.y)}, ${xw(x1)}`
+      : `${options.label}: from ${format(points[0]!.y)} in year ${x0} to ${format(last!.y)} in year ${x1}`,
   );
   if (options.guide !== undefined)
     chart.append(
@@ -88,9 +97,9 @@ export function lineChart(points: readonly ChartPoint[], options: ChartOptions):
   box.append(chart);
   const axis = el("div", "axis");
   axis.append(
-    el("span", undefined, `year ${x0}`),
+    el("span", undefined, xw(x0)),
     el("span", undefined, `${format(y0)} – ${format(y1)}`),
-    el("span", undefined, `year ${x1}`),
+    el("span", undefined, xw(x1)),
   );
   box.append(axis);
   return box;
@@ -119,10 +128,11 @@ export function linesChart(
 ): HTMLElement {
   const box = el("figure", "chart chart-lines"),
     format = options.format ?? ((y: number) => Math.round(y).toLocaleString("en-US")),
+    xw = options.x ?? yearWords,
     drawn = series.filter((s) => s.points.length > 1);
   box.append(el("figcaption", undefined, options.label));
   if (!drawn.length) {
-    box.append(el("p", "muted", "Not enough years yet."));
+    box.append(el("p", "muted", options.few ?? "Not enough years yet."));
     return box;
   }
   const W = 300,
@@ -166,9 +176,9 @@ export function linesChart(
   box.append(chart);
   const axis = el("div", "axis");
   axis.append(
-    el("span", undefined, `year ${x0}`),
+    el("span", undefined, xw(x0)),
     el("span", undefined, `${format(y0)} – ${format(y1)}`),
-    el("span", undefined, `year ${x1}`),
+    el("span", undefined, xw(x1)),
   );
   const readout = el("div", "chart-readout");
   const key = el("div", "chart-key");
@@ -196,7 +206,7 @@ export function linesChart(
       }
       return `${s.name} ${v === null ? "—" : format(v)}`;
     });
-    readout.textContent = `Year ${year}: ${values.join(" · ")}`;
+    readout.textContent = `${capped(xw(year))}: ${values.join(" · ")}`;
   };
   chart.addEventListener("pointermove", at);
   chart.addEventListener("pointerdown", at);
