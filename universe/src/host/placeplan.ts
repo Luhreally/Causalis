@@ -63,6 +63,8 @@ import {
   type PlaceWorkSheet,
   type VillagePlan,
 } from "../bridge/index.ts";
+import { townLots } from "../bridge/index.ts";
+import { HOME_MONTHS } from "../rules/index.ts";
 import { townStuff } from "./chain.ts";
 import type { QueryHandler } from "./host.ts";
 import {
@@ -136,6 +138,9 @@ import {
   HOURS,
   OWN,
   ownOf,
+  FURNISH,
+  placeHandAt,
+  type PlaceHandWork,
 } from "./place.ts";
 import { townRoster } from "./roster.ts";
 import { HOUR_WORDS, OWN_NAMES, OWN_WORDS, hourNow } from "./placehours.ts";
@@ -396,12 +401,19 @@ export function whyWords(world: World, place: Place, i: number): string {
     case WHY.abed:
       return `${healthWords(world, place, i) ?? ailWords(place, i)}, and fed from the pantry by their household`;
     case WHY.site:
+      // (U12. Work by your hand: a home raised, or a thing made.)
+      if (placeHandAt(place, p.work[i]!))
+        return `Put to ${handWords(place, placeHandAt(place, p.work[i]!)!)} by your hand. Nothing presses harder than ${bar}${going}`;
       return `Put to raising ${siteOf(lotWords(place, p.work[i]!))} ${byOrder(place, `site:${place.sites.find((x) => x.lot === p.work[i])?.n ?? -1}`)}. Nothing presses harder than ${bar}${going}`;
     case WHY.stuff:
       return `Nothing lies on the site to build in: a load of what it is built of is fetched from outside the town, a third of their own weight at a time${going}`;
     case WHY.stopped:
+      if (placeHandAt(place, p.work[i]!))
+        return `Work on ${handWords(place, placeHandAt(place, p.work[i]!)!)} is stopped by your order: at home until it goes on`;
       return `Work on ${siteOf(lotWords(place, p.work[i]!))} is stopped, as its land's month stops it (fighting on its land, the ground's shaking, or nothing in store to feed its hands): at home until it goes on`;
     case WHY.raised:
+      if (placeHandAt(place, p.work[i]!))
+        return `All of ${handWords(place, placeHandAt(place, p.work[i]!)!)} is done: it stands within the hour`;
       return `All that ${siteOf(lotWords(place, p.work[i]!))} wants is done. Its land is told at the month's turn, or on leaving, and then it stands`;
     case WHY.fire:
       return `A fire in the town: turned out to fight it at ${lotWords(place, p.to[i]!)}, until it is out or hunger takes them off`;
@@ -527,8 +539,11 @@ export function placePlan(
     h = place.houses,
     grown = lifeOf(world).adulthood,
     who = placeWho(world, place),
-    homeOf = new Map<number, number>();
-  plan.homes.forEach((home, k) => {
+    homeOf = new Map<number, number>(),
+    // (U12. Its homes raised by your hand drawn on their lots, as the town's own are: handPlanned.)
+    hand = handPlanned(world, place, plan),
+    planHomes = hand ? hand.homes : plan.homes;
+  planHomes.forEach((home, k) => {
     if (home.lot !== undefined && !home.flat && !homeOf.has(home.lot)) homeOf.set(home.lot, k);
   });
   const byHouse = new Map<number, number[]>();
@@ -561,8 +576,8 @@ export function placePlan(
     const members = byHouse.get(house)!,
       at = homeOf.size
         ? homeOf.get(h.home[house]!)
-        : plan.homes.length
-          ? dealt++ % plan.homes.length
+        : planHomes.length
+          ? dealt++ % planHomes.length
           : undefined;
     if (at === undefined) continue;
     if (people.length && people.length + members.length > most) break;
@@ -599,7 +614,14 @@ export function placePlan(
       placed.push(-1);
     }
   // (The plan's own goings name its own people by their place among them: none of those are of the place.)
-  const { goings: _, ...bare } = plan;
+  const { goings: _, ...was } = plan,
+    bare = hand
+      ? {
+          ...was,
+          homes: hand.homes,
+          ...(was.town ? { town: { ...was.town, runs: hand.runs } } : {}),
+        }
+      : was;
   // A site the place has in hand is drawn as far as its own people have got it, going on at its hands' usual rate.
   const sites = placeSites(world, place).filter((x) => x.inHand),
     town =
@@ -664,6 +686,66 @@ export function placePlan(
     placed,
     ...(peoples.length ? { peoples } : {}),
   };
+}
+
+/**
+ * U12. A place's homes raised by your hand laid in its plan as the town's own are (null: none stands): each a run of one
+ * lot, a home built at its level in the design of the town's homes about it, the ruin or open ground it stood on cut
+ * from the run that held it (no two runs share a lot); and a home of the plan's on its lot, where its households are
+ * drawn. Only lots the plan draws; none where a home of the town's has come to stand since (the day's turn lets it go).
+ */
+function handPlanned(
+  world: World,
+  place: Place,
+  plan: VillagePlan,
+): { homes: VillagePlan["homes"]; runs: (readonly number[])[] } | null {
+  const hand = place.hand,
+    t = plan.town;
+  if (!hand?.homes.length || !t) return null;
+  let runs: (readonly number[])[] = [...t.runs];
+  const homes = [...plan.homes],
+    lots = townLots(t.family, t.seed, t.axis, t.lots, t.water, t.site ?? null, t.lotSize ?? 1);
+  for (let k = 0; k + 2 < hand.homes.length; k += 3) {
+    const lot = hand.homes[k]!,
+      level = hand.homes[k + 1]!,
+      done = Math.floor(hand.homes[k + 2]! / YEAR);
+    if (lot >= t.lots || lot >= lots.x.length) continue;
+    if (runs.some((r) => r[0]! <= 1 && r[1]! <= lot && lot < r[2]!)) continue;
+    // (Its design: the town's homes' nearest it, by lot.)
+    let design = -1,
+      near = Infinity;
+    for (const r of runs)
+      if (r[0]! <= 1) {
+        const d = r[2]! <= lot ? lot - r[2]! + 1 : r[1]! > lot ? r[1]! - lot : 0;
+        if (d < near) {
+          near = d;
+          design = r[6]!;
+        }
+      }
+    const cut: (readonly number[])[] = [];
+    for (const r of runs) {
+      if (!(r[1]! <= lot && lot < r[2]!)) {
+        cut.push(r);
+        continue;
+      }
+      if (r[1]! < lot) cut.push([r[0]!, r[1]!, lot, ...r.slice(3)]);
+      if (lot + 1 < r[2]!) cut.push([r[0]!, lot + 1, r[2]!, ...r.slice(3)]);
+    }
+    // (Begun years enough before it was done that the view reads it standing: its level's months, and a year's margin.)
+    const from = done - 2 - Math.ceil((HOME_MONTHS[level] ?? 3) / 12);
+    cut.push([0, lot, lot + 1, from, from, level, design]);
+    runs = cut;
+    homes.push({ x: lots.x[lot]!, z: lots.z[lot]!, yaw: lots.yaw[lot]!, household: null, lot });
+  }
+  runs.sort((a, b) => a[1]! - b[1]! || a[2]! - b[2]!);
+  return { homes, runs };
+}
+
+/** U12. Work by your hand, in words: "raising a home on lot 12", "making a rug for the home on lot 12". */
+export function handWords(place: Place, x: PlaceHandWork): string {
+  return x.what < 0
+    ? `raising a home on lot ${x.lot}`
+    : `making ${(FURNISH[x.what]?.name ?? "a thing").toLowerCase()} for ${lotWords(place, x.lot)}`;
 }
 
 /** What wants a manager's eye in a place now, the most pressing first. */
@@ -1160,6 +1242,10 @@ export function placeFrame(world: World, town: string, ids: readonly number[]): 
     sites: placeSites(world, place)
       .filter((x) => x.inHand)
       .map((x) => ({ lot: x.lot, share: x.share, stopped: x.stopped, raised: x.raised })),
+    // (U12. Its homes raised by your hand that stand, by their lots: the town drawn again when one is raised or let go.)
+    ...(place.hand?.homes.length
+      ? { built: place.hand.homes.filter((_, k) => k % 3 === 0).join(",") }
+      : {}),
   };
 }
 

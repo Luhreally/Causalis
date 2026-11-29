@@ -607,6 +607,8 @@ export {
   placeDeskRef,
   placeChronicleRef,
   placeHistoryRef,
+  placePickRef,
+  placeFurnishRef,
   PLACE_HISTORY_RANGES,
   type PlaceHistoryRange,
   placeInsideRef,
@@ -659,6 +661,8 @@ export {
 } from "./place.ts";
 export type {
   PlaceInspect,
+  PlaceInspectPick,
+  PlaceInspectFurnish,
   PlaceInspectBelow,
   PlaceInspectLevels,
   PlaceInspectBeasts,

@@ -240,6 +240,85 @@ export type PlaceInspectLot = {
   }[];
   /** What its ground is: its land's soil, and the rock under it. */
   readonly ground: string;
+  /**
+   * U12. What is going up on it by your hand, the first given (absent: nothing): what, how far (0 … 1), its crew and how
+   * many of them are at it now, and whether you stopped it; said.
+   */
+  readonly hand?: {
+    readonly words: string;
+    readonly share: number;
+    readonly hands: number;
+    readonly crew: number;
+    readonly busy: number;
+    readonly stopped: boolean;
+    readonly home: boolean;
+    /** The hands it goes on with, stopped (its own: a home's crew, a thing's two). */
+    readonly goOn: number;
+  };
+  /** U12. Its things made by your hand, said, and the page where more are made (absent: nothing to furnish here). */
+  readonly furnish?: { readonly words: string; readonly ref: string };
+};
+
+/**
+ * U12. The lots a raise fits, lit on the town (a picker: a building's kind, or a home). Each lot it fits from (the first
+ * of its lots in step with its size) with the households whose homes it would clear; and for every lot of the town
+ * read, lowest first, whether it is lit, or which of `whys` says why not (a letter each: "." lit, "a" the first why, …).
+ * Asked once as it opens: the view lights those lots, and a tap on one opens that raise there.
+ */
+export type PlaceInspectPick = {
+  readonly kind: "pick";
+  readonly ref: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly sub: string;
+  /** What is raised ("home", or a building's kind), its name, and how many lots it takes. */
+  readonly what: string;
+  readonly raise: string;
+  readonly lots: number;
+  /** Two numbers each, lowest first: the first lot it fits from, and how many households' homes it would clear there. */
+  readonly fits: readonly number[];
+  readonly lit: string;
+  readonly whys: readonly string[];
+  /** What it takes and how it goes up, said; and why it can be raised nowhere, where it cannot (null: it can). */
+  readonly words: string;
+  readonly none: string | null;
+};
+
+/**
+ * U12. A home's or a building's things made by your hand (FURNISH): what is made and what it is worth to whom, at the day's
+ * turn; what is being made and how far; and what can be made, each with what it takes of the town's stores and of its
+ * land, its hands and its time, and why not where it cannot be.
+ */
+export type PlaceInspectFurnish = {
+  readonly kind: "furnish";
+  readonly ref: string;
+  readonly lotRef: string;
+  readonly lot: number;
+  readonly name: string;
+  readonly icon: string;
+  readonly sub: string;
+  readonly made: readonly {
+    readonly icon: string;
+    readonly name: string;
+    readonly words: string;
+  }[];
+  readonly going: readonly {
+    readonly icon: string;
+    readonly name: string;
+    readonly share: number;
+    readonly words: string;
+  }[];
+  readonly can: readonly {
+    readonly key: string;
+    readonly icon: string;
+    readonly name: string;
+    readonly words: string;
+    readonly takes: string;
+    readonly why: string | null;
+  }[];
+  /** What its things are worth together, to whom, and when it is read. */
+  readonly worth: string;
+  readonly words: string;
 };
 
 /** A thing inside a building (O3), on its grid of tiles: what, its sign, its name, where and how big (tiles), said. */
@@ -1011,6 +1090,8 @@ export type PlaceInspectHistory = {
 };
 
 export type PlaceInspect =
+  | PlaceInspectPick
+  | PlaceInspectFurnish
   | PlaceInspectHistory
   | PlaceInspectChronicle
   | PlaceInspectDesk

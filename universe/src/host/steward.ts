@@ -39,6 +39,11 @@
 //     only of a town not asked within them and with nothing it was asked for still going up; homes put first for those
 //     without a roof come before any building. An asking is weighed at the day's turn (and when the head is given the
 //     town), not each hour: what a town lacks is read off its year, not its hour.
+//   Work by your hand (U12: a home raised on a lot you picked, a thing made for a building). The head raises nothing by
+//     hand of their own: no force a town knows of picks a lot, and the town's asking (above) is how its homes are put
+//     first. What you gave by hand while the town was yours is the head's to see to once they run it, as a site in hand
+//     is: its crew kept at it while its land is fed and no one is in want, stopped while its land runs short (the crew eats
+//     half again as much). One you give while they run it is yours: their desk lists it, and Give back hands it to them.
 //   Idle hands. Whoever stands at their work with nothing to work is told what to turn to when that happens: their own
 //     trade still first, so no one changes trade and its land is told nothing; then the two other trades a year of which
 //     is worth most in their land now (its wages, as the world reckons them); and building, where a site is in hand.
@@ -82,6 +87,9 @@ import {
   placePrio,
   placeSites,
   placeTemper,
+  placeHandAt,
+  HOME_HANDS,
+  FURNISH_HANDS,
   stewardDraw,
   type Place,
   type PlaceHap,
@@ -108,6 +116,9 @@ export const DECIDED = {
   homes: 13,
   raise: 14,
   handed: 15,
+  /** U12: work by your hand put to again, or stopped. */
+  handGo: 16,
+  handStop: 17,
 } as const;
 /** The answers a head can hold its town to, with the cause each answers and what the order is called. */
 export const ANSWERS = [
@@ -138,6 +149,7 @@ export const MATTER_WORDS: Record<string, string> = {
   gate: "the gate",
   homes: "homes put first for those without a roof",
   raise: "what the town is asked to raise",
+  hand: "a work by your hand",
 };
 
 /**
@@ -218,6 +230,8 @@ function standing(
     }
     if (kind === "prio") return (placePrio(world, place, Number(of)) ?? []).join("");
     if (kind === "gate") return orders?.gate === 0 ? "1" : "0";
+    // (Work by your hand at a lot, U12: the hands at it.)
+    if (kind === "hand") return String(placeHandAt(place, Number(of))?.hands ?? 0);
     if (kind === "homes" || kind === "raise") {
       const list = asksOf(world).ofTown(place.town),
         want = kind === "homes" ? "first" : "raise";
@@ -284,9 +298,13 @@ function weigh(
     const [kind, of] = key.split(":");
     if (kind === "site") return sites.some((q) => q.n === Number(of));
     if (kind === "prio") return (living ??= new Set(p.id.subarray(0, p.n))).has(Number(of));
+    if (kind === "hand") return !!placeHandAt(place, Number(of));
     return true;
   };
   let living: Set<number> | null = null;
+  // (A work by your hand that is done, U12: nothing of it is left to take over or give back.)
+  if (s.let.some((k) => k.startsWith("hand:")))
+    s.let = s.let.filter((k) => !k.startsWith("hand:") || there(k));
   // What was handed over and stands now is given; what has waited a day is given up (it could not be taken).
   s.orders = s.orders.filter((o) => {
     if (stands(o.key) === s.did[o.key]) return false;
@@ -424,6 +442,20 @@ function weigh(
     } else if (x.inHand && !fed && s.did[key] !== undefined) {
       say(DECIDED.giveBack, Math.round(fedNow / 10), x.lot);
       give(key, "place.site", { ask: x.n, hands: null }, "0", "its land runs short");
+    }
+  }
+  // Work by your hand (U12): kept at while its land is fed and no one is in want, as a site in hand is; stopped while its
+  // land runs short. (Of the first at each lot: one is worked at a time there.)
+  for (const x of place.hand?.work ?? []) {
+    const key = `hand:${x.lot}`;
+    if (!free(key) || placeHandAt(place, x.lot) !== x) continue;
+    if (x.hands <= 0 && fed && inWant === 0) {
+      const hands = x.what < 0 ? HOME_HANDS : FURNISH_HANDS;
+      say(DECIDED.handGo, hands, x.lot);
+      give(key, "place.handwork", { lot: x.lot, hands }, String(hands), "its land is fed");
+    } else if (x.hands > 0 && !fed) {
+      say(DECIDED.handStop, Math.round(fedNow / 10), x.lot);
+      give(key, "place.handwork", { lot: x.lot, hands: 0 }, "0", "its land runs short");
     }
   }
   // What it lacks, and homes for those without a roof: one asking at a time, of a town fed and not asked within the
@@ -641,6 +673,10 @@ export function stewardTold(place: Place, x: PlaceHap): string {
       return `gave ${lot()} back to the town's month, as its head: its land's food meets ${a} in a hundred of its needs, and a crew eats half again as much`;
     case DECIDED.idle:
       return `told ${a === 1 ? "one who" : `${a} who`} stood at their work with nothing to work what to turn to when that happens, as the town's head: their own work first, then ${TURN_WORDS[x.b] ?? "other work"}, where a year's work is worth most now`;
+    case DECIDED.handGo:
+      return `put ${a === 1 ? "one" : a} back to the work by your hand at ${lotWords(place, x.b)}, as the town's head: its land's food meets its needs, and no one is in want`;
+    case DECIDED.handStop:
+      return `stopped the work by your hand at ${lotWords(place, x.b)}, as the town's head: its land's food meets ${a} in a hundred of its needs, and a crew eats half again as much`;
     case DECIDED.yielded:
       return `leaves ${Object.values(MATTER_WORDS)[a] ?? "a matter"} to you from now on, as the town's head: you gave another order for it`;
     case DECIDED.handed:

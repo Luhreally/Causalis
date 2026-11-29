@@ -36,6 +36,8 @@ import type {
   PlaceInspectInside,
   PlaceInspectItem,
   PlaceInspectLot,
+  PlaceInspectPick,
+  PlaceInspectFurnish,
   PlaceInspectPerson,
   PlaceNamed,
   PlaceNeed,
@@ -157,8 +159,13 @@ export class PlaceInspector {
   private tab: PersonTab = "now";
   private prose = false;
   private ordering = false;
-  /** A raise asked on a lot's page that clears homes, waiting on its Raise or Cancel (`ref|what|at`; null: none). U2. */
+  /**
+   * A raise asked on a lot's page that clears homes, waiting on its Raise or Cancel (`ref|what|at`; null: none). U2. One
+   * opened from the picker (U12) asks so too, saying what it takes, whatever it clears.
+   */
   private raising: string | null = null;
+  /** U12. On the picker's page: what a tap on a lot not lit was told (null: none yet). */
+  private pickSaid: string | null = null;
   private drawn = "";
   private pictured = "";
   /** Whether orders may be given (by hand or by its head: not in a town watched). */
@@ -192,6 +199,8 @@ export class PlaceInspector {
   onGoFor: (g: { id: number | null; lot: number | null }) => void = () => {};
   /** One of the town's sheets opened (G3). */
   onSheet: (tab: string) => void = () => {};
+  /** U12. A place it fits chosen from the picker's list (its first lot): that raise opened there, as a tap on it does. */
+  onPicked: (at: number) => void = () => {};
   /** One of a person's tabs opened (G1's lessons). */
   onTabbed: (tab: string) => void = () => {};
   onOrder: (type: string, args: Record<string, unknown>) => void = () => {};
@@ -309,6 +318,7 @@ export class PlaceInspector {
       this.ordering = false;
       this.prose = false;
       this.raising = null;
+      this.pickSaid = null;
       this.drawn = "";
       this.now = null;
       this.sections.clear();
@@ -321,6 +331,17 @@ export class PlaceInspector {
       this.body.replaceChildren();
     }
     this.element.dataset.height = this.height;
+  }
+  /** U12. A raise opened from the picker on the lot shown next (`ref|what|at`): it asks, saying what it takes. */
+  raiseAt(which: string): void {
+    this.raising = which;
+    this.drawn = "";
+  }
+  /** U12. What a tap on a lot the picker did not light was told: said on its page. */
+  pickTold(words: string): void {
+    this.pickSaid = words;
+    this.drawn = "";
+    this.redraw();
   }
   setHeight(h: InspectHeight): void {
     this.height = h;
@@ -370,6 +391,7 @@ export class PlaceInspector {
       this.orders,
       this.following,
       this.raising,
+      this.pickSaid,
     ]);
     if (key === this.drawn) return;
     this.drawn = key;
@@ -418,6 +440,8 @@ export class PlaceInspector {
     else if (x.kind === "desk") this.deskPage(x);
     else if (x.kind === "chronicle") this.chroniclePage(x);
     else if (x.kind === "history") this.historyPage(x);
+    else if (x.kind === "pick") this.pickPage(x);
+    else if (x.kind === "furnish") this.furnishPage(x);
     else this.lot(x);
   }
 
@@ -2154,6 +2178,41 @@ export class PlaceInspector {
       go.onclick = () => this.onInspect(x.ref.replace(/^plcl:/, "plci:"));
       body.push(go);
     }
+    // (U12. What goes up here by your hand: how far, its crew, and Stop or Go on.)
+    if (x.hand) {
+      const bar = el("div", "place-insp-site"),
+        fill = el("span", "place-insp-site-fill");
+      fill.style.width = `${Math.round(x.hand.share * 100)}%`;
+      bar.append(fill);
+      body.push(el("p", "place-insp-why place-insp-hand", `✋ ${x.hand.words}`), bar);
+      if (this.orders) {
+        const key = el(
+          "button",
+          "place-insp-order place-insp-handwork",
+          x.hand.stopped ? `Go on, with ${x.hand.goOn} hands` : "Stop the work",
+        );
+        key.setAttribute(
+          "aria-label",
+          x.hand.stopped
+            ? `Put ${x.hand.goOn} of the town back to the work by your hand here`
+            : "Stop the work by your hand here: its crew go back to their own work",
+        );
+        key.onclick = () =>
+          this.onOrder("place.handwork", { lot: x.lot, hands: x.hand!.stopped ? x.hand!.goOn : 0 });
+        body.push(key);
+      }
+    }
+    // (U12. Its things made by your hand, and the page where more are made.)
+    if (x.furnish) {
+      body.push(el("p", "place-insp-why", `🪑 ${x.furnish.words}`));
+      const go = el("button", "place-insp-order place-insp-furnish", "🪑 Its things ▸");
+      go.setAttribute(
+        "aria-label",
+        `What the town has made for ${x.name} by your hand, and what more it can make`,
+      );
+      go.onclick = () => this.onInspect(x.furnish!.ref);
+      body.push(go);
+    }
     if (x.site) {
       const bar = el("div", "place-insp-site"),
         fill = el("span", "place-insp-site-fill");
@@ -2291,6 +2350,7 @@ export class PlaceInspector {
         const row = el("div", "place-line place-build-row"),
           words = el("span", "place-line-words"),
           go = el("button", "place-order place-insp-raise-key", "Raise here");
+        if (r.what === "home") go.classList.add("place-insp-raise-home");
         words.append(
           el("span", "place-row-name", `${r.icon} ${r.name}`),
           el(
@@ -2299,8 +2359,17 @@ export class PlaceInspector {
             `${r.note}${r.lots > 1 ? ` · on ${r.lots} lots from this one's block` : ""}${r.clears ? ` · clears the ${r.clears === 1 ? "home of 1 household" : `homes of ${r.clears} households`} on them` : ""}`,
           ),
         );
-        go.setAttribute("aria-label", `Ask the town to raise ${r.name} here`);
-        const ask = () => this.onOrder("town.ask", { kind: "raise", what: r.what, at: r.at }),
+        go.setAttribute(
+          "aria-label",
+          r.what === "home"
+            ? "Raise a home here by your hand"
+            : `Ask the town to raise ${r.name} here`,
+        );
+        // (A home by your hand is the town's own order, U12; a building is asked of the town as its world asks it.)
+        const ask = () =>
+            r.what === "home"
+              ? this.onOrder("place.raise", { lot: r.at })
+              : this.onOrder("town.ask", { kind: "raise", what: r.what, at: r.at }),
           which = `${x.ref}|${r.what}|${r.at}`;
         // (One that clears homes asks first, saying what it clears; nothing is asked of the town till Raise. U2.)
         go.onclick = () => {
@@ -2309,7 +2378,8 @@ export class PlaceInspector {
           this.drawn = "";
           this.redraw();
         };
-        const asking = this.raising === which && r.clears > 0;
+        // (Opened from the picker, U12, it asks too, whatever it clears: what it takes said before the key.)
+        const asking = this.raising === which;
         // (While it asks, its question and keys in the key's place: U2.)
         row.append(words);
         if (!asking) row.append(go);
@@ -2321,11 +2391,20 @@ export class PlaceInspector {
             cancel = el("button", "place-order place-insp-raise-no", "Cancel");
           sure.setAttribute("role", "group");
           sure.append(
-            el("span", "place-insp-raise-ask", `Clears ${clears}: raise ${r.name} here?`),
+            el(
+              "span",
+              "place-insp-raise-ask",
+              r.clears
+                ? `Clears ${clears}: raise ${r.name} here?`
+                : `Raise ${lower(r.name.replace(/, by your hand$/, ""))} here? It clears no one's home.`,
+            ),
             raise,
             cancel,
           );
-          raise.setAttribute("aria-label", `Raise ${r.name} here, clearing ${clears}`);
+          raise.setAttribute(
+            "aria-label",
+            r.clears ? `Raise ${r.name} here, clearing ${clears}` : `Raise ${r.name} here`,
+          );
           raise.onclick = () => {
             this.raising = null;
             ask();
@@ -2385,6 +2464,131 @@ export class PlaceInspector {
         takesEl(x.takes, this.onOrder, this.orders),
       );
     if (x.people.length) body.push(this.people(x.people));
+    this.body.replaceChildren(...body);
+  }
+
+  /**
+   * U12. The picker's page: what is raised and where it fits, lit on the town (the page that owns it lights the lots), what
+   * a tap on a lot not lit was told, and the first places it fits as rows, each opening that raise there.
+   */
+  private pickPage(x: PlaceInspectPick): void {
+    this.picture(x);
+    const title = `${x.icon} ${x.name}`;
+    if (this.title.textContent !== title) this.title.textContent = title;
+    this.sub.textContent = x.sub;
+    const body: HTMLElement[] = [];
+    if (x.none) body.push(el("p", "place-insp-now place-danger", x.none));
+    else {
+      body.push(
+        el(
+          "p",
+          "place-insp-now place-pick-how",
+          "Tap a lit lot on the town to raise it there. A lot not lit says why not. ‹ Back or × puts the lights away.",
+        ),
+      );
+      const key = el("div", "place-pick-legend");
+      for (const [cls, words] of [
+        ["fits", x.what === "home" ? "Open: fits" : "Fits, clears no home"],
+        ["clears", "Fits, clears homes"],
+      ] as const) {
+        if (cls === "clears" && x.what === "home") continue;
+        const item = el("span", "place-pick-key-item");
+        item.append(el("span", `place-pick-swatch ${cls}`), el("span", "", words));
+        key.append(item);
+      }
+      body.push(key);
+    }
+    if (this.pickSaid) body.push(el("p", "place-insp-why place-pick-said", this.pickSaid));
+    body.push(el("p", "place-insp-why", x.words));
+    // (The first places it fits, nearest the square first: the same as a tap on the town, for a finger that misses.)
+    if (x.fits.length && this.orders) {
+      const box = el("div", "place-insp-people place-pick-list");
+      for (let k = 0; k + 1 < x.fits.length && k < 16; k += 2) {
+        const at = x.fits[k]!,
+          clears = x.fits[k + 1]!,
+          row = el("button", "place-insp-person place-pick-row");
+        row.append(
+          el(
+            "span",
+            "place-row-name",
+            x.lots > 1 ? `Lots ${at} to ${at + x.lots - 1}` : `Lot ${at}`,
+          ),
+          el(
+            "span",
+            "place-row-what",
+            clears
+              ? `Clears ${clears === 1 ? "1 household's home" : `${clears} households' homes`}`
+              : "Clears no one's home",
+          ),
+        );
+        row.setAttribute("aria-label", `Raise ${x.raise} on lot ${at}`);
+        row.onclick = () => this.onPicked(at);
+        box.append(row);
+      }
+      body.push(el("p", "place-insp-label", "Nearest the square"), box);
+    }
+    this.body.replaceChildren(...body);
+  }
+
+  /** U12. A home's or a building's things made by your hand: what is made, what is being made, what can be made. */
+  private furnishPage(x: PlaceInspectFurnish): void {
+    this.picture(x);
+    const title = `${x.icon} ${x.name}`;
+    if (this.title.textContent !== title) this.title.textContent = title;
+    this.sub.textContent = x.sub;
+    const body: HTMLElement[] = [el("p", "place-insp-now", x.words)];
+    if (x.worth) body.push(el("p", "place-insp-why place-furnish-worth", x.worth));
+    if (x.made.length) {
+      const box = el("div", "place-insp-people");
+      for (const m of x.made) {
+        const row = el("div", "place-insp-person");
+        row.append(
+          el("span", "place-row-name", `${m.icon} ${m.name}`),
+          el("span", "place-row-what", m.words),
+        );
+        box.append(row);
+      }
+      body.push(el("p", "place-insp-label", "Made here"), box);
+    }
+    if (x.going.length) {
+      const box = el("div", "place-insp-people");
+      for (const g of x.going) {
+        const row = el("div", "place-insp-person"),
+          bar = el("div", "place-insp-site"),
+          fill = el("span", "place-insp-site-fill");
+        fill.style.width = `${Math.round(g.share * 100)}%`;
+        bar.append(fill);
+        row.append(
+          el("span", "place-row-name", `${g.icon} ${g.name}`),
+          el("span", "place-row-what", g.words),
+          bar,
+        );
+        box.append(row);
+      }
+      body.push(el("p", "place-insp-label", "Being made"), box);
+    }
+    if (x.can.length) {
+      const box = el("div", "place-insp-people place-furnish-can");
+      for (const c of x.can) {
+        const row = el("div", "place-line place-build-row place-furnish-row"),
+          words = el("span", "place-line-words");
+        words.append(
+          el("span", "place-row-name", `${c.icon} ${c.name}`),
+          el("span", "place-row-what", c.words),
+          el("span", "place-row-what", c.takes),
+        );
+        if (c.why) words.append(el("span", "place-row-what place-furnish-why", c.why));
+        row.append(words);
+        if (!c.why && this.orders) {
+          const make = el("button", "place-order place-furnish-make", "Make");
+          make.setAttribute("aria-label", `Have the town make ${c.name.toLowerCase()} here`);
+          make.onclick = () => this.onOrder("place.furnish", { lot: x.lot, thing: c.key });
+          row.append(make);
+        }
+        box.append(row);
+      }
+      body.push(el("p", "place-insp-label", "What can be made"), box);
+    }
     this.body.replaceChildren(...body);
   }
 
@@ -2549,4 +2753,9 @@ export class PlaceInspector {
     }
     return box;
   }
+}
+
+/** A name's first letter small, as it is said within a line ("A home" → "a home"). */
+function lower(name: string): string {
+  return name.charAt(0).toLowerCase() + name.slice(1);
 }

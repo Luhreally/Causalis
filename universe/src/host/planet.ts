@@ -208,6 +208,7 @@ import { placeStoryQueries } from "./placestory.ts";
 import { placeInspectQueries } from "./placeinspect.ts";
 import { placePastQueries } from "./placepast.ts";
 import { placeHoursQueries } from "./placehours.ts";
+import { placeHandQueries } from "./placehand.ts";
 import { placeGateQueries } from "./placevisitors.ts";
 import { placeOverlayQueries } from "./placeoverlay.ts";
 import { HELD_QUERIES } from "./held.ts";
@@ -1595,6 +1596,8 @@ function planetUniverse(name: string, prior: Prior): Universe {
       ...placePastQueries(),
       // (Hours and the town's own work, U10: kept with the place, asked by its page in place of a command.)
       ...placeHoursQueries(),
+      // (Building by hand, U12: a home on a lot you pick, things for a home or building; kept with the place.)
+      ...placeHandQueries(),
       // (The gate answered, and its parties for the view, U11: kept with the place, out of its world's hash.)
       ...placeGateQueries(),
       ...placeOverlayQueries(),

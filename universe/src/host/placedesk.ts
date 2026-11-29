@@ -9,8 +9,16 @@
 // host's command for it (place.giveback, host/placewatch.ts) does it.
 import { DAY, HOUR, YEAR, type World } from "../kernel/index.ts";
 import { placeDeskRef, placePersonRef, type PlaceInspectDesk } from "../bridge/index.ts";
-import { HAP, ordersOf, placeIndexOf, placeSites, type Place, type PlaceHap } from "./place.ts";
-import { lotWords, siteOf } from "./placeplan.ts";
+import {
+  HAP,
+  ordersOf,
+  placeHandAt,
+  placeIndexOf,
+  placeSites,
+  type Place,
+  type PlaceHap,
+} from "./place.ts";
+import { handWords, lotWords, siteOf } from "./placeplan.ts";
 import { leadersOfTown } from "./leaders.ts";
 import {
   ANSWERS,
@@ -61,7 +69,14 @@ function whyThem(world: World, place: Place, head: { ref: string; rank: number }
 /** Where the eye goes for a line of the head's: the lot it is of, where it names one; else to the head. */
 function goOf(place: Place, x: PlaceHap): PlaceInspectDesk["last"][number]["go"] {
   const what = x.a & 255;
-  if ((what === DECIDED.shelter || what === DECIDED.site || what === DECIDED.giveBack) && x.b >= 0)
+  if (
+    (what === DECIDED.shelter ||
+      what === DECIDED.site ||
+      what === DECIDED.giveBack ||
+      what === DECIDED.handGo ||
+      what === DECIDED.handStop) &&
+    x.b >= 0
+  )
     return { id: null, lot: x.b };
   return placeIndexOf(place, x.id) >= 0 ? { id: x.id, lot: null } : null;
 }
@@ -88,6 +103,14 @@ function matterOf(
   if (kind === "homes")
     return { words: "Homes put first for those without a roof", sheet: "build" };
   if (kind === "raise") return { words: "What the town is asked to raise", sheet: "build" };
+  // (U12. Work by your hand at a lot: what it is, while it goes up; a home of yours once it stands.)
+  if (kind === "hand") {
+    const x = placeHandAt(place, Number(of));
+    return {
+      words: x ? cap(handWords(place, x)) : `Your work at ${lotWords(place, Number(of))}, done`,
+      sheet: null,
+    };
+  }
   return { words: "A matter of the town's", sheet: null };
 }
 
@@ -112,13 +135,17 @@ function orderWords(
             ? a.hands === null
               ? "give a site back to the town's month"
               : `put a crew of ${String(a.hands)} to a site`
-            : o.type === "place.prio"
-              ? "tell one who stands idle what to turn to"
-              : o.type === "town.ask"
-                ? a.kind === "first"
-                  ? "ask the town to put its homes first"
-                  : `ask the town to raise ${raiseWords(String(a.what))}`
-                : "give an order";
+            : o.type === "place.handwork"
+              ? a.hands === 0
+                ? `stop the work by your hand at ${lotWords(place, Number(a.lot))}`
+                : `put ${String(a.hands)} back to the work by your hand at ${lotWords(place, Number(a.lot))}`
+              : o.type === "place.prio"
+                ? "tell one who stands idle what to turn to"
+                : o.type === "town.ask"
+                  ? a.kind === "first"
+                    ? "ask the town to put its homes first"
+                    : `ask the town to raise ${raiseWords(String(a.what))}`
+                  : "give an order";
   return `${cap(what)}: ${o.why}.`;
 }
 
@@ -232,6 +259,17 @@ export function placeDesk(world: World, place: Place): PlaceInspectDesk {
         : `${r.inHand} of ${r.sites} with a crew at ${r.inHand === 1 ? "it" : "them"} all day; the rest go up by the town's month.`,
     yours: ofYours((k) => k.startsWith("site:")),
   });
+  // (U12. Work by your hand: kept at while fed, stopped while short, as a site in hand is.)
+  const handWork = place.hand?.work.filter((x) => placeHandAt(place, x.lot) === x) ?? [];
+  if (handWork.length)
+    weighs.push({
+      key: "hand",
+      icon: "✋",
+      name: "Your hand's work",
+      value: `${handWork.length} going, ${handWork.filter((x) => x.hands > 0).length} with a crew`,
+      words: `What you gave by hand: ${handWork.map((x) => handWords(place, x)).join("; ")}. ${fed ? "While its land is fed, they keep its crews at it." : "Its land runs short: they stop its crews till it is fed."}`,
+      yours: ofYours((k) => k.startsWith("hand:")),
+    });
   const year = (t: number) => Math.floor(t / YEAR),
     quiet = r.askedAt === null || place.t - r.askedAt >= ASKED_YEARS * YEAR;
   weighs.push({

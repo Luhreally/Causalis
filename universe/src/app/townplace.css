@@ -1883,6 +1883,53 @@ span.place-td-good {
   display: flex;
   flex-direction: column;
 }
+/* A building's Raise and Pick a lot (U12): one over the other at the row's end, each a full key, the words beside them. */
+.place-build-keys {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 4px;
+}
+.place-hud .place-pick-lot {
+  min-width: 88px;
+  min-height: 44px;
+}
+/* The picker's page (U12): its two lights' swatches, and what a lot not lit was told. */
+.place-pick-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 2px 0 6px;
+  font-size: 13px;
+}
+.place-pick-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.place-pick-swatch {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+}
+.place-pick-swatch.fits {
+  background: rgb(77, 230, 115);
+}
+.place-pick-swatch.clears {
+  background: rgb(255, 184, 51);
+}
+.place-hud .place-pick-said {
+  color: var(--place-amber, #ffc94a);
+  font-weight: 600;
+}
+/* A thing's row on a building's things (U12): why it cannot be made, said in amber in its key's place. */
+.place-hud .place-furnish-why {
+  color: var(--place-amber, #ffc94a);
+}
+.place-hud .place-furnish-make {
+  min-width: 64px;
+}
 /* Raise here, where it clears homes (U2): asked first, what it clears said, its Raise and Cancel full-sized keys. */
 .place-insp-raise-sure {
   display: flex;

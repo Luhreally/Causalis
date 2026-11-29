@@ -20,6 +20,8 @@ import { dangersSheet, lotWords, stocksSheet } from "./placeplan.ts";
 const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 /** The most of what weighs on their mood told. */
 const WEIGHS_TOLD = 3;
+/** U12. A reason of their mood that is the things made by your hand (host/placeinspect.ts COND_WORDS'). */
+const HAND_MADE = /made by your hand$/;
 
 /** Why one of a town's people does what they do (R7), from their page as the place reads it. */
 export function placeWhy(
@@ -159,6 +161,8 @@ export function placeWhy(
   const heavy = [...x.thoughts]
     .sort((a, b) => Math.abs(b.size) - Math.abs(a.size))
     .slice(0, WEIGHS_TOLD);
+  // (U12. The things made by your hand for their home or their work, told however little they weigh: they are yours.)
+  for (const t of x.thoughts) if (HAND_MADE.test(t.words) && !heavy.includes(t)) heavy.push(t);
   // (Its scale said, U4: a bare number of a mood read as nothing; each reason's share of it signed, a word after it.)
   behind(
     "Their mood",

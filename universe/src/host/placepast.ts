@@ -24,6 +24,7 @@ import { GOODS } from "../rules/index.ts";
 import { MANAGED_TRADES, STORES } from "../sim/index.ts";
 import type { QueryHandler } from "./host.ts";
 import {
+  FURNISH,
   PAST,
   enterPlace,
   placeIndexOf,
@@ -306,6 +307,26 @@ export function orderWords(
         PAST.food,
       );
     }
+    // (By your hand, U12: a home on a lot you picked, a thing made for a home or building, the hands at either.)
+    case "place.raise":
+      return say(
+        `Raised a home on lot ${num(args.lot) ?? "?"} by your hand${num(args.hands) !== null ? `, with a crew of ${num(args.hands)}` : ""}`,
+        PAST.bare,
+      );
+    case "place.furnish": {
+      const thing = FURNISH.find((x) => x.key === args.thing);
+      return say(
+        `Had ${thing ? thing.name.toLowerCase() : "a thing"} made for ${lot(args.lot)} by your hand`,
+        PAST.mood,
+      );
+    }
+    case "place.handwork":
+      return say(
+        num(args.hands) === 0
+          ? `Stopped the work by your hand at ${lot(args.lot)}`
+          : `Put a crew of ${num(args.hands) ?? "?"} to the work by your hand at ${lot(args.lot)}`,
+        null,
+      );
     case "town.ask":
       return args.kind === "first"
         ? say(

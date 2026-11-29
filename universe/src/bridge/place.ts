@@ -92,6 +92,12 @@ export const placeHistoryRef = (town: string, range?: PlaceHistoryRange): string
 /** The ranges a town's history is drawn over (U9): its last thirty days, its last year, all it keeps. */
 export const PLACE_HISTORY_RANGES = ["30", "year", "all"] as const;
 export type PlaceHistoryRange = (typeof PLACE_HISTORY_RANGES)[number];
+/**
+ * U12. A picker of the lots a raise fits (after a bar: a building's kind, or "home"), lighting them on the town; and a
+ * home's or building's things made by your hand, by its lot.
+ */
+export const placePickRef = (town: string, what: string): string => `plce:${town}|${what}`;
+export const placeFurnishRef = (town: string, lot: number): string => `plco:${town}:${lot + 3}`;
 /** The town's own pages listed (U3: below ground, its legends, its gate, … each a tap away). */
 export const placeTownRef = (town: string): string => `plct:${town}`;
 /** A ref for a thing one of a town's people holds (O5: its own page), by its holder's number and its kind (one of each). */
@@ -165,6 +171,8 @@ export type PlaceFrame = {
     readonly stopped: boolean;
     readonly raised: boolean;
   }[];
+  /** U12. The lots of its homes raised by your hand that stand (absent: none): the town is drawn again when it changes. */
+  readonly built?: string;
 };
 
 /**
@@ -207,6 +215,10 @@ export const PLACE_KEPT_ORDERS: ReadonlySet<string> = new Set([
   "place.healer",
   // (A party at the gate answered by word, U11.)
   "place.answer",
+  // (A home raised on a lot you pick, a thing made for a home or building, and the hands at either: U12.)
+  "place.raise",
+  "place.furnish",
+  "place.handwork",
 ]);
 
 /**
