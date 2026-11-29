@@ -512,6 +512,20 @@ export class EventLog {
     h.string(this.digest).int(this.count).int(this.tombstones.length);
   }
 
+  /**
+   * save() a piece at a time: the words its cold blocks name read first, a part of a block a step (kernel/cold.ts), and its
+   * summaries' columns where they have changed since they were last read, a share of them a step.
+   */
+  *saveSteps(): Generator<void, unknown, void> {
+    yield* this.cold.nameSteps();
+    if (this.columns?.at !== this.folded.changes) {
+      const at = this.folded.changes,
+        columns = yield* this.folded.columnSteps();
+      this.columns = { at, columns };
+    }
+    return this.save();
+  }
+
   save(): unknown {
     return {
       events: this.events,
@@ -537,18 +551,11 @@ export class EventLog {
   }
 
   private readColumns(): FoldedColumns {
-    const byType = new Map<string, { place: string[]; decade: number[]; n: number[] }>();
-    for (const s of this.summaries())
-      for (const [type, n] of Object.entries(s.counts)) {
-        let e = byType.get(type);
-        if (!e) byType.set(type, (e = { place: [], decade: [], n: [] }));
-        e.place.push(s.place);
-        e.decade.push(s.decade);
-        e.n.push(n);
-      }
-    return [...byType.entries()]
-      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-      .map(([type, e]) => ({ type, ...e }));
+    const steps = this.folded.columnSteps(Infinity);
+    for (;;) {
+      const r = steps.next();
+      if (r.done) return r.value;
+    }
   }
 
   load(state: unknown): void {
@@ -829,6 +836,12 @@ export class DecisionLog {
 
   hashInto(h: Hasher): void {
     h.string(this.digest).int(this.count).int(this.tombstones.length);
+  }
+
+  /** save() a piece at a time: the words its cold blocks name read first, a part of a block a step (kernel/cold.ts). */
+  *saveSteps(): Generator<void, unknown, void> {
+    yield* this.cold.nameSteps();
+    return this.save();
   }
 
   save(): unknown {

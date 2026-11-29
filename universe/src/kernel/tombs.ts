@@ -201,6 +201,43 @@ export class Folded {
     );
   }
 
+  /**
+   * The counts as a save keeps them (EventLog's): type by type in the order of their names, each type's by place and then
+   * decade, as the summaries give them; a step after every `every` counts or so (StateStore.saveSteps). First light's at 3,100,
+   * read from the summaries after a load, were 0.74 s in one step of its first save.
+   */
+  *columnSteps(
+    every = 50_000,
+  ): Generator<void, { type: string; place: string[]; decade: number[]; n: number[] }[], void> {
+    const places = [...this.by.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+      byCode: ({ place: string[]; decade: number[]; n: number[] } | undefined)[] = [];
+    yield;
+    let done = 0;
+    for (const place of places) {
+      const counts = this.by.get(place)!,
+        // (By decade, then type: a key is its decade × TYPES + its type's number.)
+        keys = [...counts.keys()].sort((a, b) => a - b);
+      for (const key of keys) {
+        const decade = Math.floor(key / TYPES),
+          c = (byCode[key - decade * TYPES] ??= { place: [], decade: [], n: [] });
+        c.place.push(place);
+        c.decade.push(decade);
+        c.n.push(counts.get(key)!);
+      }
+      done += keys.length;
+      if (done >= every) {
+        done = 0;
+        yield;
+      }
+    }
+    const out: { type: string; place: string[]; decade: number[]; n: number[] }[] = [];
+    for (let code = 0; code < byCode.length; code++) {
+      const c = byCode[code];
+      if (c) out.push({ type: this.types.wordOf(code), ...c });
+    }
+    return out.sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : 0));
+  }
+
   /** The summaries, by place and then decade; each one's types in the order first counted. */
   summaries(): Summary[] {
     const out: Summary[] = [];
