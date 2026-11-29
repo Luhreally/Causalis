@@ -18,6 +18,7 @@ import {
   defineEventType,
   defineStream,
   dmath,
+  finish,
   type Hasher,
   hashString,
   mix,
@@ -1195,6 +1196,32 @@ function highestHome(f: Fabric, from: number, to: number): number {
 }
 
 /**
+ * hashString(prefix + suffix) for many suffixes, the prefix's whole words mixed once: the same words, two characters each, in the
+ * same order, its length mixed last, as hashString reads them.
+ */
+export function hashOn(prefix: string): (suffix: string) => number {
+  const even = prefix.length & ~1,
+    rest = prefix.slice(even);
+  let h = 0,
+    words = 0;
+  for (let i = 0; i < even; i += 2) {
+    h = mix(h, prefix.charCodeAt(i) | (prefix.charCodeAt(i + 1) << 16));
+    words++;
+  }
+  return (suffix) => {
+    const t = rest + suffix;
+    let g = h,
+      w = words;
+    for (let i = 0; i < t.length; i += 2) {
+      g = mix(g, t.charCodeAt(i) | ((i + 1 < t.length ? t.charCodeAt(i + 1) : 0) << 16));
+      w++;
+    }
+    g = mix(g, even + t.length);
+    return finish(g, w + 1);
+  };
+}
+
+/**
  * The lots of [0, next) homes stand on now, as runs [first lot, end lot, level] in the order of
  * their lots: what levelsOf and civicMask tell lot by lot, told run by run (a great town has a
  * hundred thousand lots). Null where two runs of homes share a lot (there the later stands).
@@ -2310,9 +2337,11 @@ export class TownBuilder {
     const sticks = Math.max(1, Math.min(places, n)),
       reach = 1 - dmath.exp(-f.next / about),
       salt = homesOf(f),
-      starts: number[] = [];
+      starts: number[] = [],
+      // (Each stick's draw hashString(`loads <town> <year> <salt> <i>`), what comes before its number read once.)
+      loads = hashOn(`loads ${f.town} ${this.year} ${salt} `);
     for (let i = 0; i < sticks; i++) {
-      const u = (hashString(`loads ${f.town} ${this.year} ${salt} ${i}`) >>> 0) / 2 ** 32;
+      const u = (loads(String(i)) >>> 0) / 2 ** 32;
       starts.push(Math.floor(-about * dmath.log(1 - u * reach)));
     }
     starts.sort((a, b) => a - b);
