@@ -1354,7 +1354,7 @@ const joins = (R: Runs, a: number, b: number) =>
  * building's (a building among a town's homes does not part them; should it fall, its lots are
  * cut out again).
  */
-function across(f: Fabric, a: number, b: number): boolean {
+function across(f: Fabric, a: number, b: number, standing?: Standing): boolean {
   const R = f.changes;
   if (
     R.v(a, 0) !== R.v(b, 0) ||
@@ -1363,8 +1363,89 @@ function across(f: Fabric, a: number, b: number): boolean {
     R.v(b, 1) <= R.v(a, 2)
   )
     return false;
-  return isHome(R.v(a, 0)) && buildingsOnly(f, R.v(a, 2), R.v(b, 1));
+  return (
+    isHome(R.v(a, 0)) &&
+    (standing ? standing.only(R.v(a, 2), R.v(b, 1)) : buildingsOnly(f, R.v(a, 2), R.v(b, 1)))
+  );
 }
+
+/**
+ * A town's standing buildings read once, for asking of many stretches while none rises or falls: their lots in the order they
+ * stand in its list (`only`, as buildingsOnly asks it: the first standing over a lot, in that order), and sorted by their first
+ * lot (`mask`, as civicMask marks them: every lot any of them takes). A great city's settling and rising asked its every
+ * building again for each run beside one and each run that rose.
+ */
+class Standing {
+  private readonly at: Int32Array;
+  private readonly end: Int32Array;
+  private readonly n: number;
+  private sorted: { lo: Int32Array; hi: Int32Array; reach: Int32Array } | null = null;
+  constructor(cs: Civics) {
+    let n = 0;
+    for (let j = 0; j < cs.length; j++) if (cs.fellAt(j) === NO_FALL) n++;
+    this.at = new Int32Array(n);
+    this.end = new Int32Array(n);
+    let k = 0;
+    for (let j = 0; j < cs.length; j++)
+      if (cs.fellAt(j) === NO_FALL) {
+        this.at[k] = cs.lotAt(j);
+        this.end[k++] = cs.lotAt(j) + cs.lotsAt(j);
+      }
+    this.n = n;
+  }
+  /** buildingsOnly's answer. */
+  only(from: number, to: number): boolean {
+    const at = this.at,
+      end = this.end,
+      n = this.n;
+    for (let p = from; p < to;) {
+      let next = p;
+      for (let j = 0; j < n; j++)
+        if (at[j]! <= p && end[j]! > p) {
+          next = end[j]!;
+          break;
+        }
+      if (next === p) return false;
+      p = next;
+    }
+    return true;
+  }
+  /** civicMask's, into `out` (of to - from). */
+  mask(from: number, to: number, out: Uint8Array): Uint8Array {
+    out.fill(0);
+    let s = this.sorted;
+    if (!s) {
+      const order = Array.from({ length: this.n }, (_, i) => i).sort(
+        (x, y) => this.at[x]! - this.at[y]! || x - y,
+      );
+      const lo = new Int32Array(this.n),
+        hi = new Int32Array(this.n),
+        reach = new Int32Array(this.n);
+      for (let i = 0; i < order.length; i++) {
+        lo[i] = this.at[order[i]!]!;
+        hi[i] = this.end[order[i]!]!;
+        reach[i] = i > 0 ? Math.max(reach[i - 1]!, hi[i]!) : hi[i]!;
+      }
+      this.sorted = s = { lo, hi, reach };
+    }
+    // (From the first whose reach, the furthest any up to it ends, passes `from`: none before it touches the stretch.)
+    let a = 0,
+      b = this.n;
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (s.reach[m]! <= from) a = m + 1;
+      else b = m;
+    }
+    for (let i = a; i < this.n && s.lo[i]! < to; i++) {
+      const x = Math.max(s.lo[i]!, from),
+        y = Math.min(s.hi[i]!, to);
+      if (x < y) out.fill(1, x - from, y - from);
+    }
+    return out;
+  }
+}
+/** (Standing.mask's: a rising's stretches, one at a time.) */
+let RISE_MASK = new Uint8Array(1024);
 
 /** Whether every lot of [from, to) is a standing building's (building after building, from the first). */
 function buildingsOnly(f: Fabric, from: number, to: number): boolean {
@@ -1718,12 +1799,23 @@ export class TownBuilder {
       // (Each by its first lot as it was when kept: a run let go keeps its numbers till its slot is taken again,
       // and none is taken here.)
       firstOf = (h: number) => R.v(R.slotOf(h), 1);
-    // (Sorted only where they are out of order: a stable sort leaves an ordered list as it was.)
+    // (Sorted only where they are out of order: a stable sort leaves an ordered list as it was. Sorted as numbers, each by its first
+    // lot and then its place in the list: the order a stable sort by its first lot gives.)
     for (let i = 1; i < about.length; i++)
       if (firstOf(about[i]!) < firstOf(about[i - 1]!)) {
-        about.sort((a, b) => firstOf(a) - firstOf(b));
+        if (about.length < 1 << 21) {
+          const keys = new Float64Array(about.length);
+          for (let k = 0; k < about.length; k++) keys[k] = firstOf(about[k]!) * (1 << 21) + k;
+          keys.sort();
+          const was = about.slice();
+          for (let k = 0; k < keys.length; k++) about[k] = was[keys[k]! % (1 << 21)]!;
+        } else about.sort((a, b) => firstOf(a) - firstOf(b));
         break;
       }
+    // (Its standing buildings read once for all its joins: none rises or falls in them.)
+    let standing: Standing | undefined;
+    const acrossOf = (a: number, b: number) =>
+      across(f, a, b, (standing ??= new Standing(f.civics)));
     for (const h of about) {
       if (!R.alive(h)) continue;
       const c = R.slotOf(h);
@@ -1731,7 +1823,7 @@ export class TownBuilder {
       let i = runAfter(R, R.v(c, 1)),
         cur = c;
       const left = i > 0 ? R.slot(i - 1) : -1;
-      if (left >= 0 && R.v(left, 4) <= old && (joins(R, left, cur) || across(f, left, cur))) {
+      if (left >= 0 && R.v(left, 4) <= old && (joins(R, left, cur) || acrossOf(left, cur))) {
         merge(R, left, cur);
         R.removeAt(i);
         cur = left;
@@ -1740,7 +1832,7 @@ export class TownBuilder {
       for (;;) {
         if (i + 1 >= R.length) break;
         const right = R.slot(i + 1);
-        if (R.v(right, 4) > old || !(joins(R, cur, right) || across(f, cur, right))) break;
+        if (R.v(right, 4) > old || !(joins(R, cur, right) || acrossOf(cur, right))) break;
         merge(R, cur, right);
         R.removeAt(i + 1);
       }
@@ -2406,7 +2498,8 @@ export class TownBuilder {
     const opened: [number, number][] = [],
       out: number[] = [],
       n = f.next;
-    let room = people / 0.6 - housingOf(f);
+    let room = people / 0.6 - housingOf(f),
+      standing: Standing | undefined;
     const lay = (what: number, a: number, b: number, level: number, d: number) => {
       const run = this.made(f, what, a, b, level, d),
         last = out.length ? out[out.length - 1]! : -1;
@@ -2424,8 +2517,10 @@ export class TownBuilder {
       }
       const a = R.v(c, 1),
         b = R.v(c, 2);
-      // (A building may have gone up on them since.)
-      const under = civicMask(f, a, b);
+      // (A building may have gone up on them since. Its standing buildings read once for all its runs that rise: none rises or
+      // falls here.)
+      if (RISE_MASK.length < b - a) RISE_MASK = new Uint8Array((b - a) * 2);
+      const under = (standing ??= new Standing(f.civics)).mask(a, b, RISE_MASK.subarray(0, b - a));
       // (Where one has, nothing is laid on its lots: the runs either side may join across it, which its settling
       // finds only going over every run.)
       if (under.includes(1)) this.store.whole.add(f);
