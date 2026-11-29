@@ -11,7 +11,7 @@
 // people's grievance may raise it in rebellion back to the realm it was taken from.
 // Weariness brings peace, and the war is remembered in the realms' regard.
 import { groundOf, supplyOf } from "./ground.ts";
-import { OccupationStore, occupationYear, occupy } from "./occupation.ts";
+import { OccupationStore, occupationYear, occupy, secessionMeans } from "./occupation.ts";
 import { godFall, godMen, godPower } from "./godhost.ts";
 import { ArmingStore, armingYear, footingPower, mobilising } from "./arming.ts";
 import { orderOf } from "../order/order.ts";
@@ -133,7 +133,7 @@ import { fearFields, warBonds } from "../finance/finance.ts";
 import { CREDIT, warChest } from "../credit/credit.ts";
 import { STRIFE, battlesOf, settleCivil } from "../strife/strife.ts";
 import { driveHerds } from "../ecology/herds.ts";
-import { GENERAL } from "../polity/polity.ts";
+import { GENERAL, secedesBy } from "../polity/polity.ts";
 import {
   bindPeace,
   bondsOf,
@@ -2052,6 +2052,8 @@ export function installWar(world: World, ctx: () => PopulationContext): WarStore
   // (Lands held by force, and those who fight their holder there: sim/war/occupation.ts.)
   const held = world.register(new OccupationStore());
   world.addPinner(() => held.pinned());
+  // (And a land breaks from its realm as far as it has the means to, against the seat's answer: polity.ts SECEDING.)
+  secedesBy(secessionMeans);
   world.system({ key: "185.war.zoccupied", every: YEAR, run: (t) => occupationYear(ctx(), t) });
   // (What realms turn to arms, their fleets and the sea fought for, before the war's year reads them; sieges let go after it.)
   const arming = world.register(new ArmingStore());

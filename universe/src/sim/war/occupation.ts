@@ -32,7 +32,7 @@ import {
   type HomeWorld,
 } from "../../gen/index.ts";
 import type { PopulationContext } from "../population/systems.ts";
-import { cutOff, politiesOf, realmName, secedesBy, type Polity } from "../polity/polity.ts";
+import { cutOff, politiesOf, realmName, type Polity } from "../polity/polity.ts";
 import { cultureOf } from "../culture/culture.ts";
 import { identityOf } from "../culture/folk.ts";
 import { OCC, kinToSeat } from "../../rules/index.ts";
@@ -407,4 +407,3 @@ export function secessionMeans(ctx: PopulationContext, p: Polity, c: number): nu
     hold = Math.min(1, host / Math.max(1, OCCUPYING.garrison * people)) * (1 - 0.5 * ground);
   return Math.min(1, armed * (0.5 + ground)) * (1 - hold);
 }
-secedesBy(secessionMeans);
