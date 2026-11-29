@@ -10,6 +10,7 @@
 //   as they would. Hunting is none of them: no one of a town hunts (its land's foragers do, outside it), so the town has
 //   nothing of it to steer.
 // - Make healer: their healing set first, and they are the town's healer from now, where its land knows herb-lore.
+// - U18 added training (its keepers set to train its beasts) and teaching (who is its teacher): host/placestandins.ts.
 //
 // Unset, the town decides exactly as it did before them.
 import { DAY, type World } from "../kernel/index.ts";
@@ -17,7 +18,18 @@ import { PLACE_HOUR_SIGNS, PLACE_OWN_KINDS, type PlaceOwnKind } from "../bridge/
 import { OCC } from "../rules/index.ts";
 import { lifeOf } from "../sim/index.ts";
 import type { QueryHandler } from "./host.ts";
-import { HOURS, OWN, hourAt, hoursOf, ownOf, placeIndexOf, placesOf, type Place } from "./place.ts";
+import {
+  HOURS,
+  OWN,
+  hourAt,
+  hoursOf,
+  ownOf,
+  placeIndexOf,
+  placesOf,
+  standinsSet,
+  placeTeacher,
+  type Place,
+} from "./place.ts";
 
 /** What each hour as you set it is called (HOURS'), in a line and on a key. */
 export const HOUR_WORDS: readonly string[] = ["as they would", "work", "free", "asleep"];
@@ -25,12 +37,18 @@ export const HOUR_WORDS: readonly string[] = ["as they would", "work", "free", "
 export const OWN_NAMES: Readonly<Record<PlaceOwnKind, string>> = {
   healing: "Healing",
   cooking: "Cooking",
+  training: "Training",
+  teaching: "Teaching",
 };
 export const OWN_WORDS: Readonly<Record<PlaceOwnKind, string>> = {
   healing:
     "Who is the town's healer: the one set highest, then the one with most hours at it, whenever it chooses one (it has none, or theirs is abed or gone). Never: never its healer.",
   cooking:
     "Who cooks at their household's hearth, from the next day's turn: the one set highest, then the one with most hours at it. Never: only where no one else of their household can.",
+  training:
+    "A keeper set to it (first, second or third) trains the town's beasts to carry in their hours of work, and wins nothing from the flock meanwhile. Only keepers of the herds can. Never, or as they would: they keep the herds.",
+  teaching:
+    "Who is the town's teacher: the one set highest, then the most learned. They teach its young in their hours of work, and do none of their own. Never, or as they would: not its teacher.",
 };
 /** A priority in words (0 never … 3 first; null: as they would). */
 export const prioWords = (x: number | null): string =>
@@ -97,6 +115,8 @@ export function setPlaceOwn(place: Place, id: number, kind: number, to: number |
   }
   if (kind === OWN.healing && ((was >> shift) & 7) !== ((packed >> shift) & 7))
     place.healer = undefined;
+  // (U18. Teaching set anew: its teacher chosen again at its next tick, by what is set now.)
+  if (((was >> shift) & 7) !== ((packed >> shift) & 7)) standinsSet(place, kind);
 }
 
 /** Why one of a place's people could not be made its healer now (null: they could; they are its healer already: null). */
@@ -136,6 +156,7 @@ export function placeSet(
   own: (number | null)[];
   healer: boolean;
   healerNot: string | null;
+  teacher: boolean;
 } {
   const id = place.people.id[i]!,
     hours = hoursOf(place, id);
@@ -145,6 +166,10 @@ export function placeSet(
     own: PLACE_OWN_KINDS.map((_, k) => ownOf(place, id, k)),
     healer: place.healer === id,
     healerNot: place.healer === id ? null : healerNot(world, place, i),
+    teacher: (() => {
+      const t = placeTeacher(world, place);
+      return t >= 0 && place.people.id[t] === id;
+    })(),
   };
 }
 

@@ -1382,6 +1382,10 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       // (By your hand, U12: a home raised, a thing made.)
       if (type === "place.raise") hud.lesson("home");
       if (type === "place.furnish") hud.lesson("furnish");
+      // (The town's own stand-ins, U18: a keeper set to train, a teacher chosen, a lode dug.)
+      if (type === "place.own" && args.kind === "training" && args.to !== null) hud.lesson("train");
+      if (type === "place.own" && args.kind === "teaching" && args.to !== null) hud.lesson("teach");
+      if (type === "place.dig" && !args.drop) hud.lesson("dig");
       if (!byHead) ordersLearned(type, args);
       noted(type, args, byHead);
       ordered();
@@ -1438,7 +1442,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       !HAND_ORDERS.has(type) &&
       type !== "place.answer" &&
       type !== "place.area" &&
-      type !== "place.keep"
+      type !== "place.keep" &&
+      type !== "place.dig"
     )
       hud.lesson("hours");
     if (type === "place.bill") hud.lesson("bills");

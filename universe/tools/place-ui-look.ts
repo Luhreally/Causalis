@@ -1470,6 +1470,41 @@ for (const view of [
       "below the town: its ground cut through, its water said",
     );
     await look("20g-below", "below the town");
+    // The dig (U18), the town's own: a lode its land works taken in hand by its crew, and given up; who decides what.
+    {
+      check((await shown(".place-insp-decide")) > 0, "below the town: who decides what, said");
+      const can = await shown(".place-insp-dig:not(:disabled)");
+      say(`dig: ${can} lode(s) the town could dig`);
+      if (can > 0) {
+        await press(".place-insp-dig:not(:disabled)", "⛏️ Dig, below the town");
+        await until(
+          "the dig in hand",
+          async () => (await shown(".place-insp-dig-words")) > 0,
+          8000,
+        );
+        say(`dig: ${(await text(".place-insp-dig-words")).slice(0, 300)}`);
+        check(
+          (await shown(".place-insp-dig-stop")) > 0 && (await shown(".place-insp-dig-drop")) > 0,
+          "the dig in hand, with Stop and Give it up",
+        );
+        await k(
+          'document.querySelector(".place-insp-dig-words")?.scrollIntoView({ block: "center" })',
+        );
+        await look("20g2-dig", "the dig taken in hand");
+        await press(".place-insp-dig-drop", "Give it up, below the town");
+        await until(
+          "the dig given up",
+          async () => (await shown(".place-insp-dig-words")) === 0,
+          8000,
+        );
+        check((await shown(".place-insp-dig-words")) === 0, "the dig given up");
+      } else {
+        await k(
+          'document.querySelector(".place-insp-decide")?.scrollIntoView({ block: "center" })',
+        );
+        await look("20g2-dig", "below the town: no lode to dig, and who decides what");
+      }
+    }
     // Its ground level by level (R8): a level down, and Back to below the town.
     await k('document.querySelector(".place-insp-levels")?.scrollIntoView({ block: "center" })');
     await page.waitForTimeout(300);
@@ -2394,6 +2429,29 @@ for (const view of [
     await page.waitForTimeout(400);
     say(`civic: ${(await text(".place-insp")).slice(0, 300)}`);
     await look("20p-civic", "the town's works and orders");
+    // Study (U18), the town's own: one of its most learned set to teach, the page saying so; let go again.
+    {
+      check(
+        (await shown(".place-insp-decide")) > 0,
+        "its works and orders: who decides what, said",
+      );
+      if ((await shown(".place-insp-teach:not(.on)")) > 0) {
+        await press(".place-insp-teach:not(.on)", "📖 Teach, on its works and orders");
+        await until("a teacher set", async () => (await shown(".place-insp-teach.on")) > 0, 8000);
+        check((await shown(".place-insp-teach.on")) > 0, "one of its most learned set to teach");
+        await k(
+          'document.querySelector(".place-insp-study-words")?.scrollIntoView({ block: "center" })',
+        );
+        await look("20p2-study", "its works and orders, a teacher set");
+        await press(".place-insp-teach.on", "Let go, on its works and orders");
+        await until(
+          "the teacher let go",
+          async () => (await shown(".place-insp-teach.on")) === 0,
+          8000,
+        );
+        check((await shown(".place-insp-teach.on")) === 0, "the teacher let go");
+      } else check(false, "its works and orders offer one to teach");
+    }
     await press(".place-insp-back", "‹ Back to the square's page from its works and orders");
     await until("the square's page from its works", async () => (await kind()) === "lot", 8000);
     check((await kind()) === "lot", "Back from its works and orders comes to the square's page");
@@ -2406,6 +2464,36 @@ for (const view of [
     say(`beasts: ${(await text(".place-insp")).slice(0, 300)}`);
     check((await shown(".place-insp-rung")) === 4, "the four rungs of what drives its works");
     await look("20r-beasts", "the town's beasts and power");
+    // Training (U18), the town's own: a keeper set to train its beasts, the page saying so; and stopped again.
+    {
+      check((await shown(".place-insp-decide")) > 0, "its beasts: who decides what, said");
+      say(`training: ${(await text(".place-insp-train-words")).slice(0, 300)}`);
+      if ((await shown(".place-insp-train:not(.on)")) > 0) {
+        await press(".place-insp-train:not(.on)", "🐂 Train, on its beasts");
+        await until(
+          "a keeper set to train",
+          async () => (await shown(".place-insp-train.on")) > 0,
+          8000,
+        );
+        check((await shown(".place-insp-train.on")) > 0, "a keeper set to train its beasts");
+        await k(
+          'document.querySelector(".place-insp-train-words")?.scrollIntoView({ block: "center" })',
+        );
+        await look("20r2-train", "its beasts, a keeper set to train");
+        await press(".place-insp-train.on", "Stop, on its beasts");
+        await until(
+          "the keeper let go",
+          async () => (await shown(".place-insp-train.on")) === 0,
+          8000,
+        );
+        check((await shown(".place-insp-train.on")) === 0, "the keeper back at the herds");
+      } else {
+        await k(
+          'document.querySelector(".place-insp-decide")?.scrollIntoView({ block: "center" })',
+        );
+        await look("20r2-train", "its beasts: none to train, and who decides what");
+      }
+    }
     await press(".place-insp-back", "‹ Back to the square's page from its beasts and power");
     await until("the square's page from its beasts", async () => (await kind()) === "lot", 8000);
     check((await kind()) === "lot", "Back from its beasts and power comes to the square's page");
@@ -3399,7 +3487,8 @@ for (const view of [
         `[...document.querySelectorAll(".place-grid-kind.place-grid-town")].map((e) => e.textContent ?? "")`,
       );
       check(
-        heads.length === 2 && heads[0] === "Healing ⌂" && heads[1] === "Cooking ⌂",
+        // (U18 added Training and Teaching.)
+        heads.join(" | ") === "Healing ⌂ | Cooking ⌂ | Training ⌂ | Teaching ⌂",
         `the grid's own columns marked ⌂ (${heads.join(" | ")})`,
       );
       check(

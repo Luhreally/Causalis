@@ -6,6 +6,8 @@
 // place the eye can go to. Read only.
 import { DAY, type World } from "../kernel/index.ts";
 import {
+  placeBeastsRef,
+  placeBelowRef,
   placeCivicRef,
   placeLotRef,
   placeMakingRef,
@@ -144,6 +146,26 @@ export function placeWhy(
     case WHY.siege:
     case WHY.apart:
       dangers();
+      break;
+    // (U18. The town's own stand-ins: each with the page that tells what it did, and who decides what.)
+    case WHY.train:
+      work();
+      behind("Its beasts", "Its beasts trained, and what they carry for its works", {
+        ref: placeBeastsRef(place.town),
+      });
+      break;
+    case WHY.teach:
+      work();
+      behind("Its study", "Its teacher, and what its young are taught", {
+        ref: placeCivicRef(place.town),
+      });
+      break;
+    case WHY.dig:
+    case WHY.digStopped:
+      work();
+      behind("Its dig", "Its land's lode in hand, and what it brought up", {
+        ref: placeBelowRef(place.town),
+      });
       break;
     case WHY.abed:
     case WHY.tend:

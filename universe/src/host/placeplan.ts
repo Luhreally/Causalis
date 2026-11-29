@@ -116,6 +116,9 @@ import {
   placeIndexOf,
   placePrio,
   placeSkill,
+  placeFlock,
+  placeTeacher,
+  placeTrained,
   placeSkills,
   SK,
   placeKind,
@@ -529,6 +532,15 @@ export function whyWords(world: World, place: Place, i: number): string {
       const h = placeHealer(place);
       return `The town's healer, with none of the hurt wanting them: out about the fields gathering remedies (${h.doses} of the ${h.wanted} doses they keep by them)${going}`;
     }
+    // (U18. The town's own stand-ins: training its beasts, teaching its young, digging its land's lode.)
+    case WHY.train:
+      return `Set by your word to train the town's beasts: out at the flock gentling them to carry, in the hours their work would have had, and winning nothing from it meanwhile (${placeTrained(place)} trained)${going}`;
+    case WHY.teach:
+      return `The town's teacher, by your word: teaching its young in the hours their work would have had, and doing none of their own${going}`;
+    case WHY.dig:
+      return `Put to the dig at its land's lode by your word: out at the town's workings, what they bring up kept in the town's own heap. Nothing presses harder than ${bar}${going}`;
+    case WHY.digStopped:
+      return "The dig at its land's lode is stopped by your order: at home until it goes on";
     default:
       return ACT_WORDS[p.act[i]!] ?? "";
   }
@@ -1999,8 +2011,9 @@ export const SKILL_NAMES: readonly string[] = [
 ];
 /**
  * The grid's skill columns: those a priority is set for (PRIO_KINDS' order), then the town's own kinds of work (U10:
- * healing and cooking, PLACE_OWN_KINDS' order, set in the town only), then hunting, which takes none (no one of a town
- * hunts: its land's foragers do, outside it).
+ * healing and cooking, PLACE_OWN_KINDS' order, set in the town only; U18: training, by their skill with the herds, and
+ * teaching, by their skill at leading), then hunting, which takes none (no one of a town hunts: its land's foragers do,
+ * outside it).
  */
 const GRID_SKILLS: readonly number[] = [
   SK.fields,
@@ -2011,6 +2024,8 @@ const GRID_SKILLS: readonly number[] = [
   SK.fire,
   SK.healing,
   SK.cooking,
+  SK.herds,
+  SK.leading,
   SK.hunting,
 ];
 /** How many of a place's people its priorities grid shows at once. */
@@ -2029,6 +2044,9 @@ function prioGrid(
   const p = place.people,
     grown = lifeOf(world).adulthood,
     who = placeWho(world, place),
+    // (Its teacher as set, the moment it is set: U18.)
+    ti = placeTeacher(world, place),
+    teacher = ti >= 0 ? p.id[ti]! : -1,
     q = typeof ask.q === "string" ? ask.q.trim().slice(0, 40) : "",
     sought = plainName(q),
     list: { i: number; kinds: number[] | null }[] = [];
@@ -2069,6 +2087,17 @@ function prioGrid(
           : "Its land knows no herb-lore: the town keeps no healer, so healing set steers no one",
       },
       { key: "cooking", name: OWN_NAMES.cooking, words: OWN_WORDS.cooking, not: null },
+      // (U18. Training, its keepers only, where its land keeps a flock; teaching, any of its grown.)
+      {
+        key: "training",
+        name: OWN_NAMES.training,
+        words: OWN_WORDS.training,
+        not: placeFlock(world, place)
+          ? null
+          : "Its land keeps no flock its keepers lead: there are no beasts to train",
+        trades: [OCC.herder],
+      },
+      { key: "teaching", name: OWN_NAMES.teaching, words: OWN_WORDS.teaching, not: null },
     ],
     rows: list.slice(from, from + GRID_ROWS).map(({ i, kinds }) => {
       const o = p.sexOcc[i]! & 15,
@@ -2083,7 +2112,13 @@ function prioGrid(
         kinds: kinds ?? [...MANAGED_TRADES.map((t) => (t === o ? 3 : 0)), 1, PRIO_FIRE_OWN],
         set: !!kinds,
         turned: p.turn[i]!,
-        own: [ownOf(place, p.id[i]!, OWN.healing), ownOf(place, p.id[i]!, OWN.cooking)],
+        own: [
+          ownOf(place, p.id[i]!, OWN.healing),
+          ownOf(place, p.id[i]!, OWN.cooking),
+          ownOf(place, p.id[i]!, OWN.training),
+          ownOf(place, p.id[i]!, OWN.teaching),
+        ],
+        teacher: teacher === p.id[i],
         healer: place.healer === p.id[i],
         hours: !!place.hours?.has(p.id[i]!),
         skills: (() => {

@@ -35,6 +35,7 @@ import {
 import { lotWords, placeWho, siteOf } from "./placeplan.ts";
 import { raiseWords, stewardHead } from "./steward.ts";
 import { OWN_NAMES, hoursWords, isHours, prioWords } from "./placehours.ts";
+import { digWords } from "./placestandins.ts";
 import { partyAsked } from "./placevisitors.ts";
 import { areaOrderWords } from "./placeareas.ts";
 
@@ -253,7 +254,11 @@ export function orderWords(
           );
     }
     case "place.own": {
-      const kind = args.kind === "cooking" ? "cooking" : "healing",
+      // (U18 added training and teaching: what they move is its people's mood, as cooking's.)
+      const kind =
+          args.kind === "cooking" || args.kind === "training" || args.kind === "teaching"
+            ? args.kind
+            : "healing",
         words = OWN_NAMES[kind].toLowerCase(),
         to = num(args.to),
         of = kind === "healing" ? PAST.hurt : PAST.mood;
@@ -330,6 +335,19 @@ export function orderWords(
           : `Put a crew of ${num(args.hands) ?? "?"} to the work by your hand at ${lot(args.lot)}`,
         null,
       );
+    // (A lode of its land taken in hand, its crew, or given up: U18.)
+    case "place.dig": {
+      const what = digWords(world, args.kind),
+        hands = num(args.hands);
+      return say(
+        args.drop
+          ? `Gave up the dig at its land's lode of ${what}`
+          : hands === 0
+            ? `Stopped the dig at its land's lode of ${what}`
+            : `Put a crew of ${hands ?? "?"} to dig its land's lode of ${what}`,
+        null,
+      );
+    }
     // (Allowed areas, U16: an area named and its lots, who keeps to one.)
     case "place.area":
     case "place.keep": {

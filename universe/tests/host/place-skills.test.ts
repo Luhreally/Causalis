@@ -143,6 +143,9 @@ test("the hours of each kind of work are counted as it is done, a household's tr
     "Fire watch",
     "Healing",
     "Cooking",
+    // (U18: training by the skill of the herds, teaching by that of leading.)
+    "Herds",
+    "Leading",
     "Hunting",
   ]);
   assert.equal(row.skills.length, grid.skills.length);

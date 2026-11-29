@@ -36,6 +36,7 @@ import {
   townsOf,
 } from "../sim/index.ts";
 import { townOffers } from "./inspect/asks.ts";
+import { childLessons } from "./placestandins.ts";
 import {
   PLACE_AT,
   placeItemRef,
@@ -659,6 +660,8 @@ export function inspectPerson(world: World, place: Place, id: number): PlaceInsp
     dayRows: placeDayRows(world, place),
     // (What is set for them in the town only: their hours, its own kinds of work, its healer. U10.)
     ...placeSet(world, place, i),
+    // (U18. What the town's teacher gave them, a child.)
+    lessons: childLessons(world, place, i),
     // (The area they are kept to, U16: why, and what it keeps them from.)
     kept: keptLine(world, place, i),
     taught: p.taught[i]

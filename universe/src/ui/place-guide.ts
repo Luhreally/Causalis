@@ -200,6 +200,34 @@ export const LESSONS: readonly Lesson[] = [
     ways: HAND,
   },
   {
+    // (U18: the town's own stand-ins for what is its land's to decide: training, study, the dig.)
+    id: "train",
+    title: "Train the beasts",
+    words:
+      "🐂 Its beasts and power, under 🏘️ Town: 🐂 Train a keeper, or set Training on Work's grid. They train the town's beasts to carry, and win nothing from the flock meanwhile; a trained beast carries for a work by your hand. The flock itself is its land's.",
+    show: ".place-insp-train",
+    first: "Open 🏘️ Town at the foot first, then Its beasts and power.",
+    ways: HAND,
+  },
+  {
+    id: "teach",
+    title: "Choose a teacher",
+    words:
+      "🏛️ Its works and orders, under 🏘️ Town: 📖 Teach one of its most learned, or set Teaching on Work's grid. They teach the town's young the work they know, and do none of their own. What its land comes to know next is its land's to decide.",
+    show: ".place-insp-teach",
+    first: "Open 🏘️ Town at the foot first, then Its works and orders.",
+    ways: HAND,
+  },
+  {
+    id: "dig",
+    title: "Dig a lode",
+    words:
+      "⛏️ Below the town, under 🏘️ Town: ⛏️ Dig a lode its land works. A crew of its willing grown leaves its own work to dig it, and what they bring up is the town's own heap. The lode, and when it gives out, are its land's.",
+    show: ".place-insp-dig, .place-insp-dig-stop",
+    first: "Open 🏘️ Town at the foot first, then Below the town.",
+    ways: HAND,
+  },
+  {
     id: "prio",
     title: "Say who works first",
     words:
