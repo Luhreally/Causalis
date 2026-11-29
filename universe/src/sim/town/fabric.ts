@@ -70,6 +70,7 @@ const FIRST_WALLS: Material = "wood",
   FIRST_ROOF: Material = "reed";
 import type { MarketStore } from "../economy/market.ts";
 import type { PopulationContext } from "../population/systems.ts";
+import type { ManagedStore } from "./managed.ts";
 import type { Settlement } from "../population/stores.ts";
 import { knows, loreOf } from "../lore/lore.ts";
 import { watersOf } from "../ecology/ecology.ts";
@@ -3033,7 +3034,10 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
     year = yearOfMoment(t),
     cities = citiesOf(world),
     beliefs = beliefOf(world),
-    builder = new TownBuilder(ctx, year);
+    builder = new TownBuilder(ctx, year),
+    // (The towns managed in town mode: none in a world no one has entered and ordered.)
+    held = world.peek<ManagedStore>("town.managed"),
+    managed = held && !held.dormant() ? held : null;
   // The lands fought over these thirty years; and those whose defenders lost a hard fight last
   // year, whose greatest town is sacked.
   const fought = new Set<number>(),
@@ -3151,8 +3155,11 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
     }
     if (people > 0 && people > housingOf(f)) {
       f.lean = 0;
-      // (Short of homes, it builds in its year of TOWN_LEVERS.growEvery, with so many years' hands.)
-      const every = TOWN_LEVERS.growEvery;
+      // (Short of homes, it builds in its year of TOWN_LEVERS.growEvery, with so many years' hands; a town managed in town mode
+      // every year with a year's, as at growEvery 1: one the player has entered and given orders never waits on the world's
+      // cadence for its homes. Only a town managed is, and the managed are the world's (town/managed.ts), so the world is the same
+      // to the last number where no town is.)
+      const every = TOWN_LEVERS.growEvery > 1 && managed?.get(s.ref) ? 1 : TOWN_LEVERS.growEvery;
       if (every <= 1 || (year + f.phase) % every === 0) {
         const top = topIn(cell, k, people);
         let dry = wary.get(cell);

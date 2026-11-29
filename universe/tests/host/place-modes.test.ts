@@ -51,7 +51,15 @@ test("a town watched is given no order, and its world runs exactly as a twin's n
     twin = copy(base()),
     ref = near(watched, 400).ref;
   assert.equal(setMode(watched, ref, "watch"), "watch");
+  // (Forty days at a time, to a hundred and sixty: what a town of four hundred tells is its people's hurts, comings of age, comings
+  // and goings, and forty days of one may hold none of them. Its homes and buildings are the same at any cadence of the world's
+  // building: a town's rising is laid at a year's turn, and none comes within these days.)
   const seen = ranFor(watched, ref, 40 * DAY, 3 * HOUR);
+  for (let more = 0; more < 3 && !seen.sights.length; more++) {
+    const next = ranFor(watched, ref, 40 * DAY, 3 * HOUR);
+    seen.sights.push(...next.sights);
+    seen.orders.push(...next.orders);
+  }
   twin.runTo(watched.now);
   assert.equal(seen.orders.length, 0, "no order is given a town watched");
   assert.ok(!managedOf(watched)?.get(ref), "and it is kept among no managed towns");
@@ -62,7 +70,7 @@ test("a town watched is given no order, and its world runs exactly as a twin's n
   );
   assert.equal(placesOf(twin)!.places.length, 0, "the twin was never entered");
   // What it told over those days: things of its log, each said, placed, and worth the eye by how seldom its kind comes.
-  assert.ok(seen.sights.length > 0, "forty days of a town tell something worth the eye");
+  assert.ok(seen.sights.length > 0, "a town's days tell something worth the eye");
   const place = placesOf(watched)!.get(ref)!;
   for (const x of seen.sights) {
     assert.ok(x.words.length > 3 && !/undefined|NaN/.test(x.words + x.where), x.words);
@@ -227,13 +235,14 @@ test("a town stewarded is run by its own head through the orders a player gives,
 test("an order of the player's overrules the head's, and the head leaves that matter alone after", () => {
   const w = copy(base()),
     ctx = populationContext(w);
-  // (The twelve largest towns under fifteen hundred, the first whose head sets an idle hand to other work within twenty days:
-  // the more crafters, the sooner some run out of what they work.)
+  // (The twenty-four largest towns under fifteen hundred, the first whose head sets an idle hand to other work within twenty days:
+  // the more crafters, the sooner some run out of what they work. A head that does sets one the first day it is asked, and one
+  // that does not sets none in twenty: which towns have hands idle for want of stuff is the world's, and one in eight or so has.)
   const ref = ctx.settlements
     .all()
     .filter((s) => ctx.settlements.held(s.ref) && s.population > 300 && s.population < 1500)
     .sort((a, b) => b.population - a.population || (a.ref < b.ref ? -1 : 1))
-    .slice(0, 12)
+    .slice(0, 24)
     .map((s) => s.ref);
   let town = "",
     prio: { person: number; kinds: number[] } | null = null;
