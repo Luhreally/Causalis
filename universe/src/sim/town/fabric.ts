@@ -262,7 +262,7 @@ export const CIVIC_EVERY = 3;
  *   new homes each year, built at its edge what the rebuilding would have: on first light from 1,300 to 1,450 it rebuilt a third
  *   as many homes higher and built twice as many new, and its towns held 83 million homes, not 52.
  */
-export const TOWN_LEVERS = { sparseBelow: 0, growEvery: 1 };
+export const TOWN_LEVERS = { sparseBelow: 0, growEvery: 3 };
 
 /** What a fold into the digest tells. */
 const FOLD = {

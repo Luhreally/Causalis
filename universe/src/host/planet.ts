@@ -960,7 +960,7 @@ function planetUniverse(name: string, prior: Prior): Universe {
   // life and its institutions, what a stuff can do, the roofless, the underworld and the groups that form where a stake pays. And
   // with the release pass: a land breaks from its realm only as far as it has the means to, a land that throws off its holder
   // goes back to its own where it stands beside it, a beaten ruler's oath is held to by the beating, and a lordship of one town
-  // long bound is taken in.)
+  // long bound is taken in; and a town short of homes builds one year in three, with three years' hands.)
   const version = name === "alien" ? "alien-30" : `${name}-26`,
     make = (seed: Seed, frequency?: number) => {
       // The chronicle opens after a generated prehistory: bands across the land.
