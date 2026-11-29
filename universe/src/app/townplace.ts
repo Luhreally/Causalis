@@ -169,6 +169,11 @@ export type PlaceFlow = {
   /** The look tools: the latest fight told begun again now (the view's only: the place is untouched). */
   fightTry(): boolean;
   /**
+   * The look tools (U14): the town's next killing brought to now in its place (host/placekilling.ts placeKillNow), drawn as
+   * its frame next says so; false where no one of the town can kill or be killed now.
+   */
+  killTry(): Promise<boolean>;
+  /**
    * U12. The picker open (the look tools): what it raises, how many lots it lights and places it fits, where the lit lots
    * stand on the screen, and what lighting them cost when it opened (ms); null where it is shut.
    */
@@ -240,10 +245,20 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     entered = 0,
     /** The place's clock when it was entered (its first frame told; null: not entered). */
     enteredAt: number | null = null;
+  /** Of it (the look tools): ms laying out pages in the inspector and how many; ms telling a frame and how many. */
+  const uiParts = { page: 0, pages: 0, tell: 0, tells: 0 };
   const timed = (f: () => unknown): void => {
     const t0 = performance.now();
     f();
     uiMs += performance.now() - t0;
+  };
+  const timedPage = (f: () => unknown): void => {
+    const t0 = performance.now();
+    f();
+    const ms = performance.now() - t0;
+    uiMs += ms;
+    uiParts.page += ms;
+    uiParts.pages++;
   };
   const hud = new PlaceHud(d.hud);
   hud.sound = d.sound;
@@ -375,6 +390,10 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     town: () => town,
     began: (f) => {
       if (mode === "watch") watch.fight(f);
+    },
+    // (Drawn again with the people of its fights and killings, whoever else is.)
+    replan: () => {
+      if (town) void d.reload(town);
     },
   });
   /** Who is chosen (their number in the place; null: no one), and the inspector's reading of what it shows. */
@@ -587,6 +606,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
         night(f.t);
         hurryNight(f);
         uiMs += performance.now() - t0;
+        uiParts.tell += performance.now() - t0;
+        uiParts.tells++;
         if (!framed) frameEntry(f.t);
         // (A month's turn: what it did by its orders is told to its land.)
         if (settled < 0) settled = f.month;
@@ -810,12 +831,14 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     if (ref?.startsWith("plcp:")) hud.lesson("history");
     // (A fight's page opened, U13: from the street, the Log, the Chronicle or one's Social tab.)
     if (ref?.startsWith("plcbr:")) hud.lesson("fight");
+    // (A killing's page opened, U14, or the town's court.)
+    if (ref?.startsWith("plckl:") || ref?.startsWith("plcju:")) hud.lesson("killing");
     if (ref) hud.guideAside();
     stopInspect?.();
     stopInspect = null;
     if (
       ref &&
-      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|plce|plco|plcbr|folk|person):/.test(
+      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|plce|plco|plcbr|plckl|plcju|folk|person):/.test(
         ref,
       )
     ) {
@@ -892,7 +915,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
         if (answered === null && x) answered = Math.round(performance.now() - askedAt);
         // (The picker's lots lit as its page is told, U12.)
         if (x?.kind === "pick") timed(() => pickShow(x));
-        timed(() => inspector.show(x));
+        timedPage(() => inspector.show(x));
       };
     // (The picker is asked once as it opens, U12, never again while it stands: what fits is read off the town as it is.)
     if (asked.startsWith("plce:")) {
@@ -1225,7 +1248,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
         .query<PlaceInspect | null>({ type: "place.inspect", args: { ref: town, of } })
         .then(
           (x) => {
-            if (x && !("error" in x) && inspector.ref === of) timed(() => inspector.show(x));
+            if (x && !("error" in x) && inspector.ref === of) timedPage(() => inspector.show(x));
           },
           () => undefined,
         );
@@ -1865,9 +1888,23 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     },
     fights: () => fights.look(),
     fightTry: () => fights.replay(),
+    killTry: () =>
+      town
+        ? d.client.query<boolean>({ type: "place.killTry", args: { ref: town } }).then(
+            (x) => !!x,
+            () => false,
+          )
+        : Promise.resolve(false),
     uiCost: () => {
-      const out = { ms: uiMs, frames: uiFrames, loaded: entered, signs: { ...signMs } };
+      const out = {
+        ms: uiMs,
+        frames: uiFrames,
+        loaded: entered,
+        signs: { ...signMs },
+        parts: { ...uiParts },
+      };
       uiMs = uiFrames = 0;
+      uiParts.page = uiParts.pages = uiParts.tell = uiParts.tells = 0;
       signMs.choose = signMs.chosen = signMs.place = signMs.frames = 0;
       return out;
     },

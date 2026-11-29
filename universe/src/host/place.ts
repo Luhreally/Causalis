@@ -495,6 +495,11 @@ export const HAP = {
   /** U12: made a thing for a home or building by your hand (`a`: its lot; `b`: FURNISH's place); and a home raised. */
   handMade: 47,
   handRaised: 48,
+  /**
+   * U14: killed in the town (host/placekilling.ts), one of its land's killings of the year: `a` the one who killed them
+   * where the town knows who (0: a hand unknown), `b` what it was of (KILL_HOW's place).
+   */
+  killed: 49,
 } as const;
 /** On a gate's line (HAP.gate): those who asked to live in the town turned away, its gate shut to them by order. */
 export const GATE_TURNED = 1 << 20;
@@ -506,7 +511,7 @@ export const GATE_ANSWERED = 1 << 21;
 /** A party's answer at the gate by word (U11; Place.answers): let in, or turned away. */
 export const ANSWER = { in: 1, away: 2 } as const;
 /** The happenings that are a death. */
-const HAP_DEATH: ReadonlySet<number> = new Set([1, 5, 17, 19, 21, 22, 34, 35, 39]);
+const HAP_DEATH: ReadonlySet<number> = new Set([1, 5, 17, 19, 21, 22, 34, 35, 39, 49]);
 /** Whether a happening of a place's log is a death. */
 export const hapIsDeath = (what: number): boolean => HAP_DEATH.has(what);
 const HAP_WORDS = [
@@ -559,6 +564,32 @@ const HAP_WORDS = [
   "moved with their household into a home raised by your hand",
   "made a thing for a building, by your hand",
   "raised a home, by your hand",
+  "was killed",
+];
+/**
+ * U14. What a killing in the town was of, as the town knows it (a killed line's `b`): a fight, a long grudge, a theft gone
+ * wrong, and the four its land's underworld kills by (host/killings.ts Motive's: the war between two of its groups, the
+ * racket of the one that holds it, its streets' gangs, the crew that works it outside any court).
+ */
+export const KILL_HOW = {
+  fight: 1,
+  feud: 2,
+  theft: 3,
+  turf: 4,
+  racket: 5,
+  street: 6,
+  squad: 7,
+} as const;
+/** Each said after "was killed" (KILL_HOW's place). */
+export const KILL_HOW_WORDS: readonly string[] = [
+  "",
+  "in a fight",
+  "over a long grudge",
+  "by one come to rob their household",
+  "in the war between the land's gangs",
+  "for not paying what the land's racket asks",
+  "in a fight between the streets' gangs",
+  "by the crew that works the land outside any court",
 ];
 
 /** The place's draws: through the world's Rng, on a stream no registry holds (it is no part of the ruleset's identity). */
@@ -1183,6 +1214,89 @@ export const PLACE_FIGHT_WAYS = {
   },
 } as const;
 
+/**
+ * U14. What a place reads of killings in its streets (host/placekilling.ts), set where that is loaded: at each day's turn,
+ * the year's killings whose day it is set to their hour (`day`); and those set, decided and done once their hour has come,
+ * at each tick while any waits (`due`). Absent: no one is killed in the town, as before U14, and a place's digest is as it
+ * was.
+ */
+export const KILL_HOOKS: {
+  day: ((world: World, place: Place) => void) | null;
+  due: ((world: World, place: Place) => void) | null;
+} = { day: null, due: null };
+/**
+ * U14. A killing in a town, as its place keeps it (host/placekilling.ts): a fight's account (PlaceFought: `a` the one who
+ * killed, `b` the one killed, `down` them, its end FIGHT_END.dead), and besides: the year and which of its land's killings
+ * of that year it was (host/killings.ts killingKey), what it was of (KILL_HOW's), whether the town knows who did it (by
+ * those who saw it, or taken), whether they were taken (0: fled; 1 by the watch; 2 held by those about), the group of its
+ * land's underworld it was of ("name|page"; "": none), and how many in the street feared for days after (near: within a
+ * cry of it; heard: the rest of the town told of it).
+ */
+export type PlaceKilled = PlaceFought & {
+  readonly year: number;
+  readonly j: number;
+  readonly how: number;
+  readonly known: boolean;
+  readonly taken: number;
+  readonly group: string;
+  readonly near: number;
+  readonly heard: number;
+};
+/**
+ * U14. A place's killings: the year they are reckoned for, the days of it still to come (two numbers each: the day, and
+ * which of the year's), those set to an hour of today (five each: from when, which, and once decided who kills, who is
+ * killed, and of what; 0 till then), the deaths in their time that the killings stand for, not yet spared (vitalDay), and
+ * those done.
+ */
+export type PlaceKills = {
+  year: number;
+  left: number[];
+  due: number[];
+  spare: number;
+  seen: PlaceKilled[];
+};
+/**
+ * U14. The place's own ways a killing reaches (host/placekilling.ts): a death told now, of the town's own in its land's
+ * count (a death in their time, as vitalDay's are: their household grieving, buried the next morning, counted to its year's
+ * own and so off what the next year's turn brings), and a murder brought before the town's justice.
+ */
+export const PLACE_KILL_WAYS = {
+  die: (place: Place, i: number, by: number, how: number): void => {
+    const p = place.people,
+      id = p.id[i]!,
+      h = p.house[i]!,
+      day = Math.floor(place.t / DAY);
+    note(place, HAP.killed, id, by, how, i);
+    vitalCount(place, 1);
+    place.houses.grief[h] = day;
+    dueAt(place, (day + 1) * DAY + 10 * HOUR, DUE.bury, id, h * 2 + sexOf(p, i));
+    removePerson(place, i);
+  },
+  /** `whom`: the one killed (their number); `j`: one of their household grown, to whom a blood-price is paid (-1: none). */
+  judge: (world: World, place: Place, i: number, j: number, whom: number, caught: boolean): void =>
+    judge(world, place, i, j, WRONG.killing, caught, whom),
+  /** How long one has gone in want (days). */
+  want: (place: Place, i: number): number => place.people.lack[i]! / 144,
+  /** Whether one is due to die or to leave already (their number). */
+  going: (place: Place, id: number): boolean => {
+    for (let k = 0; k < place.due.length; k += 4)
+      if (
+        (place.due[k + 1] === DUE.die || place.due[k + 1] === DUE.leave) &&
+        place.due[k + 2] === id
+      )
+        return true;
+    return false;
+  },
+  /** Of a household, its food held (in a day's food for one). */
+  held: (world: World, place: Place, h: number): number => {
+    let n = 0;
+    for (let k = 0; k < FOODS.length; k++) n += place.houses.pantry[h * FOODS.length + k]!;
+    return n / frameOf(world, place.cell).daily;
+  },
+  sex: (place: Place, i: number): number => sexOf(place.people, i),
+  occ: (place: Place, i: number): number => occOf(place.people, i),
+} as const;
+
 export type Place = {
   readonly town: Ref;
   readonly cell: number;
@@ -1347,6 +1461,12 @@ export type Place = {
    * Absent: none (a save from before U13, or a place where fights are not seen: blows told at the day's turn).
    */
   fights?: PlaceFights;
+  /**
+   * U14. Its killings: the year's to come, those set to today's hour, and those done (host/placekilling.ts). Kept with it
+   * and in its save, out of its world's hash; in its digest only where any is. Absent: none reckoned (a save from before
+   * U14, or a place where no one is killed).
+   */
+  kills?: PlaceKills;
   /**
    * U12. What the town raises and makes by your hand (PlaceHand): homes on lots you pick, and things made for its homes
    * and buildings. Kept with it and in its save, out of its world's hash; in its digest only where any is set. Absent:
@@ -2240,6 +2360,8 @@ export class PlaceStore implements StateStore {
         ...(p.vital ? { vital: p.vital } : {}),
         // (Its fights, U13: kept only where there is any.)
         ...(p.fights ? { fights: p.fights } : {}),
+        // (Its killings, U14: kept only where any is reckoned.)
+        ...(p.kills ? { kills: p.kills } : {}),
         // (Its history in numbers and its orders' ledger, U9: its view's memory, kept only where there is any.)
         ...(p.past ? { past: p.past } : {}),
         ...(p.ledger?.length ? { ledger: p.ledger } : {}),
@@ -2348,6 +2470,8 @@ export class PlaceStore implements StateStore {
         ...(raw.vital ? { vital: [...(raw.vital as number[])] } : {}),
         // (A save from before U13 keeps no fights.)
         ...(raw.fights ? { fights: fightsLoaded(raw.fights as PlaceFights) } : {}),
+        // (A save from before U14 keeps no killings.)
+        ...(raw.kills ? { kills: killsLoaded(raw.kills as PlaceKills) } : {}),
         // (A save from before U9 keeps neither: its history begins empty, at its next day's turn.)
         ...pastLoaded(raw.past),
         ...(Array.isArray(raw.ledger)
@@ -2436,6 +2560,16 @@ function setLoaded(
 function fightsLoaded(raw: PlaceFights): PlaceFights {
   return {
     due: Array.isArray(raw.due) ? [...raw.due] : [],
+    seen: Array.isArray(raw.seen) ? raw.seen.map((x) => ({ ...x, seen: [...x.seen] })) : [],
+  };
+}
+/** U14. A place's killings as its save keeps them, made its own. */
+function killsLoaded(raw: PlaceKills): PlaceKills {
+  return {
+    year: raw.year | 0,
+    left: Array.isArray(raw.left) ? [...raw.left] : [],
+    due: Array.isArray(raw.due) ? [...raw.due] : [],
+    spare: raw.spare | 0,
     seen: Array.isArray(raw.seen) ? raw.seen.map((x) => ({ ...x, seen: [...x.seen] })) : [],
   };
 }
@@ -2578,6 +2712,24 @@ export function placeDigest(p: Place): string {
     for (const x of p.fights.seen) {
       h.int(x.t).int(x.a).int(x.b).int(x.lot).int(x.len).int(x.end).int(x.down).int(x.stopped);
       h.int(x.verdict).int(x.seen.length);
+      for (const y of x.seen) h.int(y);
+    }
+  }
+  // (Its killings, U14: hashed only where any is reckoned, so a place with none is told as it was.)
+  if (p.kills) {
+    const k = p.kills;
+    h.int(k.year).int(k.spare).int(k.left.length).int(k.due.length).int(k.seen.length);
+    for (const x of [...k.left, ...k.due]) h.int(x);
+    for (const x of k.seen) {
+      h.int(x.t).int(x.a).int(x.b).int(x.lot).int(x.len).int(x.stopped).int(x.verdict);
+      h.int(x.year)
+        .int(x.j)
+        .int(x.how)
+        .int(x.known ? 1 : 0)
+        .int(x.taken)
+        .int(x.near)
+        .int(x.heard);
+      h.string(x.group).int(x.seen.length);
       for (const y of x.seen) h.int(y);
     }
   }
@@ -4178,7 +4330,17 @@ function vitalDay(world: World, place: Place, f: Frame): void {
       id,
       world.rng.unit(PLACE_DRAW, place.key ^ id, place.t, P.vital, 2) < girl ? FEMALE : 1 - FEMALE,
     );
-  for (const id of dead) dueAt(place, at(id, 4), DUE.die, id, HAP.died | DUE_OWN);
+  // (U14: a killing in the town stands for one of these, so its dead are its land's count, the killed among them: as many
+  // as were killed since are spared, the first drawn first.)
+  let spare = place.kills?.spare ?? 0;
+  for (const id of dead) {
+    if (spare > 0) {
+      spare--;
+      continue;
+    }
+    dueAt(place, at(id, 4), DUE.die, id, HAP.died | DUE_OWN);
+  }
+  if (place.kills) place.kills.spare = spare;
 }
 
 /** The place matched to the world as it is now: its numbers for the ticks to come, its people, its stocks. */
@@ -5908,10 +6070,20 @@ export const THOUGHT = {
   parted: 16,
   /** U13: saw a fight in the street (dismay, fear or delight, by their nature and their ties to the two). */
   saw: 17,
+  /**
+   * U14: saw one of the town killed (horror, grief for their own, or the dutiful's disgust), and fear in the street after
+   * one was (those within a cry of it, and those who heard of it, the less).
+   */
+  sawKilled: 18,
+  dread: 19,
 } as const;
-/** Days in which each kind fades to half (a fight seen, U13: as words had, est.: talked of for a few days, then let go). */
+/**
+ * Days in which each kind fades to half (a fight seen, U13: as words had, est.: talked of for a few days, then let go; a
+ * killing seen, U14, est.: as a friend's death is, a fortnight; the fear in the street after it, est.: three days, gone
+ * within a fortnight).
+ */
 const THOUGHT_HALF: readonly number[] = [
-  0, 30, 60, 20, 30, 10, 3, 10, 5, 15, 5, 10, 10, 4, 10, 20, 30, 4,
+  0, 30, 60, 20, 30, 10, 3, 10, 5, 15, 5, 10, 10, 4, 10, 20, 30, 4, 15, 3,
 ];
 const thoughtKind = (v: number): number => v >>> 24;
 const thoughtSize = (v: number): number => ((v >>> 16) & 255) - 128;
@@ -6482,9 +6654,11 @@ export const REASON = {
   parted: 7,
   /** U13: saw them come to blows (with one of theirs, or at all). */
   saw: 8,
+  /** U14: killed one of theirs, or one they saw killed. */
+  killed: 9,
 } as const;
-/** Days in which each kind of reason fades to half. */
-const REASON_HALF: readonly number[] = [0, 6, 20, 30, 8, 10, 60, 40, 10];
+/** Days in which each kind of reason fades to half (a killing, U14, est.: as a pairing's, two months). */
+const REASON_HALF: readonly number[] = [0, 6, 20, 30, 8, 10, 60, 40, 10, 60];
 /** What each kind of reason is, said of the other (the Social tab). */
 export const REASON_WORDS: readonly string[] = [
   "",
@@ -6496,6 +6670,7 @@ export const REASON_WORDS: readonly string[] = [
   "were paired",
   "parted",
   "saw them come to blows",
+  "killed one of theirs",
 ];
 /** How many reasons one followed in full keeps at once, of all they know. */
 export const OPINIONS = 10;
@@ -9896,7 +10071,9 @@ function breakSpent(cx: TickCx, i: number): boolean {
   return true;
 }
 /** What a wrong brought before a place's justice was (VERDICT's in `b`'s low bits; this, sixteen times it). */
-export const WRONG = { blows: 0, theft: 1 } as const;
+export const WRONG = { blows: 0, theft: 1, killing: 2 } as const;
+/** A blood-price for a killing, under custom or as a fine: what the killer's household pays, in days of its food (est.: a season's). */
+const BLOOD_DAYS = 90;
 /** A tick of one broken down: as their break has them, till it is spent (false: it is spent, and they go on as they would). */
 function breakTurn(cx: TickCx, i: number, h: number, fk: Frame): boolean {
   const { world, place, p, houses, breakOf } = cx,
@@ -9996,14 +10173,25 @@ export function placeLaw(
  * town's store); labour or a term held (SENTENCE.pettyTerm on the mean, a year); death where the town is managed (else
  * held: its land's own reckoning says who dies); or let go.
  */
-function judge(world: World, place: Place, i: number, j: number, wrong = 0, caught = false): void {
+function judge(
+  world: World,
+  place: Place,
+  i: number,
+  j: number,
+  wrong = 0,
+  caught = false,
+  /** The wronged, by their number (U14: one killed is gone from the town; j is then one of their household). */
+  whom = j >= 0 ? place.people.id[j]! : 0,
+): void {
   const p = place.people,
     law = placeLaw(world, place),
-    r = (k: number) => world.rng.unit(PLACE_DRAW, place.key ^ p.id[i]!, place.t, P.judge, k);
+    r = (k: number) => world.rng.unit(PLACE_DRAW, place.key ^ p.id[i]!, place.t, P.judge, k),
+    // (A killing is judged as the grave wrong it is: rules/sentences.ts killGrave, and a grave wrong's term. U14.)
+    killing = wrong === WRONG.killing;
   // (One caught in the act by the watch is brought before it whatever its reach. O7.)
   if (!caught && r(0) >= law.reach) return;
   const mix = sentenceMix({
-      grave: SENTENCE.pettyGrave,
+      grave: killing ? SENTENCE.killGrave : SENTENCE.pettyGrave,
       harsh: law.harsh,
       bought: law.bought,
       decree: law.decree,
@@ -10019,12 +10207,13 @@ function judge(world: World, place: Place, i: number, j: number, wrong = 0, caug
     }
   const orders = !!managedOf(world)?.get(place.town);
   if (verdict === VERDICT.death && !orders) verdict = VERDICT.held;
-  note(place, HAP.judged, p.id[i]!, j >= 0 ? p.id[j]! : 0, verdict | (wrong << 4));
+  note(place, HAP.judged, p.id[i]!, whom, verdict | (wrong << 4));
   if (j >= 0) remember(place, j, THOUGHT.righted, verdict === VERDICT.freed ? -5 : 6, p.id[i]!);
   const f = frameOf(world, place.cell);
   if (verdict === VERDICT.fined) {
-    // (Its household's food, as much as it has: to the wronged household under custom, else to the town's store.)
-    const take = eatFromTo(place, p.house[i]!, FINE_DAYS * f.daily);
+    // (Its household's food, as much as it has: to the wronged household under custom, else to the town's store. For a
+    // killing, a blood-price.)
+    const take = eatFromTo(place, p.house[i]!, (killing ? BLOOD_DAYS : FINE_DAYS) * f.daily);
     if (j >= 0 && law.justice === 0)
       for (let k = 0; k < FOODS.length; k++)
         place.houses.pantry[p.house[j]! * FOODS.length + k]! += take[k]!;
@@ -10034,7 +10223,10 @@ function judge(world: World, place: Place, i: number, j: number, wrong = 0, caug
         place.bldgs.stock[b * GOOD_COUNT + FOODS[k]!]! += take[k]!;
     }
   } else if (verdict === VERDICT.held || verdict === VERDICT.labour) {
-    const days = Math.max(1, Math.round(365 * SENTENCE.pettyTerm * (0.5 + r(2))));
+    const days = Math.max(
+      1,
+      Math.round(365 * (killing ? SENTENCE.graveTerm : SENTENCE.pettyTerm) * (0.5 + r(2))),
+    );
     (place.held ??= []).push(p.id[i]!, place.t + days * DAY, verdict);
     remember(place, i, THOUGHT.heldBy, -25);
   } else if (verdict === VERDICT.death)
@@ -10251,6 +10443,7 @@ const WORK_SUBJECTS: ReadonlySet<number> = new Set([
   HAP.brawl,
   HAP.homeless,
   HAP.executed,
+  HAP.killed,
 ]);
 /** A place's works at a lot, read (N11): what each shows, who made it, when, how fine; the latest first. */
 export function placeWorks(
@@ -11349,6 +11542,8 @@ export function advancePlace(world: World, place: Place): number {
     // (A day's births and deaths, at its turn.)
     if (place.t % DAY === 0) {
       vitalDay(world, place, f);
+      // (U14. The year's killings whose day it is set to their hour.)
+      KILL_HOOKS.day?.(world, place);
       gateDay(world, place);
       // (U12. The homes raised by your hand looked to: only where any is.)
       if (place.hand) handDay(world, place, f);
@@ -11356,6 +11551,8 @@ export function advancePlace(world: World, place: Place): number {
     // (U12. What is done by your hand stands on the hour: only where any work by it is under way.)
     if (place.hand?.work.length && place.t % HOUR === 0) handHour(world, place);
     if (place.due.length && place.due[0]! <= place.t) liveDue(world, place, f);
+    // (U14. A killing set to an hour of today, decided and done once it has come: only while any waits.)
+    if (place.kills?.due.length) KILL_HOOKS.due?.(world, place);
     tick(world, place, f);
     ticks++;
     // (A town stewarded: its head looks it over, on the hour.)
@@ -11732,18 +11929,25 @@ export function hapTold(
             : "broke down, their mood too low to bear, and wandered dazed about the square";
     case HAP.judged: {
       const theft = x.b >> 4 === WRONG.theft,
+        killing = x.b >> 4 === WRONG.killing,
         v = x.b & 15,
-        of = theft
+        of = killing
           ? named?.(x.a)
-            ? ` for stealing from the household of ${named(x.a)}`
-            : " for stealing"
-          : named?.(x.a)
-            ? ` for the blows with ${named(x.a)}`
-            : x.a
-              ? ""
-              : " for what they spoiled";
+            ? ` for the killing of ${named(x.a)}`
+            : " for a killing"
+          : theft
+            ? named?.(x.a)
+              ? ` for stealing from the household of ${named(x.a)}`
+              : " for stealing"
+            : named?.(x.a)
+              ? ` for the blows with ${named(x.a)}`
+              : x.a
+                ? ""
+                : " for what they spoiled";
       return v === VERDICT.fined
-        ? `was brought before the town's justice${of}, and fined: their household paid a week's food`
+        ? killing
+          ? `was brought before the town's justice${of}, and made to pay a blood-price: their household paid a season's food`
+          : `was brought before the town's justice${of}, and fined: their household paid a week's food`
         : v === VERDICT.death
           ? `was brought before the town's justice${of}, and put to death for it`
           : v === VERDICT.labour
@@ -11751,6 +11955,12 @@ export function hapTold(
             : v === VERDICT.held
               ? `was brought before the town's justice${of}, and held for a term`
               : `was brought before the town's justice${of}, and let go`;
+    }
+    case HAP.killed: {
+      // (U14: by whom where the town knows it, and what it was of.)
+      const by = x.a ? named?.(x.a) : null,
+        how = KILL_HOW_WORDS[x.b] ?? "";
+      return `was killed${by ? ` by ${by}` : x.a ? "" : " by a hand unknown"}${how ? ` ${how}` : ""}`;
     }
     case HAP.parted:
       return named?.(x.a)
@@ -11816,6 +12026,7 @@ export const HAP_GRAVE: ReadonlySet<number> = new Set([
   HAP.broke,
   HAP.judged,
   HAP.executed,
+  HAP.killed,
   // (Each of its head's decisions a line of its own, with its reason.)
   HAP.steward,
 ]);

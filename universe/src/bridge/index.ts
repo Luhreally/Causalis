@@ -712,6 +712,11 @@ export {
   PLACE_FIGHT_DOES,
   PLACE_FIGHT_ENDS,
   placeFightRef,
+  // (A killing in a town, and its court, U14.)
+  placeKillingRef,
+  placeCourtRef,
+  type PlaceInspectKilling,
+  type PlaceInspectCourt,
   type PlaceFight,
   type PlaceFightDoes,
   type PlaceFightEnd,

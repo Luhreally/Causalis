@@ -6,6 +6,7 @@
 import {
   placeBeastsRef,
   placeBelowRef,
+  placeCourtRef,
   placeBoundRef,
   placeCivicRef,
   placeFaithRef,
@@ -463,6 +464,45 @@ export const HELP: Readonly<Record<string, Help>> = {
       "A tap on two fighting in the street, a fight's line in the Log or the Chronicle, or one on a person's Social tab opens it.",
     ],
   },
+  // (U14.)
+  "page:killing": {
+    title: "A killing in the town",
+    what: "One of the town killed: who did it where the town knows, who died, where and when, why as the town tells it, who saw it, what it cost, and the case at its court.",
+    numbers: [
+      [
+        "Mood",
+        "How much seeing it moved each one's mood: far below nought for those who lost their own, less for the rest.",
+      ],
+      [
+        "Thinks the worse",
+        "How far they think the less of the one who killed for it, on the way they think of them (−100 to +100).",
+      ],
+      [
+        "Fear in the street",
+        "How many feared for days after: those near enough to hear it, the more, and the rest of the town who heard of it.",
+      ],
+    ],
+    can: [
+      "Open ▸ a name: their page; the one killed's is among the town's dead.",
+      "🎯 Go to: send the eye to where it happened.",
+      "A tap on those in it in the street, its line in the Log or the Chronicle, a person's Social tab, or the court's page opens it.",
+    ],
+  },
+  "page:court": {
+    title: "The town's court",
+    what: "Who judges in the town and how far its justice reaches; each killing and what came of it; its other cases of late.",
+    numbers: [
+      [
+        "Brought, of a hundred",
+        "Of those whose wrong is known, how many it brings before it: the rest go free. One taken in the act is always brought.",
+      ],
+    ],
+    can: [
+      "Open ▸ a killing: its page, with its witnesses and its verdict.",
+      "Open ▸ a case: the page of the one brought.",
+      "It is one of the town's own pages, under 🏘️ Town.",
+    ],
+  },
   "page:history": {
     title: "History",
     what: "How the town has gone: its people, its days of food, their mood, the sick and hurt, those without a roof, and births and deaths, read at each day's turn; and below, the orders given it.",
@@ -588,6 +628,27 @@ export const GLOSSARY: readonly {
     word: "A fight in the street",
     line: "Two who cannot abide each other come to blows where they are, those near looking on; tap the fight (👊) for its page.",
     finds: /fights?|blows/i,
+  },
+  {
+    // (U14.)
+    key: "killing",
+    word: "A killing",
+    line: "One of the town killed, as many as its land's killings at its share of the land's people; tap those in it (🔪) for its page.",
+    finds: /killings?|killed/i,
+  },
+  {
+    // (U14.)
+    key: "court",
+    word: "The town's court",
+    line: "Where the town's justice hears a wrong: who judges, how far it reaches, each killing and its verdict.",
+    finds: /town's court|its court/i,
+  },
+  {
+    // (U14.)
+    key: "dread",
+    word: "Fear in the street",
+    line: "After a killing those near it, and the rest who hear of it, are afraid for some days: less so the bold.",
+    finds: /fear in the street|afraid in the street/i,
   },
   {
     key: "follow",
@@ -790,7 +851,7 @@ export const GLOSSARY: readonly {
   {
     key: "townpages",
     word: "The town's own pages",
-    line: "Pages of the town as a whole: below ground, its legends, its gate, the bound, faith, what it lives on, its works and orders, its beasts, its history.",
+    line: "Pages of the town as a whole: below ground, its legends, its gate, the bound, faith, what it lives on, its works and orders, its beasts, its court, its history.",
   },
   {
     // (U13.)
@@ -885,6 +946,13 @@ export function placeTownPages(town: string): PlaceInspectTown {
         name: "Beasts and power",
         words: "Who keeps its flock, what pulls for it, what drives its works",
         ref: placeBeastsRef(town),
+      },
+      {
+        // (U14.)
+        icon: "⚖️",
+        name: "Its court",
+        words: "Who judges, each killing and its verdict, its other cases of late",
+        ref: placeCourtRef(town),
       },
       {
         icon: "📈",

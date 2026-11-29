@@ -7,7 +7,7 @@ import type { MemberState } from "./body.ts";
 import type { WoundMember } from "./wounds.ts";
 import type { PlaceBillRow, PlaceStoreTakes } from "./place.ts";
 import type { PlaceThread, PlaceTold } from "./placemodes.ts";
-import type { PlaceInspectFight } from "./placefight.ts";
+import type { PlaceInspectCourt, PlaceInspectFight, PlaceInspectKilling } from "./placefight.ts";
 
 /** One reason a mood stands where it does: said, how much it moves it (points of a hundred), and for how long yet. */
 export type PlaceThought = {
@@ -707,6 +707,8 @@ export type PlaceInspectDead = {
     readonly words: string;
     readonly size: number;
   }[];
+  /** U14. The killing they died of: a line, and its page (absent: none). */
+  readonly killing?: { readonly words: string; readonly ref: string };
 };
 
 /**
@@ -1098,6 +1100,9 @@ export type PlaceInspect =
   | PlaceInspectHistory
   // (A fight seen in the street, U13: bridge/placefight.ts.)
   | PlaceInspectFight
+  // (A killing in the town, and its court, U14: bridge/placefight.ts.)
+  | PlaceInspectKilling
+  | PlaceInspectCourt
   | PlaceInspectChronicle
   | PlaceInspectDesk
   | PlaceInspectBeasts

@@ -27,6 +27,13 @@
 // All of it is worked once, at the fight, never in a tick of anyone's (host/place.ts reads the waiting fights once a tick,
 // while any waits). Where this is not loaded, or turned off (placeFightsSeen(false)), blows are remembered, told and judged
 // at the day's turn, as before: a place never shown a fight runs as one before U13, its digest the same.
+//
+// A killing (U14: host/placekilling.ts) is fought here too, as a fight with a "dead" end: quick (a blow that kills does not
+// wait on a long struggle, the longer the more the one killed fights back), the one killed left lying, and those who saw it
+// moved the more by it (THOUGHT.sawKilled: horror, grief for their own, the dutiful's disgust; and the worse of the one who
+// killed, REASON.killed); kin and friends of the one killed who do not run go to them where they lie. The one who killed
+// runs from it a few seconds after, unless the watch is there by then (taken), or those who stepped in are (held by them).
+// placekilling.ts tells it, and judges it, as a killing; nothing of it is told or judged here as blows.
 import { DAY, HOUR, hashString, type Stream, type World } from "../kernel/index.ts";
 import {
   PLACE_FIGHT_DOES,
@@ -94,9 +101,19 @@ const DOWN_GAP = 0.12;
 const CHILD = 15;
 /** How many fights a place keeps the account of: the last so many, each its page. */
 const FIGHTS_KEPT = 30;
+/** How long a killing takes, against one who does not fight back and one who does (seconds, est.: a blow or a few). */
+const KILL_LEAST = 15,
+  KILL_MOST = 90;
+/** How long after the blow the one who killed runs from it (s, est.): the watch or those who stepped in there by then hold them. */
+const FLEE_AFTER = 10;
+/**
+ * U14. A fight that is a killing (host/placekilling.ts): its end is the one killed (the other of the two), and whether the
+ * one who killed was taken, told back here (0: fled; 1 by the watch; 2 held by those who stepped in).
+ */
+export type FightKill = { taken: number };
 
 /** How a fight ended (bridge PLACE_FIGHT_ENDS' order), and its log line's `b` (host/place.ts BRAWL_TOLD). */
-export const FIGHT_END = { spent: 0, parted: 1, down: 2, watch: 3 } as const;
+export const FIGHT_END = { spent: 0, parted: 1, down: 2, watch: 3, dead: 4 } as const;
 /** What one who saw it is to the two: nothing; kin of the first, of the other, of both; a friend of either; a rival of either. */
 export const FIGHT_TIE = {
   none: 0,
@@ -139,12 +156,18 @@ function blowsLater(world: World, place: Place, i: number, j: number): boolean {
 }
 
 /** Awake and about, as one who can come to blows or see them: not asleep, abed, held, nor at a fire. */
+export function placeAbout(place: Place, i: number): boolean {
+  return about(place, i);
+}
 function about(place: Place, i: number): boolean {
   const a = place.people.act[i]!;
   return a !== ACT.sleep && a !== ACT.abed && a !== ACT.held && a !== ACT.brigade;
 }
 
 /** Whether the two are together now: at one lot (not the walls' site), neither on the way anywhere, both about. */
+export function placeTogether(place: Place, i: number, j: number): boolean {
+  return together(place, i, j);
+}
 function together(place: Place, i: number, j: number): boolean {
   const p = place.people;
   return (
@@ -187,6 +210,13 @@ function fightsDue(world: World, place: Place): void {
 }
 
 /** Where one of the place's people is now, metres from its square, as its lots lie (null: nowhere it reads). */
+export function placePointOf(
+  world: World,
+  place: Place,
+  i: number,
+): { x: number; z: number } | null {
+  return pointOf(world, place, i);
+}
 function pointOf(world: World, place: Place, i: number): { x: number; z: number } | null {
   const p = place.people,
     here = lotPoint(world, place, p.at[i]!, i);
@@ -254,22 +284,28 @@ export function fight(
   i: number,
   j: number,
   unseen = false,
+  /** U14: a killing (`j` killed by `i`), its taking told back in it; null: blows. */
+  kill: FightKill | null = null,
 ): PlaceFought {
   const p = place.people,
     t = place.t,
     ti = placeTemper(place, i),
     tj = placeTemper(place, j);
-  // (The two remember it, and think the worse of each other, as blows always were: host/place.ts meetDay.)
-  for (const [a, b, ta] of [
-    [i, j, ti],
-    [j, i, tj],
-  ] as const) {
-    W.remember(place, a, THOUGHT.brawl, -10 * leans(1 - ta.sociable), p.id[b]!);
-    W.reason(place, a, b, REASON.blows, -6);
-  }
+  // (The two remember it, and think the worse of each other, as blows always were: host/place.ts meetDay. Not a killing's:
+  // one of them is gone.)
+  if (!kill)
+    for (const [a, b, ta] of [
+      [i, j, ti],
+      [j, i, tj],
+    ] as const) {
+      W.remember(place, a, THOUGHT.brawl, -10 * leans(1 - ta.sociable), p.id[b]!);
+      W.reason(place, a, b, REASON.blows, -6);
+    }
   const lot = unseen ? AT.none : p.at[i]!,
     spot = lot === AT.none ? null : lotPoint(world, place, lot, i),
-    len0 = Math.round(FIGHT_LEAST + (FIGHT_MOST - FIGHT_LEAST) * ((ti.bold + tj.bold) / 2)),
+    len0 = kill
+      ? Math.round(KILL_LEAST + (KILL_MOST - KILL_LEAST) * tj.bold)
+      : Math.round(FIGHT_LEAST + (FIGHT_MOST - FIGHT_LEAST) * ((ti.bold + tj.bold) / 2)),
     seen: Seen[] = [];
   let stopped = len0,
     end: number = FIGHT_END.spent,
@@ -366,16 +402,35 @@ export function fight(
       }
     }
     // How it ended: a parting or the watch, where either came before the two were spent; else one knocked down where
-    // they were ill matched, or both spent.
+    // they were ill matched, or both spent. A killing: the one killed, the one who killed taken where the watch or those
+    // who stepped in came before they ran.
     for (const s of seen) {
       if (s.does !== "part" && s.does !== "guard") continue;
       const at = Math.round(s.after + s.far / RUN + PART_TAKES);
+      if (kill) {
+        if (at <= len0 + FLEE_AFTER && kill.taken !== 1) kill.taken = s.does === "guard" ? 1 : 2;
+        continue;
+      }
       if (at < stopped) {
         stopped = at;
         end = s.does === "guard" ? FIGHT_END.watch : FIGHT_END.parted;
       }
     }
-    if (end === FIGHT_END.spent) {
+    if (kill) {
+      end = FIGHT_END.dead;
+      down = p.id[j]!;
+      // (Kin and friends of the one killed who do not run go to them where they lie.)
+      for (const s of seen)
+        if (
+          (s.tie === FIGHT_TIE.kinB ||
+            s.tie === FIGHT_TIE.friendB ||
+            s.tie === FIGHT_TIE.kinBoth) &&
+          (s.does === "part" || s.does === "watch" || s.does === "back")
+        ) {
+          s.does = "tend";
+          s.to = lot;
+        }
+    } else if (end === FIGHT_END.spent) {
       const mi = mightOf(place, i),
         mj = mightOf(place, j);
       if (Math.abs(mi - mj) >= DOWN_GAP) {
@@ -383,8 +438,13 @@ export function fight(
         down = mi < mj ? p.id[i]! : p.id[j]!;
       }
     }
-    // What each who saw it made of it, and remembers: by their ties to the two, else by their nature.
+    // What each who saw it made of it, and remembers: by their ties to the two, else by their nature. A killing's, the
+    // more (U14).
     for (const s of seen) {
+      if (kill) {
+        killSeen(place, s, i, j);
+        continue;
+      }
       const T = placeTemper(place, s.k),
         { tie } = s,
         other =
@@ -428,7 +488,30 @@ export function fight(
       } else if (s.ill) W.reason(place, s.k, placeIndexOf(place, s.ill), REASON.saw, s.by);
     }
   }
-  // Told by how it ended, and judged as blows always were (N11).
+  // Told by how it ended, and judged as blows always were (N11). A killing is told and judged as one where it is worked
+  // (host/placekilling.ts), and kept there.
+  if (kill)
+    return {
+      t,
+      a: p.id[i]!,
+      b: p.id[j]!,
+      lot: spot ? lot : AT.none,
+      len: len0,
+      end: FIGHT_END.dead,
+      down: p.id[j]!,
+      stopped: len0,
+      seen: seen.flatMap((s) => [
+        p.id[s.k]!,
+        PLACE_FIGHT_DOES.indexOf(s.does),
+        s.after,
+        s.to,
+        s.tie,
+        s.felt,
+        s.ill,
+        s.by,
+      ]),
+      verdict: -1,
+    };
   placeNote(
     place,
     HAP.brawl,
@@ -475,6 +558,48 @@ export function fight(
   return fought;
 }
 
+/**
+ * U14. What one who saw a killing made of it, and remembers: by their ties to the two (`i` who killed, `j` killed), else by
+ * their nature; each the worse of the one who killed but their own kin.
+ */
+function killSeen(place: Place, s: Seen, i: number, j: number): void {
+  const p = place.people,
+    T = placeTemper(place, s.k),
+    { tie } = s;
+  let ill = p.id[i]!,
+    by = -10;
+  if (tie === FIGHT_TIE.kinB || tie === FIGHT_TIE.kinBoth) {
+    // (Their own killed before them: grief, and the worst of the one who did it.)
+    s.felt = -30 * leans(T.kin);
+    by = tie === FIGHT_TIE.kinB ? -40 * leans(T.kin) : -20;
+  } else if (tie === FIGHT_TIE.friendB) {
+    s.felt = -15;
+    by = -25;
+  } else if (tie === FIGHT_TIE.kinA) {
+    // (Their own a killer: shame and fear for them, and no worse of them.)
+    s.felt = -12 * leans(T.kin);
+    ill = 0;
+    by = 0;
+  } else if (tie === FIGHT_TIE.friendA) {
+    s.felt = -8;
+    by = -5;
+  } else if (tie === FIGHT_TIE.rivalB) s.felt = -2;
+  else if (tie === FIGHT_TIE.rivalA) {
+    s.felt = -6;
+    by = -15;
+  } else if (T.bold < 0.4) s.felt = -15 * leans(1 - T.bold);
+  else if (T.bidden >= 0.6) {
+    // (The dutiful: disgust at it, and the worse of the one who did it.)
+    s.felt = -10;
+    by = -15;
+  } else s.felt = -8;
+  s.felt = Math.round(s.felt);
+  s.ill = ill;
+  s.by = Math.round(by);
+  W.remember(place, s.k, THOUGHT.sawKilled, s.felt, p.id[j]!);
+  if (ill) W.reason(place, s.k, i, REASON.killed, s.by);
+}
+
 /** A fight's account kept, by when it began and the one whose temper flared first (null: none kept). */
 export function foughtOf(place: Place, t: number, a: number, b: number): PlaceFought | null {
   return place.fights?.seen.find((x) => x.t === t && x.a === a && x.b === b) ?? null;
@@ -506,14 +631,31 @@ function seenOf(x: PlaceFought): {
 }
 
 /**
+ * U14. The killings of a town's last day as fights for its view to draw, set where host/placekilling.ts is loaded (a dead
+ * end, the one killed `down`; their `killing` says whether the one who killed was taken).
+ */
+export const KILLINGS_DRAWN: {
+  of:
+    | ((world: World, place: Place) => (Omit<PlaceFight, "end" | "killing"> & { taken: boolean })[])
+    | null;
+} = { of: null };
+
+/**
  * The fights of a town's last day for its view to draw (U13: view/placefight.ts), those seen only: asked when the frame
- * says one more was fought, never a frame.
+ * says one more was fought, never a frame. And its killings of the day (U14), drawn as fights that end in one dead.
  */
 export function placeFights(world: World, place: Place): PlaceFight[] {
-  const named = placeNamed(world, place);
+  const named = placeNamed(world, place),
+    killed: PlaceFight[] = place.kills
+      ? (KILLINGS_DRAWN.of?.(world, place) ?? []).map(({ taken, ...x }) => ({
+          ...x,
+          end: "dead" as const,
+          killing: { taken },
+        }))
+      : [];
   return (place.fights?.seen ?? [])
     .filter((x) => x.lot !== AT.none && x.t >= place.t - DAY)
-    .map((x) => ({
+    .map((x): PlaceFight => ({
       ref: placeFightRef(place.town, x.t, x.a, x.b),
       at: x.t,
       len: x.len,
@@ -525,7 +667,8 @@ export function placeFights(world: World, place: Place): PlaceFight[] {
       stopped: x.stopped,
       seen: seenOf(x).map((s) => ({ id: s.id, does: s.does, after: s.after, to: s.to })),
       words: `${named(x.a) ?? "One of the town"} and ${named(x.b) ?? "another"} come to blows ${atWords(place, x.lot)}`,
-    }));
+    }))
+    .concat(killed);
 }
 
 /** Where a fight was, said: "in the square", "by the door of the smithy", "out at the fields". */
@@ -555,6 +698,7 @@ const DOES_WORDS: Readonly<Record<PlaceFightDoes, readonly [string, string]>> = 
   part: ["✋", "Stepped in to part them"],
   run: ["🏃", "Ran for the watch"],
   guard: ["🛡️", "Came as the watch"],
+  tend: ["😢", "Went to the one struck down"],
 };
 const signed = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(Math.round(x))}`;
 

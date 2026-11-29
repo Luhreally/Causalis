@@ -85,6 +85,7 @@ import { placeInventory } from "./placeinventory.ts";
 import { bondWords, placeBound } from "./placebound.ts";
 import { placeFaith } from "./placefaith.ts";
 import { placeFightPage, placeFightsOf } from "./placefight.ts";
+import { placeCourt, placeKillingPage, placeKillingsOf } from "./placekilling.ts";
 import {
   ACT,
   AT,
@@ -217,6 +218,9 @@ export const MEMORY_WORDS: Readonly<Record<number, readonly [string, string]>> =
   [THOUGHT.admired]: ["🖼️", "Saw a fine work"],
   // (A fight seen in the street, U13.)
   [THOUGHT.saw]: ["👀", "Saw a fight in the street"],
+  // (A killing seen, and the fear in the street after one, U14.)
+  [THOUGHT.sawKilled]: ["😱", "Saw one of the town killed"],
+  [THOUGHT.dread]: ["😨", "Afraid in the street, after a killing"],
 };
 /** What each way one lives that bears on a mood is, said short, with its sign (host/place.ts COND). */
 const COND_WORDS: Readonly<Record<number, readonly [string, string]>> = {
@@ -812,7 +816,11 @@ function fightsOn(
   place: Place,
   id: number,
 ): { fights?: PlaceInspectPerson["fights"] } {
-  const fights = place.fights ? placeFightsOf(world, place, id) : [];
+  // (And the killings they did, died of or saw, U14, first: the graver.)
+  const fights = [
+    ...(place.kills ? placeKillingsOf(world, place, id) : []),
+    ...(place.fights ? placeFightsOf(world, place, id) : []),
+  ];
   return fights.length ? { fights } : {};
 }
 
@@ -1203,6 +1211,9 @@ export function placeInspect(world: World, town: string, ref: string): PlaceInsp
   if (ref.startsWith("plcv:")) return placeCivic(world, place);
   // (A fight seen in the street, U13: plcbr:<town>:<when>:<who struck first>:<whom>. Read only.)
   if (ref.startsWith("plcbr:")) return placeFightPage(world, place, ref);
+  // (A killing in the town, U14: plckl:<town>:<year>:<which of the year's>; and the town's court. Read only.)
+  if (ref.startsWith("plckl:")) return placeKillingPage(world, place, ref);
+  if (ref.startsWith("plcju:")) return placeCourt(world, place);
   if (ref.startsWith("plcq:")) {
     const id = Number(ref.slice(ref.lastIndexOf(":") + 1)),
       x = Number.isInteger(id) ? inspectPerson(world, place, id) : null;

@@ -246,6 +246,16 @@ export const LESSONS: readonly Lesson[] = [
     ways: ALL,
   },
   {
+    // (U14: a killing lived where it happens, its count its land's; the case at the town's court.)
+    id: "killing",
+    title: "A killing in the town",
+    words:
+      "Now and then one of the town is killed, as many a year as its land's killings at the town's share of its people: in a fight gone too far, over a long grudge, a theft gone wrong, or by the land's gangs. It is drawn where it happens, those near horrified or running; the street is afraid for days. Tap those in it (🔪), or its line in the Log, for its page and its case at the town's court.",
+    show: '.place-tab[data-tab="log"]',
+    first: "",
+    ways: ALL,
+  },
+  {
     id: "inside",
     title: "Look inside",
     words: "On a building's page, Inside ▸ shows its rooms and who is in them.",
@@ -257,7 +267,7 @@ export const LESSONS: readonly Lesson[] = [
     id: "town",
     title: "The town's own pages",
     words:
-      "🏘️ Town at the foot lists the town's own pages: below ground, its legends, its gate, its bound, its faith, what it lives on, its works and orders, its beasts, its history. Each is a tap away.",
+      "🏘️ Town at the foot lists the town's own pages: below ground, its legends, its gate, its bound, its faith, what it lives on, its works and orders, its beasts, its court, its history. Each is a tap away.",
     wordsBy: {
       watch:
         "The town's own pages, in ≡: below ground, its legends, its gate, its bound, its faith, what it lives on, its works and orders, its beasts, its history. Each is a tap away.",

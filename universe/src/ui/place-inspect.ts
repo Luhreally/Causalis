@@ -54,7 +54,7 @@ import { captioned } from "./place-hud.ts";
 import { glossaryEl, helpFootEl } from "./place-guide.ts";
 import { lineChart, linesChart, type ChartOptions } from "./chart.ts";
 import { NO_HOURS, hoursStrip } from "./place-hours.ts";
-import { fightEl } from "./place-fight.ts";
+import { courtEl, fightEl } from "./place-fight.ts";
 import type { VillagePlan } from "../bridge/index.ts";
 
 export type InspectHeight = "peek" | "half" | "full";
@@ -441,8 +441,8 @@ export class PlaceInspector {
     else if (x.kind === "desk") this.deskPage(x);
     else if (x.kind === "chronicle") this.chroniclePage(x);
     else if (x.kind === "history") this.historyPage(x);
-    // (A fight seen in the street, U13.)
-    else if (x.kind === "fight") {
+    // (A fight seen in the street, U13; a killing in the town, U14, laid as a fight's page is.)
+    else if (x.kind === "fight" || x.kind === "killing") {
       this.picture(x);
       const title = `${x.icon} ${x.name}`;
       if (this.title.textContent !== title) this.title.textContent = title;
@@ -454,6 +454,13 @@ export class PlaceInspector {
           (g) => this.onGoFor(g),
         ),
       );
+    } else if (x.kind === "court") {
+      // (The town's court, U14.)
+      this.picture(x);
+      const title = `${x.icon} ${x.name}`;
+      if (this.title.textContent !== title) this.title.textContent = title;
+      if (this.sub.textContent !== x.sub) this.sub.textContent = x.sub;
+      this.body.replaceChildren(...courtEl(x, (ref) => this.onInspect(ref)));
     } else if (x.kind === "pick") this.pickPage(x);
     else if (x.kind === "furnish") this.furnishPage(x);
     else this.lot(x);
@@ -742,15 +749,24 @@ export class PlaceInspector {
       body.push(el("h3", "place-insp-sub place-insp-section", "Whom they know"));
       if (x.friend) body.push(this.people([x.friend]));
       body.push(el("p", "place-insp-why", x.tiesWords), el("p", "place-insp-why", x.repute));
-      // (The fights they were in or saw, U13: each a tap from its page.)
+      // (The fights they were in or saw, U13: each a tap from its page. And killings, U14.)
       if (x.fights?.length) {
-        body.push(el("h3", "place-insp-sub place-insp-section", "Fights"));
+        body.push(
+          el(
+            "h3",
+            "place-insp-sub place-insp-section",
+            x.fights.some((f) => f.ref.startsWith("plckl:")) ? "Fights and killings" : "Fights",
+          ),
+        );
         const list = el("div", "place-tips place-insp-fights");
         for (const f of x.fights) {
           const row = el("div", "place-tip"),
             k = el("div", "place-tip-keys"),
             b = el("button", "place-tip-open place-insp-fight", "Open ▸");
-          b.setAttribute("aria-label", `Open the fight's page: ${f.words}`);
+          b.setAttribute(
+            "aria-label",
+            `Open the ${f.ref.startsWith("plckl:") ? "killing" : "fight"}'s page: ${f.words}`,
+          );
           b.dataset.ref = f.ref;
           b.onclick = () => this.onInspect(f.ref);
           k.append(b);
@@ -1924,6 +1940,19 @@ export class PlaceInspector {
     if (this.sub.textContent !== x.sub) this.sub.textContent = x.sub;
     const body: HTMLElement[] = [el("p", "place-insp-why place-insp-death", x.death)],
       life = el("ul", "place-insp-life");
+    // (The killing they died of, U14: a key to its page.)
+    if (x.killing) {
+      const row = el("div", "place-tip place-insp-killed"),
+        k = el("div", "place-tip-keys"),
+        b = el("button", "place-tip-open", "Open ▸"),
+        ref = x.killing.ref;
+      b.setAttribute("aria-label", `Open the killing's page: ${x.killing.words}`);
+      b.dataset.ref = ref;
+      b.onclick = () => this.onInspect(ref);
+      k.append(b);
+      row.append(el("p", "place-tip-words", x.killing.words), k);
+      body.push(row);
+    }
     for (const line of x.life) life.append(el("li", "", line));
     body.push(life);
     if (x.kin.length) body.push(el("p", "place-insp-label", "Their kin"), this.kinRows(x.kin));

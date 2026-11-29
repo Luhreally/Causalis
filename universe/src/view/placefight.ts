@@ -14,6 +14,10 @@
 //     the street away from it; those who part them run in between, there as it ends; one runs for the watch, to its post,
 //     and the watch comes at a run; a sign over each head says which (view's own: 👀 😨 😱 ✋ 🏃 🛡️, 💢 over the two);
 //   - after, all go back to where the place has them by the streets, and are its again.
+// A killing (U14: a fight whose end is "dead", host/placekilling.ts) is drawn the same, but that the one killed falls where
+// they were struck and lies there, the place having them no more, till those about have stood a while (then they are borne
+// off: gone from the street); the one who killed runs from it down the street, unless taken there (they stand till the
+// watch has them); kin and friends of the one killed go to them where they lie (😢); a 🔪 over the one who killed.
 // Its span is shown on the screen's clock while the town's runs (a few seconds of blows, a few after), quicker at the
 // faster paces; the clock stopped, all stand as they are. Nothing of it is the place's, and nothing is asked of the host
 // a frame: each one's way is found once, as they set off. While no fight is on, nothing is done here at all.
@@ -39,6 +43,12 @@ const HOST_TO_SCREEN = 30;
 /** How long one knocked down lies (s), and a parting's or a standing off's step apart (s). */
 const LIES = 3,
   APART_TAKES = 0.6;
+/** A killing's after (s): those about stand the longer; the one killed lies till then, and is borne off over a second. */
+const AFTER_KILLING = 9,
+  BORNE = 1;
+/** How far the one who killed runs from it (m), and how near those who go to the one killed kneel by them (m). */
+const KILLER_RUNS = 22,
+  BESIDE = 1.1;
 /** An arm's length between the two (m, as the town draws its people: larger than life); how far apart parted, or spent. */
 const ARM = 1.2,
   PARTED = 3.2,
@@ -61,15 +71,20 @@ const WALK = 1.4,
 const REACH = 0.5;
 /** A hip, as the town draws its people (m): for a stride's length at a pace. */
 const HIP = 0.85 * PLACED_SIZE;
-/** A fight's scene begun no later than this after it began, by the town's clock (s); its figures handed back after this at most. */
-const FRESH = 3 * 3600,
-  LONGEST = 40;
+/** A fight's scene begun no later than this after it began, by the town's clock (s). */
+export const FIGHT_FRESH = 3 * 3600;
+/** Its figures handed back after this at most (s of the scene). */
+const LONGEST = 40;
+/** One of the two first drawn further than this from where they fight (m), or not drawn (within): they come up there. */
+const CLOSE_FROM = 6;
 /** The town's seconds a screen's second past which a scene is played the faster: ten minutes a second, the usual pace. */
 const USUAL_PACE = 600;
 
 /** The sign over each who saw it, by what they did; and over the two. */
 export const FIGHT_SIGNS: Readonly<Record<string, string>> = {
   fighter: "💢",
+  killer: "🔪",
+  tend: "😢",
   flee: "😱",
   back: "😨",
   watch: "👀",
@@ -86,6 +101,8 @@ const ABOUT: Readonly<Record<string, string>> = {
   part: "Parting two who fight",
   run: "Running for the watch",
   guard: "Come as the watch to a fight",
+  killer: "Running from a killing",
+  tend: "By one struck down",
 };
 
 type Way = { readonly points: Point[]; readonly lengths: number[]; readonly whole: number };
@@ -152,6 +169,9 @@ type Scene = {
   readonly backAt: number;
   /** The plan's index of the one knocked down (-1: none). */
   readonly down: number;
+  /** A killing (U14): the one killed lies till the end, and is borne off; the one who killed runs unless taken. */
+  readonly killing: boolean;
+  readonly taken: boolean;
 };
 
 const unit = (h: number) => (h >>> 0) / 4294967296;
@@ -172,6 +192,8 @@ export class PlaceFightScene {
   private readonly at = { x: 0, z: 0, yaw: 0 };
   /** Called as a scene begins (the page: a town watched goes to it). */
   onBegin: ((f: PlaceFight) => void) | null = null;
+  /** Whether a fight waits on the town drawn again with its people (app/townfight.ts): not begun here meanwhile. */
+  waits: ((f: PlaceFight) => boolean) | null = null;
 
   constructor(plan: VillagePlan, body: PlaceBodies) {
     this.plan = plan;
@@ -214,9 +236,16 @@ export class PlaceFightScene {
     return this.inScene;
   }
 
+  /** The latest fight told (undefined: none). */
+  get latest(): PlaceFight | undefined {
+    let f: PlaceFight | undefined;
+    for (const x of this.told) if (!f || x.at > f.at) f = x;
+    return f;
+  }
+
   /** The look tools: the latest fight told begun again now (the view's only: the place is untouched). */
   replay(t: number): boolean {
-    const f = [...this.told].sort((a, b) => b.at - a.at)[0];
+    const f = this.latest;
     if (!f) return false;
     this.scenes = this.scenes.filter((s) => s.f.ref !== f.ref);
     const again = { ...f, at: t };
@@ -301,6 +330,18 @@ export class PlaceFightScene {
       if (k === undefined) return;
       const a0 = axis + Math.PI / 2 + (ring % 2 ? Math.PI : 0) + (Math.floor(ring / 2) - 1) * 0.55,
         soon = 0.3 + Math.min(fightS * 0.5, s.after * q);
+      if (s.does === "tend") {
+        // (By the one killed where they lie, after it: a step off where they fell.)
+        const a = axis + Math.PI / 2 + (parting++ % 2 ? Math.PI : 0),
+          goal = {
+            x: pb.x + Math.sin(a) * BESIDE,
+            z: pb.z + Math.cos(a) * BESIDE,
+          };
+        keepOut(ground, goal, REACH);
+        placed.push(goal);
+        fig(k, s.does, goal, pb, ends + 0.2 + Math.min(1.5, s.after * q), 0);
+        return;
+      }
       if (s.does === "part" || s.does === "guard") {
         // (Between the two, a step off the line they stand on: there as the blows end.)
         const side = (parting++ % 2 ? 1 : -1) * 0.55,
@@ -325,8 +366,20 @@ export class PlaceFightScene {
       ring++;
       fig(k, s.does, goal, spot, soon, s.does === "back" ? WALK : WALK * 1.2);
     });
-    const down = f.down ? (this.index.get(f.down) ?? -1) : -1;
-    return { f, s: 0, spot, axis, figs, ends, backAt: ends + AFTER, down };
+    const down = f.down ? (this.index.get(f.down) ?? -1) : -1,
+      killing = f.end === "dead";
+    return {
+      f,
+      s: 0,
+      spot,
+      axis,
+      figs,
+      ends,
+      backAt: ends + (killing ? AFTER_KILLING : AFTER),
+      down,
+      killing,
+      taken: !!f.killing?.taken,
+    };
   }
 
   /** The two's places now, by the blows' beat and how it ended (each figure's own). */
@@ -346,7 +399,11 @@ export class PlaceFightScene {
     } else if (s >= ends) {
       task = null;
       const apart =
-          f.end === "parted" || f.end === "watch" ? PARTED : f.end === "down" ? ARM : SPENT,
+          f.end === "parted" || f.end === "watch"
+            ? PARTED
+            : f.end === "down" || f.end === "dead"
+              ? ARM
+              : SPENT,
         k = Math.min(1, (s - ends) / APART_TAKES);
       off = ARM / 2 + (apart / 2 - ARM / 2) * k;
     }
@@ -362,9 +419,9 @@ export class PlaceFightScene {
     const t = this.body.drawnAt;
     // (A fight begun by the town's clock, not long since, drawn from now.)
     for (const f of this.told) {
-      if (this.begun.has(f.ref) || t < f.at) continue;
+      if (this.begun.has(f.ref) || t < f.at || this.waits?.(f)) continue;
       this.begun.add(f.ref);
-      if (t > f.at + FRESH) continue;
+      if (t > f.at + FIGHT_FRESH) continue;
       const scene = this.sceneOf(f);
       if (scene) {
         this.scenes.push(scene);
@@ -396,6 +453,7 @@ export class PlaceFightScene {
           g.done = true;
           continue;
         }
+        const fighter = g.role === "a" || g.role === "b";
         if (!g.seen) {
           g.seen = true;
           g.x = base.moment.x;
@@ -403,8 +461,18 @@ export class PlaceFightScene {
           g.yaw = base.moment.yaw;
           g.stride = base.stride;
           g.size = base.moment.hidden ? 0 : Math.min(1, base.size / PLACED_SIZE);
+          // (One of the two within, or far off, where the place has them now (the one killed is the place's no more; the
+          // one who killed is gone home): they come up where they fight, not out of a door across the town.)
+          if (
+            fighter &&
+            (base.moment.hidden || Math.hypot(g.goal.x - g.x, g.goal.z - g.z) > CLOSE_FROM)
+          ) {
+            g.x = g.goal.x;
+            g.z = g.goal.z;
+          }
         }
-        const fighter = g.role === "a" || g.role === "b";
+        const dead = sc.killing && g.k === sc.down,
+          running = sc.killing && !sc.taken && g.role === "a" && sc.s >= sc.ends;
         let x = g.x,
           z = g.z,
           yaw = g.yaw,
@@ -412,7 +480,46 @@ export class PlaceFightScene {
           task: string | null = null,
           walking = false,
           speed = 0;
-        if (sc.s >= sc.backAt && (g.rising || (g.goIn && g.size <= 0))) {
+        if (dead && sc.s >= sc.ends) {
+          // (The one killed, where they fell: lying, the place having them no more; borne off once those about turn back.)
+          this.fighterAt(sc, g, at);
+          x = at.x;
+          z = at.z;
+          yaw = at.yaw;
+          size = sc.s < sc.backAt ? Math.max(size, 1) : Math.max(0, size - ds / BORNE);
+          if (size <= 0) {
+            g.done = true;
+            this.body.downed.delete(g.k);
+            continue;
+          }
+        } else if (running && sc.s < sc.backAt) {
+          // (The one who killed, running from it down the street: their way found as they set off.)
+          if (!g.way) {
+            const dx = g.x - sc.spot.x,
+              dz = g.z - sc.spot.z,
+              far = Math.hypot(dx, dz) || 1,
+              to = {
+                x: sc.spot.x + (dx / far) * KILLER_RUNS,
+                z: sc.spot.z + (dz / far) * KILLER_RUNS,
+              };
+            keepOut(ground, to, REACH);
+            let pts: Point[];
+            try {
+              pts = route(ground, { x: g.x, z: g.z }, to, ground.reach ?? REACH);
+            } catch {
+              pts = [{ x: g.x, z: g.z }, to];
+            }
+            g.way = wayOf(pts.length >= 2 ? pts : [{ x: g.x, z: g.z }, to]);
+          }
+          const gone = (sc.s - sc.ends) * RUN;
+          along(g.way, gone, at);
+          x = at.x;
+          z = at.z;
+          yaw = at.yaw;
+          walking = gone < g.way.whole;
+          speed = RUN;
+          size = Math.max(size, Math.min(1, size + ds * 2));
+        } else if (sc.s >= sc.backAt && (g.rising || (g.goIn && g.size <= 0))) {
           // (Gone in at their door: come out again where the place has them now, as one coming out of a door does; then
           // theirs. Within there by now, theirs at once.)
           if (base.moment.hidden) {
@@ -519,7 +626,7 @@ export class PlaceFightScene {
                 ? sc.s < sc.ends + 1.2
                   ? "pass"
                   : null
-                : g.role === "watch" || g.role === "back"
+                : g.role === "watch" || g.role === "back" || g.role === "tend"
                   ? "watch"
                   : null;
             // (Gone in at their door, home.)
@@ -547,10 +654,10 @@ export class PlaceFightScene {
         g.z = z;
         g.yaw = yaw;
         g.size = size;
-        const lying = g.k === sc.down && sc.s >= sc.ends && sc.s < sc.ends + LIES;
+        const lying = g.k === sc.down && sc.s >= sc.ends && (sc.killing || sc.s < sc.ends + LIES);
         if (lying) this.body.downed.add(g.k);
         else this.body.downed.delete(g.k);
-        const role = fighter ? "fighter" : g.role,
+        const role = fighter ? (sc.killing && g.role === "a" ? "killer" : "fighter") : g.role,
           moment: Moment = {
             ...base.moment,
             x,
@@ -577,7 +684,12 @@ export class PlaceFightScene {
           p.stride = g.stride;
         }
         if (sc.s < sc.backAt && size > 0)
-          this.inScene.set(g.k, { ref: sc.f.ref, sign: FIGHT_SIGNS[role] ?? "", fighter });
+          this.inScene.set(g.k, {
+            ref: sc.f.ref,
+            // (No sign over the one killed, lying.)
+            sign: dead && sc.s >= sc.ends ? "" : (FIGHT_SIGNS[role] ?? ""),
+            fighter,
+          });
       }
     }
     // (A scene all handed back is over; one knocked down stands again.)

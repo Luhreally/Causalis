@@ -15,6 +15,7 @@ import {
   PLACE_FOLLOW,
   placeChronicleRef,
   placeFightRef,
+  placeKillingRef,
   placePersonRef,
   type PlaceBeat,
   type PlaceChronicle,
@@ -94,15 +95,17 @@ const FAMILY: ReadonlySet<number> = new Set([
   HAP.bled,
   HAP.festered,
   HAP.executed,
+  HAP.killed,
 ]);
 const SICKNESS: ReadonlySet<number> = new Set([HAP.sick, HAP.well, HAP.plague]);
-/** Of two: words or blows, a theft and its catching, a judging of either (their `a` the other). */
+/** Of two: words or blows, a theft and its catching, a judging of either (their `a` the other); a killing (U14). */
 const FEUD: ReadonlySet<number> = new Set([
   HAP.quarrel,
   HAP.brawl,
   HAP.stole,
   HAP.caught,
   HAP.judged,
+  HAP.killed,
 ]);
 /** Of one alone, in trouble: broken down, judged for what they spoiled, let go, put to death. */
 const TROUBLE: ReadonlySet<number> = new Set([HAP.broke, HAP.judged, HAP.freed, HAP.executed]);
@@ -145,6 +148,7 @@ const ICONS: Readonly<Record<number, string>> = {
   [HAP.caught]: "🛡️",
   [HAP.gate]: "🚪",
   [HAP.inspired]: "✨",
+  [HAP.killed]: "🔪",
 };
 const iconOf = (what: number): string => ICONS[what] ?? (hapIsDeath(what) ? "⚰️" : "👁");
 /** Each kind of thread, in a sign. */
@@ -263,6 +267,12 @@ function thinks(place: Place, a: number, b: number): number | null {
   return i >= 0 && j >= 0 ? placeOpinion(place, i, j).total : null;
 }
 
+/** U14. The page of the killing one of the town died of (kept). */
+function killedRef(place: Place, id: number): string {
+  const k = place.kills!.seen.find((q) => q.b === id)!;
+  return placeKillingRef(place.town, k.year, k.j);
+}
+
 /** The short of what came last in a feud, for why it is followed. */
 const FEUD_SHORT: Readonly<Record<number, string>> = {
   [HAP.brawl]: "came to blows",
@@ -270,6 +280,7 @@ const FEUD_SHORT: Readonly<Record<number, string>> = {
   [HAP.stole]: "came to theft",
   [HAP.caught]: "ended in a theft caught by the watch",
   [HAP.quarrel]: "came to words",
+  [HAP.killed]: "ended in a killing",
 };
 const TROUBLE_SHORT: Readonly<Record<number, string>> = {
   [HAP.broke]: "broke down",
@@ -665,7 +676,8 @@ function drafts(c: Ctx): { all: Draft[]; of: Map<number, Draft[]> } {
           b.what === HAP.brawl ||
           b.what === HAP.stole ||
           b.what === HAP.caught ||
-          b.what === HAP.judged,
+          b.what === HAP.judged ||
+          b.what === HAP.killed,
       );
       if (!serious && d.beats.length < 2) {
         const [a, b] = d.ids as [number, number],
@@ -849,15 +861,17 @@ export function placeChronicle(world: World, place: Place, day?: number): PlaceC
       t: x.t,
       icon: iconOf(x.what),
       words: `${logBeat(c, x, k).words}.`,
-      // (Blows, to their own page, U13: who saw them and what they cost.)
+      // (Blows, to their own page, U13: who saw them and what they cost. A killing, to its own, U14.)
       ref:
         x.what === HAP.brawl
           ? placeFightRef(place.town, x.t, x.id, x.a)
-          : i >= 0
-            ? c.who(i).ref
-            : named
-              ? placePersonRef(place.town, x.id)
-              : hapRef(place, x),
+          : x.what === HAP.killed && place.kills?.seen.some((q) => q.b === x.id)
+            ? killedRef(place, x.id)
+            : i >= 0
+              ? c.who(i).ref
+              : named
+                ? placePersonRef(place.town, x.id)
+                : hapRef(place, x),
       go:
         i >= 0
           ? { id: x.id, lot: null }
