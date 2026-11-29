@@ -365,6 +365,18 @@ export const HELP: Readonly<Record<string, Help>> = {
       "Tap the head's name to open their page.",
     ],
   },
+  "page:chronicle": {
+    title: "Chronicle",
+    what: "A day of the town told: what befell its people that day, the rarest first, and below it the stories going on now, its threads, each with its last few beats.",
+    numbers: [
+      ["The days", "Yesterday, or a day before it as far back as the town's log still keeps."],
+    ],
+    can: [
+      "‹ Day before and Day after ›: read the days either side.",
+      "🎯 Go to: send the eye to whom it befell. Open ▸: their page.",
+      "In a town watched, the Drama, Love, A family and Work keys on the bar follow these stories.",
+    ],
+  },
   "page:why": {
     title: "Why?",
     what: "Why this person is doing what they do now, step by step: the reason, with the numbers that decided it, and what lies behind it in the town.",
@@ -431,6 +443,12 @@ export const GLOSSARY: readonly {
     key: "bleeding",
     word: "Bleeding",
     line: "A wound not yet dressed loses blood every ten minutes, until a healer or one of their own dresses it.",
+  },
+  {
+    key: "chronicle",
+    word: "Chronicle",
+    line: "The town's days told: at each day's turn in a town watched, the day's few most telling happenings, the rarest first, each a tap from where it was.",
+    finds: /chronicle/i,
   },
   {
     key: "bound",
@@ -578,6 +596,12 @@ export const GLOSSARY: readonly {
     key: "take",
     word: "Taking over",
     line: "An order of yours on a matter the head had set: the head leaves it to you from then, and says so in the Log. Give back on their desk returns it.",
+  },
+  {
+    key: "thread",
+    word: "Thread",
+    line: "A story of the town read off its log and ties: a feud, a courtship, a household's days, a sickness, a rivalry at work. Who, its last beats, where it stands.",
+    finds: /threads?|stories going on/i,
   },
   {
     key: "townpages",

@@ -6,6 +6,7 @@ import type { Portrait } from "./inspect.ts";
 import type { MemberState } from "./body.ts";
 import type { WoundMember } from "./wounds.ts";
 import type { PlaceBillRow, PlaceStoreTakes } from "./place.ts";
+import type { PlaceThread, PlaceTold } from "./placemodes.ts";
 
 /** One reason a mood stands where it does: said, how much it moves it (points of a hundred), and for how long yet. */
 export type PlaceThought = {
@@ -875,7 +876,28 @@ export type PlaceInspectBeasts = {
   }[];
 };
 
+/**
+ * The chronicle (U8): a day of a town told, its most telling beats the rarest first, each with Go to and its page; the
+ * day before and the day after a tap away (as far as its log keeps); and the stories going on in it now, its threads.
+ */
+export type PlaceInspectChronicle = {
+  readonly kind: "chronicle";
+  readonly ref: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly sub: string;
+  readonly day: number;
+  readonly when: string;
+  readonly beats: readonly PlaceTold[];
+  readonly quiet: string | null;
+  /** The pages of the day before and the day after (null: none kept, or none come yet). */
+  readonly before: string | null;
+  readonly after: string | null;
+  readonly threads: readonly PlaceThread[];
+};
+
 export type PlaceInspect =
+  | PlaceInspectChronicle
   | PlaceInspectDesk
   | PlaceInspectBeasts
   | PlaceInspectLevels

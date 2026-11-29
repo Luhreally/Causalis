@@ -5,10 +5,17 @@
 // the town's people who is up and about to the next. A tap on one of them, or the stay key, keeps it with that one
 // whatever else happens; steering the view by hand lets them go, and the next key leads it again. The eye is kept by
 // the rig's own follow (render/orbit.ts), as one followed in the god game is.
+//
+// A kind of story chosen (U8: drama, love, a family, work), the eye goes instead with the one the town's most telling
+// story of that kind is of now (host/placestory.ts placeFollow), saying why, and the next key goes on to the next such
+// story; the kind let go, it is led as before. The day's turn is told the page (its chronicle's card), and whether
+// nothing out of the way is happening (its quiet hours, which the page may hurry).
 import {
   PLACE_ACT,
   PLACE_AT,
   type HostClient,
+  type PlaceFollowKind,
+  type PlaceFollowed,
   type PlaceFrame,
   type PlaceSight,
   type PlaceWatch,
@@ -31,6 +38,8 @@ export type WatchDeps = {
   readonly caption: (c: PlaceCaption | null) => void;
   /** What the host tells of the town besides what is worth the eye (its mode, its head, the orders its head would give). */
   readonly heard?: (w: PlaceWatch) => void;
+  /** The town's clock passed midnight (U8): the day just ended, by its clock. */
+  readonly dayTurned?: (day: number) => void;
 };
 export type WatchFlow = {
   readonly on: boolean;
@@ -46,6 +55,10 @@ export type WatchFlow = {
   goWith(id: number): void;
   /** The eye let go of whom or what it is with, as a drag over the land does: nothing takes it back till asked. */
   letGo(): void;
+  /** A kind of story followed (U8; null: let go, the eye led to what is seldomest again). */
+  follow(kind: PlaceFollowKind | null): void;
+  /** Whether nothing out of the way is happening now (U8: what the page's hurried nights wait on). */
+  readonly quiet: boolean;
   /** What it is with now (the look tools). */
   readonly now: {
     readonly id: number | null;
@@ -55,6 +68,9 @@ export type WatchFlow = {
     readonly free: boolean;
     readonly sight: boolean;
     readonly waiting: number;
+    /** The kind of story followed (null: none), and why the eye is with whom it is, where it is for one (U8). */
+    readonly kind: PlaceFollowKind | null;
+    readonly why: string | null;
   } | null;
 };
 
@@ -70,6 +86,8 @@ type Subject = {
   sight: boolean;
   until?: number;
   key?: string;
+  /** Why the eye follows them, a kind of story chosen (U8): "her feud with Tor came to blows today". */
+  why?: string;
 };
 
 /** How often the place is asked (ms); how long the eye stays with a happening, and with one of its people, at the least. */
@@ -78,7 +96,22 @@ const ASK_EVERY = 1000,
   PERSON_MS = 20_000,
   /** Happenings waiting for the eye: no more than so many, none older than a day of the town's clock. */
   WAIT_MOST = 12,
-  DAY = 86_400;
+  DAY = 86_400,
+  /**
+   * A kind of story followed (U8): how long the eye stays with each before it goes on to the next (ms), and how often the
+   * town is asked again for one where it had none of the kind (ms). Asked only then, and on Next: never each frame.
+   */
+  KIND_MS = 30_000,
+  KIND_ASK_MS = 10_000,
+  /** Nothing new worth the eye for so long of the town's clock (s): quiet (U8). */
+  QUIET_AFTER = 3600;
+/** The kinds of story, said in the line ("Following drama"). */
+const KIND_WORDS: Readonly<Record<PlaceFollowKind, string>> = {
+  drama: "drama",
+  love: "love",
+  family: "a family",
+  work: "work",
+};
 /** Doings seen out of doors: one at any of these is gone to before one asleep or at home. */
 const ABOUT: ReadonlySet<number> = new Set([
   PLACE_ACT.work,
@@ -107,7 +140,16 @@ export function installWatch(d: WatchDeps): WatchFlow {
     turn = -1,
     clock = 0,
     mine: (() => { x: number; y: number; z: number } | null) | null = null,
-    last = { x: 0, z: 0 };
+    last = { x: 0, z: 0 },
+    /** The kind of story followed, those of it the town last told and the one the eye is with of them (U8). */
+    kind: PlaceFollowKind | null = null,
+    picks: readonly PlaceFollowed[] = [],
+    pick = -1,
+    kindAsking = false,
+    kindAskedAt = -Infinity,
+    /** The day of the town's clock when last asked (null: not yet), and when something worth the eye last came. */
+    lastDay: number | null = null,
+    lastSight = -Infinity;
 
   const lotPoint = (lot: number): { x: number; z: number } | null => {
     if (lot === PLACE_AT.square || lot === PLACE_AT.none) return { x: 0, z: 0 };
@@ -142,6 +184,25 @@ export function installWatch(d: WatchDeps): WatchFlow {
         id: null,
       });
     const s = subject;
+    // (A kind of story followed: whom, and why; or that there is none of it now, the eye led as before. U8.)
+    if (kind !== null && s?.why !== undefined)
+      return d.caption({
+        title: `Following ${s.title}`,
+        words: `${s.why.charAt(0).toUpperCase()}${s.why.slice(1)}.`,
+        ref: s.ref,
+        stay,
+        one: s.id !== null,
+        id: s.id,
+      });
+    if (kind !== null && !picks.length && !kindAsking && (!s || !s.sight))
+      return d.caption({
+        title: s ? s.title : `Following ${KIND_WORDS[kind]}`,
+        words: `No story of ${KIND_WORDS[kind]} in the town now: the eye is led to what happens.`,
+        ref: s?.ref ?? null,
+        stay,
+        one: !!s && s.id !== null,
+        id: s?.id ?? null,
+      });
     d.caption(
       s
         ? {
@@ -223,9 +284,59 @@ export function installWatch(d: WatchDeps): WatchFlow {
     s.ref ??= row.ref;
     if (!s.sight) {
       s.title = row.name;
-      s.words = row.words;
+      if (s.why === undefined) s.words = row.words;
     }
     tell();
+  };
+  /**
+   * On to the next of a kind of story (U8): the one its next most telling thread is of, the town asked again where none
+   * are left of those it last told (or `fresh`). The one the eye is with is passed over where there is another.
+   */
+  const ofKind = async (fresh: boolean): Promise<void> => {
+    const ref = town,
+      asked = kind;
+    if (!ref || asked === null || kindAsking) return;
+    if (fresh || pick + 1 >= picks.length) {
+      kindAsking = true;
+      kindAskedAt = performance.now();
+      try {
+        picks = await d.client.query<PlaceFollowed[]>({
+          type: "place.follow",
+          args: { ref, kind: asked },
+        });
+      } catch {
+        picks = [];
+      } finally {
+        kindAsking = false;
+      }
+      if (town !== ref || kind !== asked) return;
+      pick = -1;
+    }
+    let k = pick + 1;
+    if (picks.length > 1 && picks[k % picks.length]?.id === subject?.id) k++;
+    const x = picks[k % Math.max(1, picks.length)];
+    // (None of the kind now: said, and the eye led as before.)
+    if (!x) {
+      if (subject?.why !== undefined) subject = null;
+      choose();
+      return tell();
+    }
+    pick = k % picks.length;
+    free = false;
+    take(
+      {
+        id: x.id,
+        ref: x.ref,
+        title: x.name,
+        words: x.why,
+        why: x.why,
+        lot: PLACE_AT.square,
+        rare: 0,
+        sight: false,
+      },
+      KIND_MS,
+    );
+    void one();
   };
   /** Where the eye goes now: to the seldomest thing waiting, on with whom it is with, or to another. */
   const choose = (): void => {
@@ -235,6 +346,12 @@ export function installWatch(d: WatchDeps): WatchFlow {
     // (A happening that goes on keeps the eye while it does, unless something waits.)
     if (s?.until !== undefined && clock >= s.until) s.until = undefined;
     if (stay && s) return;
+    // (A kind of story followed: the next of it once its time is up, not what else happens. U8.)
+    if (kind !== null && (picks.length || kindAsking)) {
+      if (!kindAsking && (!s || now >= heldUntil)) void ofKind(false);
+      return;
+    }
+    if (kind !== null && !kindAsking && now - kindAskedAt >= KIND_ASK_MS) void ofKind(true);
     waiting.sort((a, b) => b.rare - a.rare || a.t - b.t);
     const best = waiting[0],
       due = !s || now >= heldUntil;
@@ -278,6 +395,11 @@ export function installWatch(d: WatchDeps): WatchFlow {
       if (w) {
         since = clock = w.t;
         d.heard?.(w);
+        // (Its day turned since last asked: the day ended told the page, for its chronicle. U8.)
+        const today = Math.floor(w.t / DAY);
+        if (lastDay !== null && today > lastDay) d.dayTurned?.(today - 1);
+        lastDay = today;
+        if (w.sights.length) lastSight = w.t;
         const live = new Set<string>();
         for (const x of w.sights) {
           // (What goes on is told at every asking: taken once, and its words kept up where the eye is with it.)
@@ -319,8 +441,19 @@ export function installWatch(d: WatchDeps): WatchFlow {
             free,
             sight: !!subject?.sight,
             waiting: waiting.length,
+            kind,
+            why: subject?.why ?? null,
           }
         : null;
+    },
+    get quiet() {
+      const s = subject;
+      return (
+        town !== null &&
+        waiting.length === 0 &&
+        clock - lastSight >= QUIET_AFTER &&
+        !(s?.sight && s.until !== undefined && clock < s.until)
+      );
     },
     start: (ref) => {
       if (town === ref) return;
@@ -331,6 +464,12 @@ export function installWatch(d: WatchDeps): WatchFlow {
       waiting = [];
       going = new Set();
       turn = -1;
+      kind = null;
+      picks = [];
+      pick = -1;
+      kindAskedAt = -Infinity;
+      lastDay = null;
+      lastSight = -Infinity;
       d.caption(null);
       void ask();
     },
@@ -342,6 +481,8 @@ export function installWatch(d: WatchDeps): WatchFlow {
       if (mine && d.rig.follow === mine) d.rig.follow = null;
       mine = null;
       subject = null;
+      kind = null;
+      picks = [];
       d.caption(null);
     },
     frame: () => {
@@ -365,6 +506,11 @@ export function installWatch(d: WatchDeps): WatchFlow {
       stay = false;
       heldUntil = 0;
       if (subject) subject.until = undefined;
+      // (A kind of story followed: on to the next of it. U8.)
+      if (kind !== null) {
+        void ofKind(false);
+        return tell();
+      }
       if (waiting.length) {
         // (What waits is gone to before another of its people.)
         if (subject && !subject.sight) subject = null;
@@ -382,6 +528,20 @@ export function installWatch(d: WatchDeps): WatchFlow {
       if (mine && d.rig.follow === mine) d.rig.follow = null;
       free = true;
       stay = false;
+      tell();
+    },
+    follow: (k) => {
+      if (!town || k === kind) return;
+      kind = k;
+      picks = [];
+      pick = -1;
+      stay = false;
+      free = false;
+      heldUntil = 0;
+      if (k !== null) return void ofKind(true);
+      // (Let go: the one followed for it is told of by what they are at, till the eye is led on.)
+      if (subject?.why !== undefined) subject.why = undefined;
+      choose();
       tell();
     },
   };

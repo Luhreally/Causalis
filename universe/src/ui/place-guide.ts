@@ -142,6 +142,16 @@ export const LESSONS: readonly Lesson[] = [
     ways: WATCH,
   },
   {
+    // (U8: the follow keys, each a kind of the town's stories, read off its log and ties.)
+    id: "watchfollow",
+    title: "Follow a story",
+    words:
+      "Drama, Love, A family and Work on the bar each send the eye to the town's most telling story of that kind now; the line says whom, and why. ⏭ Next goes on to the next such story. Tap the key again to let it go.",
+    show: ".place-follow-chip",
+    first: "",
+    ways: WATCH,
+  },
+  {
     id: "zone",
     title: "Set a zone",
     words:
@@ -288,7 +298,7 @@ export const WELCOMES: Readonly<
   },
   watch: {
     title: "👁 You watch the town",
-    what: "No order is given: the eye is led to what happens (a fire, a birth, a quarrel), and the line at the foot says who it is with.",
+    what: "No order is given: the eye is led to what happens (a fire, a birth, a quarrel), and the line at the foot says who it is with. The keys over it follow a kind of story; at each day's turn a card tells the day.",
     first:
       "Try first: tap anyone to go with them, then Why? at the foot for their reason, and 📌 Stay to keep with them.",
     show: ".place-watch-why",

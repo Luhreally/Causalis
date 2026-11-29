@@ -8,6 +8,8 @@
 // How it is run (by hand, watched, or by its own head: bridge/placemodes.ts) is the place's own to keep, asked on
 // entering; a town watched is given no order from here, and the eye is led over it (app/townwatch.ts); a town stewarded
 // is asked every second what its head has decided, and each order is given here as a player's is (host/steward.ts).
+// Watched, it is told as stories too (U8): at each day's turn a card of the day's most telling, its chronicle's page,
+// the follow keys, and its quiet nights hurried where that is chosen, by the very pace command its keys give.
 import "./townplace.css";
 import {
   PLACE_AT,
@@ -18,6 +20,7 @@ import {
   placeHelpRef,
   placeTownRef,
   placeDeskRef,
+  placeChronicleRef,
   placeWhatNowRef,
   placedId,
   type BarRead,
@@ -31,6 +34,7 @@ import {
   type PlaceInspectHelp,
   type PlaceOverlay,
   type PlaceWatch,
+  type PlaceChronicle,
   type PlacePeopleSheet,
   type PlaceStocksSheet,
   type PlaceWorkSheet,
@@ -169,7 +173,16 @@ const EYE_NEAR = 9,
   BUBBLE_TALL = 22,
   BUBBLE_W = 26,
   /** How often the signs over heads are chosen anew (ms); between, those chosen are only kept over their heads. */
-  BUBBLE_EVERY = 120;
+  BUBBLE_EVERY = 120,
+  /** A day's chronicle asked at its turn, no oftener than this (ms): at a day a second, its card is read every few. U8. */
+  CHRONICLE_EVERY = 3000,
+  /**
+   * A watched town's quiet nights hurried (U8), where that is chosen: from this hour of its clock to that, at a pace of its
+   * own keys (an hour a second), while nothing out of the way happens and no alert is grave.
+   */
+  NIGHT_FROM = 22,
+  NIGHT_TO = 5,
+  HURRY_PACE = 3600;
 
 export function installPlace(d: PlaceDeps): PlaceFlow {
   // (What the mode's chrome costs the page: its alerts, clock and sky as a frame is told, its ring and name each frame.)
@@ -245,7 +258,58 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     told: () => told,
     wallsAt: () => flow.wallsAt(),
     caption: (c) => hud.caption(c),
+    dayTurned: (day) => chronicleDay(day),
   });
+  /**
+   * The day's chronicle at its turn (U8): its card, asked once a day's turn is told, and at the fastest paces no oftener
+   * than CHRONICLE_EVERY (the day last turned asked then). Read only, as the watch's own askings are.
+   */
+  let chronAsked = -Infinity,
+    chronWait: ReturnType<typeof setTimeout> | null = null,
+    chronFor = -1;
+  const chronicleDay = (day: number): void => {
+    chronFor = day;
+    if (chronWait) return;
+    chronWait = setTimeout(
+      () => {
+        chronWait = null;
+        chronAsked = performance.now();
+        const ref = town,
+          at = chronFor;
+        if (!ref || mode !== "watch") return;
+        void d.client
+          .query<PlaceChronicle | null>({ type: "place.chronicle", args: { ref, day: at } })
+          .then(
+            (x) => {
+              if (town === ref && mode === "watch") hud.chronicle(x);
+            },
+            () => undefined,
+          );
+      },
+      Math.max(0, chronAsked + CHRONICLE_EVERY - performance.now()),
+    );
+  };
+  /**
+   * A watched town's quiet nights hurried (U8), where that is chosen in the menu: at night by its clock, while nothing
+   * out of the way happens (the watch's own reading) and no alert is grave, its clock runs at an hour a second by the
+   * pace command its keys give, and the clock says so; the pace chosen again as soon as anything does, or day comes.
+   */
+  let hurried = false;
+  const hurryNight = (f: PlaceFrame): void => {
+    const hour = (((f.t % 86_400) + 86_400) % 86_400) / 3600,
+      want =
+        mode === "watch" &&
+        hud.hurry &&
+        pace > 0 &&
+        pace < HURRY_PACE &&
+        (hour >= NIGHT_FROM || hour < NIGHT_TO) &&
+        watch.quiet &&
+        !f.notices.some((n) => n.level >= 3);
+    if (want === hurried) return;
+    hurried = want;
+    d.client.setSpeed(want ? HURRY_PACE : pace);
+    hud.hurried(want);
+  };
   /** A town stewarded: the last of its head's orders given, and the next asking; and who the head is (their page, and
    * their number in the place: the lesson of meeting them, U6). */
   /** When you last gave an order of each kind (performance.now()): the head's of that kind told before it are not given. */
@@ -359,6 +423,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
         hud.sky(d.weather(), f.warmth);
         hud.alerts(f.notices);
         night(f.t);
+        hurryNight(f);
         uiMs += performance.now() - t0;
         if (!framed) frameEntry(f.t);
         // (A month's turn: what it did by its orders is told to its land.)
@@ -549,7 +614,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     stopInspect = null;
     if (
       ref &&
-      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|folk|person):/.test(
+      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|folk|person):/.test(
         ref,
       )
     ) {
@@ -586,7 +651,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       return;
     }
     const id = placedId(ref);
-    if (/^plc[ligbwyafcmsvhnqzxdrtk]:/.test(ref)) choose(null);
+    if (/^plc[ligbwyafcmsvhnqzxdrtkj]:/.test(ref)) choose(null);
     else if (id !== null) choose(id);
     // (Any page but one of its people opens at half the screen on a phone, U3: at a peek it was cut mid-sentence. Not over
     // a sheet open, whose place it would take, nor from an alert, whose words are told above a peek.)
@@ -1036,6 +1101,9 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     settled = -1;
     if (was !== null) d.client.setSpeed(was);
     was = null;
+    hurried = false;
+    if (chronWait) clearTimeout(chronWait);
+    chronWait = null;
     filled = -1;
     d.fill(0);
     hud.hide();
@@ -1287,6 +1355,15 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
   hud.onMode = (next) => void flow.mode(next);
   hud.onStay = (on) => watch.stay(on);
   hud.onNext = () => watch.next();
+  // (Watched, as stories, U8: a kind followed; the chronicle's page, of a day or of yesterday; a beat's Go to from its
+  // card, the eye going with whom it befell as a tap on them does, else to where it was; the quiet nights.)
+  hud.onFollowKind = (kind) => watch.follow(kind);
+  hud.onChronicle = (day) => void (town && inspect(placeChronicleRef(town, day ?? undefined)));
+  hud.onChronicleGo = (g) => {
+    if (mode === "watch" && g.id !== null) watch.goWith(g.id);
+    else sendEye(g.id, g.lot);
+  };
+  hud.onHurry = () => told && hurryNight(told);
 
   const flow: PlaceFlow = {
     get on() {
@@ -1368,6 +1445,9 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     },
     pace: (seconds) => {
       pace = Math.max(0, seconds);
+      // (A pace chosen ends a hurried night: the next frame hurries it again, if it is still quiet. U8.)
+      hurried = false;
+      hud.hurried(false);
       if (town) d.client.setSpeed(pace);
       if (told) hud.time(told.t, pace);
     },

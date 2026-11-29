@@ -32,6 +32,8 @@ import {
   type PlaceLogSheet,
   type PlaceWorkSheet,
   type PlaceInspectHelp,
+  type PlaceChronicle,
+  type PlaceFollowKind,
   type TownOffers,
 } from "../bridge/index.ts";
 import { el } from "./why.ts";
@@ -268,6 +270,29 @@ const DESK = "(min-width: 900px)";
 const LONG_PRESS = 450;
 /** Where the choice to pause on a grave alert is kept for the player (U6), as the lessons are: lost with the browser. */
 const PAUSE_KEPT = "causalis.town.pauseGrave";
+/** And the choice to hurry a watched town's quiet nights (U8), kept the same way: off unless taken. */
+const HURRY_KEPT = "causalis.town.hurryNights";
+const keptHurry = (): boolean => {
+  try {
+    return localStorage.getItem(HURRY_KEPT) === "1";
+  } catch {
+    return false;
+  }
+};
+const keepHurry = (on: boolean): void => {
+  try {
+    localStorage.setItem(HURRY_KEPT, on ? "1" : "0");
+  } catch {
+    // (Kept nowhere: off again next time.)
+  }
+};
+/** The kinds of story a town watched can be followed by (U8): the key's sign and word, and what it follows, said. */
+const FOLLOWS: readonly (readonly [PlaceFollowKind, string, string, string])[] = [
+  ["drama", "💢", "Drama", "Follow drama: a feud, blows, a theft, one in trouble"],
+  ["love", "💞", "Love", "Follow love: a courtship, a pairing, a child born to it"],
+  ["family", "🏠", "A family", "Follow a family: a household's days, a sickness through it"],
+  ["work", "⚒️", "Work", "Follow work: a rivalry at one workplace, a fine work made"],
+];
 const keptPause = (): boolean => {
   try {
     return localStorage.getItem(PAUSE_KEPT) === "1";
@@ -363,6 +388,19 @@ export class PlaceHud {
   private readonly stayKey = captioned(el("button", "place-watch-stay"), "📌", "Stay");
   /** (Why the one watched does it, R7: in words, "Why?", not ❓, which elsewhere is the help's ?: U3.) */
   private readonly whyKey = captioned(el("button", "place-watch-why"), "Why?", "Their reason");
+  /** The follow keys on the watch bar (U8): which kind of story the eye follows (null: what is seldomest, as before). */
+  private readonly kinds = el("div", "place-watch-kinds");
+  private readonly kindKeys = new Map<PlaceFollowKind, HTMLButtonElement>();
+  private kindNow: PlaceFollowKind | null = null;
+  /** The chronicle's card at a day's turn (U8), and the day put away (it comes again at the next day's turn). */
+  private readonly chron = el("section", "place-chron");
+  private chronDay: number | null = null;
+  private chronAway: number | null = null;
+  /** Hurry a watched town's quiet nights (U8): a choice, off unless taken, its key in the menu; and whether it is now. */
+  private readonly hurryKey = el("button", "place-menu-item place-menu-hurry");
+  private hurryNights = keptHurry();
+  private hurriedNow = false;
+  private airWas = { text: "", words: "" };
   private captionNow: PlaceCaption | null = null;
   /** How the town is run now, and by whom where its head runs it. */
   ran: PlaceMode = "hand";
@@ -443,6 +481,13 @@ export class PlaceHud {
   /** In a town watched: stay with the one the eye is with, or be led again; and on to another. */
   onStay: (stay: boolean) => void = () => {};
   onNext: () => void = () => {};
+  /** A kind of story chosen to follow (U8; null: let go, the eye led to what is seldomest again). */
+  onFollowKind: (kind: PlaceFollowKind | null) => void = () => {};
+  /** The chronicle's page asked for (U8), at a day (null: yesterday); and a beat's Go to from its card. */
+  onChronicle: (day: number | null) => void = () => {};
+  onChronicleGo: (g: { id: number | null; lot: number | null }) => void = () => {};
+  /** Hurrying the quiet nights chosen or let go (U8). */
+  onHurry: (on: boolean) => void = () => {};
   /** Esc: what is chosen let go of. */
   onEscape: () => void = () => {};
   /** F: the eye kept with the one chosen, or let go (false: no one is chosen, and the key is not the mode's). */
@@ -640,7 +685,36 @@ export class PlaceHud {
       this.guide.again();
       this.greetWay();
     };
-    this.menu.append(pages, this.soundKey, this.pauseKey, ways, now, lessons, words, again, leave);
+    // (Hurry the quiet nights, U8: off unless chosen; it hurries a town watched only. The menu stays open on it.)
+    this.hurryKey.onclick = () => {
+      this.hurryNights = !this.hurryNights;
+      keepHurry(this.hurryNights);
+      this.hurryWords();
+      this.onHurry(this.hurryNights);
+    };
+    // (The chronicle, U8: the town's days told, with Back and Forward on its page as on any.)
+    const chronicle = el("button", "place-menu-item place-menu-chronicle", "📜  Chronicle");
+    chronicle.setAttribute(
+      "aria-label",
+      "Chronicle: the town's days told, the most telling first, and the stories going on",
+    );
+    chronicle.onclick = () => {
+      this.menuOpen(false);
+      this.onChronicle(null);
+    };
+    this.menu.append(
+      pages,
+      this.soundKey,
+      this.pauseKey,
+      this.hurryKey,
+      ways,
+      now,
+      chronicle,
+      lessons,
+      words,
+      again,
+      leave,
+    );
     this.guide.onLaid = () => this.laidGuide();
     this.menu.hidden = true;
     this.watchText.append(this.watchTitle, this.watchWords);
@@ -665,14 +739,31 @@ export class PlaceHud {
       this.lesson("watchnext");
       this.onNext();
     };
-    this.watch.append(this.watchText, this.whyKey, this.stayKey, next);
+    // (The follow keys, U8: a row of their own over the line, a fingertip each; tapped again, let go.)
+    for (const [kind, sign, words, say] of FOLLOWS) {
+      const b = el("button", "place-chip place-follow-chip");
+      b.append(el("span", "place-follow-sign", sign), el("span", "place-follow-words", words));
+      b.dataset.kind = kind;
+      b.title = say;
+      b.setAttribute("aria-label", say);
+      b.setAttribute("aria-pressed", "false");
+      b.onclick = () => {
+        this.lesson("watchfollow");
+        const next = this.kindNow === kind ? null : kind;
+        this.followKind(next);
+        this.onFollowKind(next);
+      };
+      this.kindKeys.set(kind, b);
+      this.kinds.append(b);
+    }
+    this.watch.append(this.kinds, this.watchText, this.whyKey, this.stayKey, next);
     this.watch.hidden = true;
-    // (Its height as it lies, for what stands over it: a long line of what the eye is with wraps it taller than the foot's
-    // 62 px, and the inspector and the lessons over it lay on it, U6. Told as it changes, never a frame.)
+    // (Its height told the chrome above it, which sits clear of it: its line may take two or three rows of words.)
     if (typeof ResizeObserver === "function")
       new ResizeObserver(() =>
         this.element.style.setProperty("--watch-h", `${this.watch.offsetHeight}px`),
       ).observe(this.watch);
+    this.chron.hidden = true;
     this.mode("hand");
     this.notice.append(this.noticeText);
     this.notice.hidden = true;
@@ -763,6 +854,7 @@ export class PlaceHud {
       this.notice,
       this.sheet,
       foot,
+      this.chron,
       this.watch,
     );
     this.placePill();
@@ -869,6 +961,10 @@ export class PlaceHud {
     // (No grave alert met yet in the town entered, U6: one standing as it is entered stops its clock too, if chosen.)
     this.graveMet.clear();
     this.pausedFor = null;
+    // (No day of it told yet, and none put away: U8.)
+    this.chronAway = null;
+    this.chronicle(null);
+    this.hurried(false);
     document.body.classList.add("placing");
     document.body.classList.toggle("place-watching", this.ran === "watch");
     this.soundWords();
@@ -925,6 +1021,7 @@ export class PlaceHud {
       this.choosing(false);
       this.soundWords();
       this.pauseWords();
+      this.hurryWords();
     }
     this.menuKey.setAttribute("aria-expanded", String(on));
     this.element.classList.toggle("menu-open", on);
@@ -947,6 +1044,124 @@ export class PlaceHud {
     this.pauseKey.setAttribute("aria-pressed", String(this.pauseGrave));
     this.pauseKey.title = say;
     this.pauseKey.setAttribute("aria-label", say);
+  }
+  /** The key that hurries the quiet nights, saying whether it is chosen (U8). */
+  private hurryWords(): void {
+    const words = this.hurryNights ? "🌙  Hurry quiet nights: on" : "🌙  Hurry quiet nights: off",
+      say = this.hurryNights
+        ? "On: while you watch the town, the night hours when nothing out of the way happens pass at an hour a second. Tap to turn it off"
+        : "Off: tap to have the night hours when nothing out of the way happens pass at an hour a second while you watch the town";
+    if (this.hurryKey.textContent !== words) this.hurryKey.textContent = words;
+    this.hurryKey.classList.toggle("on", this.hurryNights);
+    this.hurryKey.setAttribute("aria-pressed", String(this.hurryNights));
+    this.hurryKey.title = say;
+    this.hurryKey.setAttribute("aria-label", say);
+  }
+  /** Whether the quiet nights are to be hurried while the town is watched (U8). */
+  get hurry(): boolean {
+    return this.hurryNights;
+  }
+  /**
+   * The clock told it is hurried, or not (U8): under its time, in the weather's place, "Night, hurried" while the quiet
+   * hours pass at an hour a second; the weather again after.
+   */
+  hurried(on: boolean): void {
+    if (on === this.hurriedNow) return;
+    this.hurriedNow = on;
+    this.clock.classList.toggle("hurried", on);
+    this.air.classList.toggle("hurried", on);
+    if (on) {
+      this.airWas = { text: this.air.textContent ?? "", words: this.air.title };
+      this.air.textContent = "Night, hurried";
+      this.air.title =
+        "Night, hurried: nothing out of the way is happening, so the quiet hours pass at an hour a second till something does, or day comes (≡ Hurry quiet nights)";
+    } else {
+      this.air.textContent = this.airWas.text;
+      this.air.title = this.airWas.words;
+    }
+    this.air.setAttribute("aria-label", this.air.title);
+  }
+  /** What the clock says of its hurry now (the look tools; null: not hurried). */
+  get hurriedWords(): string | null {
+    return this.hurriedNow ? (this.air.textContent ?? "") : null;
+  }
+  /** Which kind of story the eye follows (U8; null: none chosen), its key lit. */
+  followKind(kind: PlaceFollowKind | null): void {
+    this.kindNow = kind;
+    for (const [k, b] of this.kindKeys) {
+      b.classList.toggle("on", k === kind);
+      b.setAttribute("aria-pressed", String(k === kind));
+    }
+  }
+  /**
+   * The chronicle's card (U8), "Yesterday in <town>": a day's most telling beats, the rarest first, each with Go to and
+   * its page; All days opens the chronicle's page; × puts it away till the next day's turn. Out while the town is
+   * watched only, and never over the bar at the foot, the inspector or the lessons (townplace.css).
+   */
+  chronicle(x: PlaceChronicle | null): void {
+    if (!x || this.ran !== "watch" || this.chronAway === x.day) {
+      this.chron.hidden = true;
+      this.element.classList.remove("chron-out");
+      return;
+    }
+    this.chronDay = x.day;
+    const head = el("header", "place-chron-head"),
+      shut = captioned(el("button", "place-chron-shut"), "×", "Put away");
+    shut.setAttribute(
+      "aria-label",
+      "Put the day's chronicle away: it comes again at the next day's turn",
+    );
+    shut.title = shut.getAttribute("aria-label")!;
+    shut.onclick = () => {
+      this.chronAway = this.chronDay;
+      this.chronicle(null);
+    };
+    head.append(el("h3", "place-chron-title", `📰 ${x.title}`), shut);
+    const list = el("div", "place-chron-list");
+    for (const b of x.beats) {
+      const row = el("div", "place-chron-beat"),
+        keys = el("div", "place-tip-keys");
+      row.append(el("p", "place-chron-words", `${b.icon} ${b.words}`));
+      if (b.thread) row.append(el("p", "place-chron-thread", `A beat of: ${b.thread}`));
+      if (b.go) {
+        const go = b.go,
+          k = el("button", "place-tip-go place-chron-go", "🎯 Go to");
+        k.setAttribute("aria-label", `Go to it: ${b.words}`);
+        k.onclick = () => this.onChronicleGo(go);
+        keys.append(k);
+      }
+      if (b.ref) {
+        const ref = b.ref,
+          k = el("button", "place-tip-open place-chron-open", "Open ▸");
+        k.setAttribute("aria-label", `Open their page: ${b.words}`);
+        k.onclick = () => this.onOpen(ref);
+        keys.append(k);
+      }
+      if (keys.childElementCount) row.append(keys);
+      list.append(row);
+    }
+    if (x.quiet) list.append(el("p", "place-insp-why", x.quiet));
+    const all = el("button", "place-chron-all", "📜 All days ▸");
+    all.setAttribute(
+      "aria-label",
+      "The chronicle: this day and those before it, and the stories going on now",
+    );
+    all.onclick = () => this.onChronicle(x.day);
+    const foot = el("div", "place-chron-foot");
+    foot.append(all);
+    const when = `${x.when.charAt(0).toUpperCase()}${x.when.slice(1)}: the most telling of it, the rarest first`;
+    this.chron.replaceChildren(head, el("p", "place-chron-sub", when), list, foot);
+    this.chron.hidden = false;
+    this.element.classList.add("chron-out");
+  }
+  /** The chronicle's card as it is (the look tools): its title and how many beats; null where it is not out. */
+  get chronicled(): { title: string; beats: number } | null {
+    return this.chron.hidden
+      ? null
+      : {
+          title: this.chron.querySelector(".place-chron-title")?.textContent ?? "",
+          beats: this.chron.querySelectorAll(".place-chron-beat").length,
+        };
   }
   /** Whether the town's clock stops on a grave alert, and the alert it stopped for (the look tools). */
   get pausing(): { on: boolean; for: string | null } {
@@ -982,7 +1197,13 @@ export class PlaceHud {
     if (watching && this.tab) this.open(null);
     this.watch.hidden = !watching;
     if (this.shown) document.body.classList.toggle("place-watching", watching);
-    if (!watching) this.caption(null);
+    if (!watching) {
+      this.caption(null);
+      // (The follow keys, the chronicle's card and the hurry are a watched town's alone: U8.)
+      this.followKind(null);
+      this.chronicle(null);
+      this.hurried(false);
+    }
   }
   /** A lesson done (G1). */
   lesson(id: string): void {
@@ -1173,6 +1394,11 @@ export class PlaceHud {
     const c = w?.celsius ?? warmth,
       text = `${c === null ? "" : `${Math.round(c)}°`}${w?.icon ? ` ${w.icon}` : ""}`.trim(),
       words = `${w?.words ? `${w.words.charAt(0).toUpperCase()}${w.words.slice(1)}` : "The air"}${c === null ? "" : `, ${Math.round(c)} °C`}`;
+    // (Hurried, the clock says so in the weather's place: the weather kept for when it is not, U8.)
+    if (this.hurriedNow) {
+      this.airWas = { text, words };
+      return;
+    }
     if (this.air.textContent !== text) this.air.textContent = text;
     if (this.air.title !== words) {
       this.air.title = words;

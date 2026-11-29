@@ -79,6 +79,9 @@ export const placeLevelsRef = (town: string): string => `plcz:${town}`;
 export const placeBeastsRef = (town: string): string => `plcx:${town}`;
 /** The head's desk (U7): who runs a town run by its head and why, what weighs on them, what they will do next, and what you took over. */
 export const placeDeskRef = (town: string): string => `plck:${town}`;
+/** A town's chronicle (U8): a day of it told (none: the day before the one it is now), after a bar, as a help page's topic. */
+export const placeChronicleRef = (town: string, day?: number): string =>
+  day === undefined ? `plcj:${town}` : `plcj:${town}|${day}`;
 /** The town's own pages listed (U3: below ground, its legends, its gate, … each a tap away). */
 export const placeTownRef = (town: string): string => `plct:${town}`;
 /** A ref for a thing one of a town's people holds (O5: its own page), by its holder's number and its kind (one of each). */

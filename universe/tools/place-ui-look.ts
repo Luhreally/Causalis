@@ -8,7 +8,9 @@
 // played, a key's words held for on a phone (or rested on at a desk) clear of it, the game's words from ≡ and from a
 // help page's foot, and the clock stopped on a grave alert where that is chosen. The head's desk (U7): from the ways,
 // from What now? and from the head's page, with Back; its rows each with its number; a matter taken over listed with
-// Give back, and given back. Every
+// Give back, and given back. Watched as stories (U8): a follow key sends the eye to one of its kind and says why, Next
+// goes on within it; the quiet nights hurried, the clock saying so; at a day's turn the chronicle's card, its Go to, its
+// page with the day before and Back, and the card put away. Every
 // state is read for overlap by the overlap gate's own reading (tools/hud-read.ts) and its stills kept (--shots), to be
 // looked at. (npm run build first: it reads dist/.)
 //   node tools/place-ui-look.ts --save file.save [--shots dir] [--people 400 | --town ref] [--browser webkit] [--only phone]
@@ -98,6 +100,7 @@ const SIGN_KEYS = [
   ".place-levels-up",
   ".place-levels-down",
   ".place-pick-one",
+  ".place-chron-shut",
 ].join(", ");
 const SIGNED = `(() => { const out = []; for (const b of document.querySelectorAll(${JSON.stringify(SIGN_KEYS)})) { const r = b.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) continue; const w = b.querySelector(".place-capkey-words"); if (w) { const q = w.getBoundingClientRect(); if (!(q.width > 0 && q.height > 0 && (w.textContent ?? "").trim() && q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && q.bottom <= r.bottom + 0.5)) out.push(b.className + " cut"); } else if (!/[A-Za-z]{3}/.test(b.textContent ?? "")) out.push(b.className + " " + JSON.stringify(b.textContent)); } return out; })()`;
 type State = { on: boolean; town: string | null; told: PlaceFrame | null; ran: string };
@@ -606,8 +609,25 @@ for (const view of [
   // (The eye close on a house can have its crew behind its walls: drawn back a little, as a finger would pinch.)
   for (let tries = 0; tries < 3 && !(await anyone()); tries++) {
     const vp = page.viewportSize()!;
-    await page.mouse.move(vp.width / 2, vp.height * 0.45);
-    await page.mouse.wheel(0, 500);
+    // (Mobile WebKit has no mouse wheel: on a phone the same wheel is sent to the canvas, as the orbit reads it.)
+    if (phone)
+      await page.evaluate(
+        ({ x, y }) =>
+          document.elementFromPoint(x, y)?.dispatchEvent(
+            new WheelEvent("wheel", {
+              deltaY: 500,
+              clientX: x,
+              clientY: y,
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
+        { x: vp.width / 2, y: vp.height * 0.45 },
+      );
+    else {
+      await page.mouse.move(vp.width / 2, vp.height * 0.45);
+      await page.mouse.wheel(0, 500);
+    }
     await page.waitForTimeout(900);
   }
   const seen = await k<{ i: number; x: number; y: number } | null>(
@@ -1807,8 +1827,8 @@ for (const view of [
   // The menu: the town's pages, sound, the ways, what now, the lessons, leaving.
   await press(".place-menu-key", "≡");
   check(
-    (await shown(".place-menu-item")) === 9,
-    "the menu has its nine items: the town's pages, sound, the pause on danger, the ways, what now, the lessons, the game's words, the guide again, leaving",
+    (await shown(".place-menu-item")) === 11,
+    "the menu has its eleven items: the town's pages, sound, the pause on danger, the hurry through quiet nights, the ways, what now, the lessons, the game's words, the guide again, the chronicle, leaving",
   );
   await look("06-menu", "the menu open");
   await press(".place-menu-key", "≡ again, to close it");
@@ -2538,6 +2558,158 @@ for (const view of [
       check(!s.following, "watched: Back lets the eye go");
       check(s.inspected.ref === null, `watched: Back from the first closes (${s.inspected.ref})`);
     } else say("watched: no one on the screen to tap");
+  }
+  // Watch with a story (U8).
+  {
+    const watchingNow = () =>
+        k<{ kind: string | null; why: string | null; id: number | null } | null>(
+          "globalThis.causalis.place.state().watching",
+        ),
+      line = () =>
+        k<{ title: string; words: string } | null>("globalThis.causalis.place.state().captioned");
+    // (The follow keys: each sends the eye to the one of its kind's most telling story now, the line saying why; Next
+    // goes on within the kind; tapped again, let go.)
+    check((await shown(".place-follow-chip")) === 4, "the four follow keys on the watch bar");
+    let followed = 0;
+    for (const kind of ["drama", "love", "family", "work"]) {
+      await press(`.place-follow-chip[data-kind="${kind}"]`, `the follow key for ${kind}`);
+      let got = false;
+      for (let n = 0; n < 50 && !got; n++) {
+        await page.waitForTimeout(100);
+        const w = await watchingNow(),
+          c = await line();
+        got = !!w?.why && w.kind === kind && /^Following /.test(c?.title ?? "");
+      }
+      check(
+        (await shown(`.place-follow-chip.on[data-kind="${kind}"]`)) === 1,
+        `the follow key for ${kind} lit while it is followed`,
+      );
+      const c = await line();
+      say(`followed for ${kind}: ${c ? `${c.title}: ${c.words}` : "nothing"}`);
+      if (got) {
+        followed++;
+        check(
+          (c?.words ?? "").length > 10,
+          `${kind}: the line says why the eye is with them (${c?.words})`,
+        );
+        check((await state()).ran === "watch", `${kind}: still watched, no order given`);
+        check(
+          (await k<{ following: boolean }>("globalThis.causalis.place.state()")).following,
+          `${kind}: the eye goes with them`,
+        );
+        if (followed === 1) {
+          await look(`11f-follow-${kind}`, `a follow key, ${kind}`);
+          check(
+            (await lessonsDone()).includes("watchfollow"),
+            "the lesson of the follow keys ticked off by pressing one",
+          );
+          await press(".place-watch-next", `⏭ Next, following ${kind}`);
+          await page.waitForTimeout(1200);
+          const w = await watchingNow();
+          check(w?.kind === kind, `Next goes on within ${kind} (${w?.kind})`);
+        }
+      } else
+        check(
+          /^No story of /.test((await line())?.words ?? ""),
+          `${kind}: none of it now, and the line says so`,
+        );
+      await press(`.place-follow-chip[data-kind="${kind}"]`, `the follow key for ${kind}, again`);
+      await page.waitForTimeout(300);
+      check((await shown(".place-follow-chip.on")) === 0, `${kind} let go`);
+    }
+    check(followed >= 1, `at least one kind of story to follow in the town (${followed} of 4)`);
+    // (The quiet nights hurried, chosen in the menu: off unless chosen; at night, nothing out of the way happening, the
+    // clock says "Night, hurried".)
+    await toHour(22, 23, "the town's night, watched");
+    await press(".place-menu-key", "the menu, for the quiet nights");
+    check(
+      /off/.test(await text(".place-menu-hurry")),
+      "the quiet nights are not hurried unless chosen",
+    );
+    await press(".place-menu-hurry", "🌙 Hurry quiet nights");
+    check(/on/.test(await text(".place-menu-hurry")), "the quiet nights to be hurried, chosen");
+    await press(".place-menu-key", "the menu put away");
+    await press('.place-pace[data-pace="600"]', "ten minutes a second, at night");
+    if (
+      await until(
+        "the quiet night hurried",
+        async () => (await shown(".place-air.hurried")) === 1,
+        60000,
+      )
+    ) {
+      check(
+        /Night, hurried/.test(await text(".place-air")),
+        `the clock says it is hurried (${await text(".place-air")})`,
+      );
+      await look("11h-hurried", "a quiet night hurried");
+    }
+    await press(".place-menu-key", "the menu, to let the quiet nights be");
+    await press(".place-menu-hurry", "🌙 Hurry quiet nights, off");
+    await press(".place-menu-key", "the menu put away again");
+    await page.waitForTimeout(800);
+    check(
+      (await shown(".place-air.hurried")) === 0,
+      "the clock no longer hurried once it is let be",
+    );
+    // (At the day's turn, the chronicle's card: yesterday's most telling, each with Go to and the person's page.)
+    await press('.place-pace[data-pace="3600"]', "an hour a second, to midnight");
+    if (
+      await until(
+        "the chronicle's card at the day's turn",
+        async () => (await shown(".place-chron")) === 1,
+        60000,
+      )
+    ) {
+      await press('.place-pace[data-pace="0"]', "the pause, at the chronicle");
+      const title = await text(".place-chron-title");
+      say(`the chronicle's card: ${(await text(".place-chron")).slice(0, 300)}`);
+      check(/^📰 Yesterday in /.test(title), `the card is yesterday's (${title})`);
+      check(
+        (await shown(".place-chron-beat")) <= 5 &&
+          ((await shown(".place-chron-beat")) > 0 || /quiet day/.test(await text(".place-chron"))),
+        "three to five of the day told, or that it was quiet",
+      );
+      await look("11c-chronicle-card", "the chronicle's card at a day's turn");
+      if ((await shown(".place-chron-go")) > 0) {
+        await press(".place-chron-go", "🎯 Go to, on the chronicle's card");
+        await page.waitForTimeout(800);
+        check(
+          (await k<{ following: boolean }>("globalThis.causalis.place.state()")).following,
+          "the card's Go to sends the eye with whom it befell",
+        );
+      }
+      await press(".place-chron-all", "📜 All days, on the card");
+      await until(
+        "the chronicle's page",
+        async () =>
+          (await k<string>('document.querySelector(".place-insp")?.dataset.kind ?? ""')) ===
+          "chronicle",
+        8000,
+      );
+      await page.waitForTimeout(600);
+      if (phone)
+        check((await shown(".place-chron")) === 0, "the card away under the page, on a phone");
+      const first = (await inspected()).ref;
+      await look("11j-chronicle-page", "the chronicle's page");
+      if ((await shown(".place-chron-before:not([disabled])")) > 0) {
+        await press(".place-chron-before", "‹ Day before");
+        await until(
+          "the day before",
+          async () =>
+            /\|\d+$/.test((await inspected()).ref ?? "") && (await inspected()).ref !== first,
+          8000,
+        );
+        await press(".place-insp-back", "‹ Back, from the day before");
+        await until("back to the day", async () => (await inspected()).ref === first, 8000);
+        check((await inspected()).ref === first, "Back comes to the day the page was opened at");
+      } else say("no day before kept");
+      await k("globalThis.causalis.place.inspect(null)");
+      await page.waitForTimeout(400);
+      check((await shown(".place-chron")) === 1, "the card again, the page closed");
+      await press(".place-chron-shut", "× Put away, the chronicle's card");
+      check((await shown(".place-chron")) === 0, "the chronicle's card put away");
+      await look("11k-chronicle-away", "the chronicle put away");
+    }
   }
   await press(".place-mode", "how it is run");
   await press('.place-mode-choice[data-mode="hand"]', "✋ Run it");

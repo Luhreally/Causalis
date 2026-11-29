@@ -77,6 +77,7 @@ import { placeBeasts } from "./placebeasts.ts";
 import { placeHelp, placeTownPages } from "./placehelp.ts";
 import { placeWhatNow } from "./placewhatnow.ts";
 import { placeDesk } from "./placedesk.ts";
+import { placeChroniclePage } from "./placestory.ts";
 import { stewardHead } from "./steward.ts";
 import { placeInventory } from "./placeinventory.ts";
 import { bondWords, placeBound } from "./placebound.ts";
@@ -1183,6 +1184,12 @@ export function placeInspect(world: World, town: string, ref: string): PlaceInsp
   if (ref.startsWith("plcn:")) return placeWhatNow(world, place);
   // (The head's desk, U7: read only.)
   if (ref.startsWith("plck:")) return placeDesk(world, place);
+  // (The chronicle, U8: a day told, after a bar; none, the day before today. Read only.)
+  if (ref.startsWith("plcj:")) {
+    const bar = ref.lastIndexOf("|"),
+      day = bar >= 0 ? Number(ref.slice(bar + 1)) : NaN;
+    return placeChroniclePage(world, place, Number.isInteger(day) ? day : undefined);
+  }
   if (ref.startsWith("plcm:")) {
     const id = Number(ref.slice(ref.lastIndexOf(":") + 1));
     return Number.isInteger(id) ? placeBody(world, place, id) : null;
