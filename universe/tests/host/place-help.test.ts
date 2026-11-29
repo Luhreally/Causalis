@@ -39,6 +39,7 @@ const SHEETS = ["people", "stocks", "work", "build", "dangers", "log"],
     "levels",
     "beasts",
     "townpages",
+    "desk",
   ];
 
 test("every sheet, tab and page has its own words: what it is, and what you can do", (t) => {
@@ -100,6 +101,7 @@ test("the game's words: each in one plain line, A to Z, opened at any; a help pa
     "head",
     "lot",
     "townpages",
+    "desk",
     "overlay",
     "mood",
     "needs",

@@ -6,7 +6,9 @@
 // chosen (a ring and their name over them), a building's inspector, the night; run by its head; watched; left. The guide
 // (U6): each way's welcome once and again from ≡, a lesson of each way's track ticked by its act, What now? by the way
 // played, a key's words held for on a phone (or rested on at a desk) clear of it, the game's words from ≡ and from a
-// help page's foot, and the clock stopped on a grave alert where that is chosen. Every
+// help page's foot, and the clock stopped on a grave alert where that is chosen. The head's desk (U7): from the ways,
+// from What now? and from the head's page, with Back; its rows each with its number; a matter taken over listed with
+// Give back, and given back. Every
 // state is read for overlap by the overlap gate's own reading (tools/hud-read.ts) and its stills kept (--shots), to be
 // looked at. (npm run build first: it reads dist/.)
 //   node tools/place-ui-look.ts --save file.save [--shots dir] [--people 400 | --town ref] [--browser webkit] [--only phone]
@@ -2321,6 +2323,152 @@ for (const view of [
     say(`what now, run by its head: ${said.slice(0, 300)}`);
     check(/head/i.test(said), "What now?, run by its head, tells what its head will do");
     await look("10w-steward-whatnow", "what now, run by its head");
+    // (A row of the head's opens their desk, U7; Back comes to What now? again.)
+    const marked = await k<boolean>(
+      `(() => { const t = [...document.querySelectorAll(".place-tip")].find((e) => /^(🏛|✋)/.test(e.querySelector(".place-tip-words")?.textContent ?? "") && e.querySelector(".place-tip-open")); const b = t?.querySelector(".place-tip-open"); if (b) b.classList.add("look-desk-open"); return !!b; })()`,
+    );
+    if (marked) {
+      await press(".look-desk-open", "Open ▸ on a row of the head's in What now?");
+      await until(
+        "the desk from What now?",
+        async () =>
+          /^(desk|gate)$/.test(
+            await k<string>('document.querySelector(".place-insp")?.dataset.kind ?? ""'),
+          ),
+        8000,
+      );
+      check(
+        /^(desk|gate)$/.test(
+          await k<string>('document.querySelector(".place-insp")?.dataset.kind ?? ""'),
+        ),
+        "a row of the head's in What now? opens their desk (or the gate's page, where it is of the gate)",
+      );
+      await press(".place-insp-back", "‹ Back to What now?");
+      await until(
+        "What now? again",
+        async () =>
+          (await k<string>('document.querySelector(".place-insp")?.dataset.kind ?? ""')) ===
+          "whatnow",
+        8000,
+      );
+      check(
+        (await k<string>('document.querySelector(".place-insp")?.dataset.kind ?? ""')) ===
+          "whatnow",
+        "Back from the desk comes to What now? again",
+      );
+    } else say("What now? has no row of the head's with a page to open now");
+    await k("globalThis.causalis.place.inspect(null)");
+    await page.waitForTimeout(300);
+  }
+  // The head's desk (U7): among the ways while its head runs the town; its rows each with their number; the head's page
+  // from it and their desk from that page, Back each way; a matter taken over listed with Give back, and given back.
+  {
+    const deskKind = () => k<string>('document.querySelector(".place-insp")?.dataset.kind ?? ""');
+    await press(".place-mode", "how it is run, for the head's desk");
+    check(
+      (await shown(".place-mode-desk")) === 1,
+      "the head's desk among the ways while its head runs the town",
+    );
+    await look("10c-steward-ways-desk", "the ways, with the head's desk among them");
+    await press(".place-mode-desk", "🏛 The head's desk");
+    await until("the head's desk", async () => (await deskKind()) === "desk", 8000);
+    await page.waitForTimeout(600);
+    const values = await k<string[]>(
+      `[...document.querySelectorAll(".place-desk-weigh-value")].map((e) => e.textContent ?? "")`,
+    );
+    say(`the desk's weights: ${values.join(" | ")}`);
+    check(
+      values.length >= 7 && values.filter((v) => /\d/.test(v)).length >= 5,
+      `the desk's rows show their numbers (${values.length} rows, ${values.filter((v) => /\d/.test(v)).length} with a number)`,
+    );
+    check(/\d\d:00/.test(await text(".place-desk-when")), "the desk says when their next look is");
+    check((await shown(".place-desk-head")) === 1, "the desk says who runs the town, and why them");
+    await look("10d-steward-desk", "the head's desk");
+    if (phone) {
+      await press(".place-insp-handle", "the desk taller");
+      await look("10d-steward-desk-taller", "the head's desk, taller");
+    }
+    await press(".place-desk-head", "the head's name on their desk");
+    await until("the head's page", async () => (await deskKind()) === "person", 8000);
+    check((await shown(".place-insp-deskkey")) === 1, "the head's page has a key to their desk");
+    await look("10e-steward-headpage", "the head's page, with their desk's key");
+    await press(".place-insp-deskkey", "Their desk ▸ on the head's page");
+    await until("the desk from their page", async () => (await deskKind()) === "desk", 8000);
+    check((await deskKind()) === "desk", "the head's page opens their desk");
+    await press(".place-insp-back", "‹ Back to the head's page");
+    await until("their page again", async () => (await deskKind()) === "person", 8000);
+    check((await deskKind()) === "person", "Back from the desk comes to the head's page");
+    await press(".place-insp-back", "‹ Back to the desk");
+    await until("the desk again", async () => (await deskKind()) === "desk", 8000);
+    check((await deskKind()) === "desk", "Back again comes to the desk");
+    // (A matter the head set, overruled by an order of yours: the latest of their decisions a single order undoes. At
+    // their next look, an hour of the town's clock, they leave it to you, and the desk lists it with Give back.)
+    // (The head's decisions given first: one decided and not yet given stands in none of the town's orders, and given
+    // after yours it sets again what yours undid, so they leave nothing to you. U7's look: a building opened to the
+    // roofless, still waiting to be given while the clock stood.)
+    const deskWaiting = () =>
+      k<number>(
+        `globalThis.causalis.client.query({ type: "place.inspect", args: { ref: ${JSON.stringify(town.ref)}, of: ${JSON.stringify(`plck:${town.ref}`)} } }).then((x) => (x && x.next ? x.next.waiting.length : -1))`,
+      );
+    // (The clock run till they are: an order is taken only as the town's clock comes to it, and the head sees it standing
+    // only at their next look, an hour on.)
+    if ((await deskWaiting()) > 0) {
+      await k(`globalThis.causalis.client.setSpeed(3600)`);
+      await until("the head's orders given", async () => (await deskWaiting()) === 0, 30000);
+      await press('.place-pace[data-pace="0"]', "the pause");
+    }
+    say(`the head's orders waiting to be given: ${await deskWaiting()}`);
+    const last = await k<string[]>(
+      `globalThis.causalis.client.query({ type: "place.inspect", args: { ref: ${JSON.stringify(town.ref)}, of: ${JSON.stringify(`plck:${town.ref}`)} } }).then((x) => (x && x.last ? x.last.map((l) => l.words) : []))`,
+    );
+    const ANSWER: Record<string, string> = {
+      "a fire watch": "firebreaks",
+      "the sick kept apart": "quarantine",
+      "grain put by": "granaries",
+    };
+    let over: Record<string, unknown> | null = null,
+      overType = "";
+    for (const w of last) {
+      const kept = /^Ordered (a fire watch|the sick kept apart|grain put by) kept/.exec(w),
+        gone = /^Let the order for (a fire watch|the sick kept apart|grain put by) go/.exec(w);
+      if (kept) [overType, over] = ["place.respond", { what: ANSWER[kept[1]!], on: false }];
+      else if (gone) [overType, over] = ["place.respond", { what: ANSWER[gone[1]!], on: true }];
+      else if (/^Opened .* to those without a home/.test(w))
+        [overType, over] = ["place.shelter", { lot: null }];
+      else if (/^Called the town to arms/.test(w))
+        [overType, over] = ["place.respond", { what: "muster", on: false }];
+      if (over) break;
+    }
+    if (!over)
+      say("the head has set nothing yet that one order of yours undoes: Give back not pressed");
+    else {
+      const before = await shown(".place-desk-giveback");
+      say(`taken over: ${overType} ${JSON.stringify(over)} (${before} given back keys before)`);
+      await k(
+        `globalThis.causalis.client.command(${JSON.stringify(overType)}, ${JSON.stringify({ town: town.ref, ...over })})`,
+      );
+      await k(`globalThis.causalis.client.setSpeed(3600)`);
+      await until(
+        "the head leaves it to you, on their desk",
+        async () => (await shown(".place-desk-giveback")) > before,
+        30000,
+      );
+      await press('.place-pace[data-pace="0"]', "the pause");
+      const listed = await shown(".place-desk-giveback");
+      check(
+        listed > before,
+        `a matter taken over is listed on the desk with Give back (${listed})`,
+      );
+      await look("10f-steward-desk-yours", "the desk, with a matter taken over");
+      await press(".place-desk-giveback", "Give back");
+      await until("given back", async () => (await shown(".place-desk-giveback")) < listed, 8000);
+      check((await shown(".place-desk-giveback")) < listed, "Give back returns it to the head");
+      check(
+        /takes up .* again/i.test(await text(".place-insp")),
+        "and their desk tells that they take it up again",
+      );
+      await look("10g-steward-desk-givenback", "the desk, the matter given back");
+    }
     await k("globalThis.causalis.place.inspect(null)");
     await page.waitForTimeout(300);
   }

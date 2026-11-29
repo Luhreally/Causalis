@@ -45,6 +45,7 @@ import {
   placeCharacterRef,
   placeBodyRef,
   placeWhyRef,
+  placeDeskRef,
   placePersonRef,
   placedId,
   type MemberState,
@@ -75,6 +76,8 @@ import { placeLevels } from "./placelevels.ts";
 import { placeBeasts } from "./placebeasts.ts";
 import { placeHelp, placeTownPages } from "./placehelp.ts";
 import { placeWhatNow } from "./placewhatnow.ts";
+import { placeDesk } from "./placedesk.ts";
+import { stewardHead } from "./steward.ts";
 import { placeInventory } from "./placeinventory.ts";
 import { bondWords, placeBound } from "./placebound.ts";
 import { placeFaith } from "./placefaith.ts";
@@ -558,6 +561,11 @@ export function inspectPerson(world: World, place: Place, id: number): PlaceInsp
     characterRef: placeCharacterRef(place.town, id),
     bodyRef: placeBodyRef(place.town, id),
     whyRef: placeWhyRef(place.town, id),
+    // (Their desk, while they run the town as its head: U7.)
+    desk:
+      place.mode === 2 && place.steward && stewardHead(world, place)?.id === id
+        ? placeDeskRef(place.town)
+        : null,
     kin: placeKin(world, place, i),
     name: me.name,
     portrait: {
@@ -1173,6 +1181,8 @@ export function placeInspect(world: World, town: string, ref: string): PlaceInsp
     return x ? placeWhy(world, place, id, x) : null;
   }
   if (ref.startsWith("plcn:")) return placeWhatNow(world, place);
+  // (The head's desk, U7: read only.)
+  if (ref.startsWith("plck:")) return placeDesk(world, place);
   if (ref.startsWith("plcm:")) {
     const id = Number(ref.slice(ref.lastIndexOf(":") + 1));
     return Number.isInteger(id) ? placeBody(world, place, id) : null;

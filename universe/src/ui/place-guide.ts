@@ -84,8 +84,8 @@ export const LESSONS: readonly Lesson[] = [
     id: "head",
     title: "Meet the head",
     words:
-      "Tap the head's name in the Log: their page says who runs the town, and what they are like (bold or cautious, thrifty or open-handed).",
-    show: '.place-tab[data-tab="log"]',
+      "Tap 🏛 How run on the bar, then 🏛 The head's desk: who runs the town and why them, what weighs on them and what they will do next. Their name there opens their page.",
+    show: ".place-mode",
     first: "",
     ways: HEAD,
   },
@@ -110,7 +110,7 @@ export const LESSONS: readonly Lesson[] = [
     id: "takeover",
     title: "Take a matter over",
     words:
-      "Any order of yours overrules the head's: they leave that matter to you from then on, and say so in the Log. To give it all back, choose ✋ Run it, then 🏛 again.",
+      "Any order of yours overrules the head's: they leave that matter to you from then on, and say so in the Log. Give back on the head's desk returns one to them.",
     show: '.place-tab[data-tab="dangers"]',
     first: "",
     ways: HEAD,

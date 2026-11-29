@@ -4,12 +4,14 @@
 // sheet where it is done. Read only: it adds nothing to the town's tick.
 //
 // By the way the town is run (U6; bridge/placemodes.ts): by hand, as above. Run by its head, what the head is about to
-// do, what they hold the town to now and what you hold in their stead, each with the sheet where it is taken over; and
-// what is grave first, as by hand. Watched, no order at all: what is worth the eye, its alerts, the seldomest of what
+// do, what they hold the town to now and what you hold in their stead, each with the sheet where it is taken over and
+// the head's desk a tap away (U7: what weighs on them, and Give back); and what is grave first, as by hand. Watched, no order at all: what is worth the eye, its alerts, the seldomest of what
 // befell its people this last day, one near breaking, each with a Go to and their page, and no sheet.
 import { DAY, type World } from "../kernel/index.ts";
 import {
   PLACE_MODES,
+  placeDeskRef,
+  placeGateRef,
   placePersonRef,
   placeWhatNowRef,
   type PlaceInspectWhatNow,
@@ -27,7 +29,7 @@ import {
   stocksSheet,
 } from "./placeplan.ts";
 import { ORDERED } from "./placewatch.ts";
-import { stewardHead } from "./steward.ts";
+import { MATTER_WORDS, raiseWords, stewardHead } from "./steward.ts";
 import { lifeOf } from "../sim/index.ts";
 
 /** The most told. */
@@ -273,12 +275,18 @@ const ANSWER_WORDS: Readonly<Record<string, string>> = {
   granaries: "grain put by",
   muster: "the town under arms",
 };
-/** The sheet where a matter of the head's is taken over (host/steward.ts's keys: respond, shelter, site, prio). */
-const MATTER_SHEET: Readonly<Record<string, string>> = {
+/**
+ * The sheet where a matter of the head's is taken over (host/steward.ts's keys: respond, shelter, site, prio, gate,
+ * homes, raise). The gate is answered on its own page (null), not on a sheet.
+ */
+const MATTER_SHEET: Readonly<Record<string, string | null>> = {
   respond: "dangers",
   shelter: "dangers",
   site: "work",
   prio: "work",
+  gate: null,
+  homes: "build",
+  raise: "build",
 };
 
 /**
@@ -293,8 +301,13 @@ function headsNow(world: World, place: Place): PlaceInspectWhatNow {
     who = placeWho(world, place),
     sites = placeSites(world, place),
     name = head?.name ?? "Its head",
-    sheetOf = (key: string): string => MATTER_SHEET[key.split(":")[0]!] ?? "dangers",
-    sheetWord = (sheet: string): string => `${sheet.charAt(0).toUpperCase()}${sheet.slice(1)}`,
+    desk = placeDeskRef(place.town),
+    sheetOf = (key: string): string | null => {
+      const kind = key.split(":")[0]!;
+      return kind in MATTER_SHEET ? (MATTER_SHEET[kind] ?? null) : "dangers";
+    },
+    sheetWord = (sheet: string | null): string =>
+      sheet ? `${sheet.charAt(0).toUpperCase()}${sheet.slice(1)}` : "the gate's page",
     siteLot = (n: number): number | null => sites.find((x) => x.n === n)?.lot ?? null,
     siteName = (n: number): string => {
       const lot = siteLot(n);
@@ -356,6 +369,12 @@ function headsNow(world: World, place: Place): PlaceInspectWhatNow {
       const i = placeIndexOf(place, Number(of));
       return `tell ${i >= 0 ? who(i).name : "one of the town"} what to turn to when idle`;
     }
+    if (type === "place.gate")
+      return args.shut ? "shut the gate to newcomers" : "open the gate to newcomers again";
+    if (type === "town.ask")
+      return args.kind === "first"
+        ? "ask the town to put its homes first"
+        : `ask the town to raise ${raiseWords(String(args.what))}`;
     return "give an order";
   };
   // What the head is about to do: decided, and not yet standing.
@@ -367,8 +386,8 @@ function headsNow(world: World, place: Place): PlaceInspectWhatNow {
       weight: 26,
       icon: "🏛",
       words: `${name} is about to ${doing(o.type, o.key, o.args)}: ${o.why}.`,
-      how: `Leave it to them, or give an order of your own on ${sheetWord(sheet)}: the matter is yours from then.`,
-      ref: head?.ref ?? null,
+      how: `Leave it to them, or give an order of your own on ${sheetWord(sheet)}: the matter is yours from then. Open ▸ shows their desk, and why.`,
+      ref: sheet ? desk : placeGateRef(place.town),
       go: goFor(o.key, o.args),
       sheet,
     });
@@ -397,7 +416,11 @@ function headsNow(world: World, place: Place): PlaceInspectWhatNow {
             ? set !== "0"
               ? `keeps a crew of ${set} at ${siteName(Number(of))}`
               : null
-            : null;
+            : kind === "gate"
+              ? set === "1"
+                ? "keeps the gate shut to newcomers while the siege lies"
+                : null
+              : null;
     if (!what) continue;
     const sheet = sheetOf(key);
     add({
@@ -405,7 +428,7 @@ function headsNow(world: World, place: Place): PlaceInspectWhatNow {
       icon: "🏛",
       words: `${name} ${what}.`,
       how: `Yours to take over on ${sheetWord(sheet)}: an order of yours there, and they leave it to you.`,
-      ref: head?.ref ?? null,
+      ref: sheet ? desk : placeGateRef(place.town),
       go: goFor(key, { lot: Number(set) }),
       sheet,
     });
@@ -416,20 +439,20 @@ function headsNow(world: World, place: Place): PlaceInspectWhatNow {
       icon: "🏛",
       words: `${name} has told ${idle === 1 ? "one" : idle} who stood idle what to turn to.`,
       how: "Yours to take over on Work: set their priorities on its grid, and they leave it to you.",
-      ref: head?.ref ?? null,
+      ref: desk,
       go: null,
       sheet: "work",
     });
-  // What you hold in the head's stead: given back only by choosing them anew.
+  // What you hold in the head's stead: each given back from their desk (U7).
   const yours = new Set((s?.let ?? []).map((key) => key.split(":")[0]!));
   for (const kind of yours) {
-    const sheet = MATTER_SHEET[kind] ?? "dangers";
+    const sheet = sheetOf(kind);
     add({
       weight: 8,
       icon: "✋",
-      words: `You hold ${kind === "respond" ? "what the town is held to" : kind === "shelter" ? "the building opened to the homeless" : kind === "site" ? "a site's crew" : "some of the town's work"}: ${name} leaves it to you.`,
-      how: "To give it back, tap ✋ How run on the bar, choose ✋ Run it, then 🏛 Its head runs it.",
-      ref: null,
+      words: `You hold ${kind === "site" ? "a site's crew" : kind === "prio" ? "some of the town's work" : (MATTER_WORDS[kind] ?? "a matter")}: ${name} leaves it to you.`,
+      how: "To give it back, Open ▸ the head's desk and tap Give back beside it: they see to it again from their next look.",
+      ref: desk,
       go: null,
       sheet,
     });
@@ -440,8 +463,8 @@ function headsNow(world: World, place: Place): PlaceInspectWhatNow {
     {
       icon: "🏛",
       words: `${name} has nothing to see to now.`,
-      how: "What they did, and why, is in the Log under their name.",
-      ref: head?.ref ?? null,
+      how: "What they did, and why, is in the Log under their name; Open ▸ shows their desk: what weighs on them, and what they will do next.",
+      ref: head ? desk : null,
       go: null,
       sheet: "log",
     },

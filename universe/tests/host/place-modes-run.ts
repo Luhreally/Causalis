@@ -1,6 +1,7 @@
 // A town entered run on as its page runs it (tests/host/place-modes.test.ts and its child): the world's clock stepped,
 // the place asked what is worth the eye at each step, and the orders its head has decided on given as the page gives
-// them (commands, each taken at its own moment).
+// them (commands, each taken at its own moment; an asking of the town by its `village`, as the page asks it, and one the
+// world will not take not given, as the page lets it go).
 import { HOUR, type World } from "../../src/kernel/index.ts";
 import type { PlaceSight, PlaceWatch } from "../../src/bridge/index.ts";
 import { placeModeQueries } from "../../src/host/placewatch.ts";
@@ -33,9 +34,15 @@ export function ranFor(
   const give = (told: PlaceWatch) => {
     for (const o of told.orders) {
       const at = w.now,
-        args = { town: ref, ...o.args };
-      w.runTo(w.submit(o.type, args).t);
+        args = o.type === "town.ask" ? { village: ref, ...o.args } : { town: ref, ...o.args };
       orders.push(o);
+      let t: number;
+      try {
+        t = w.submit(o.type, args).t;
+      } catch {
+        continue;
+      }
+      w.runTo(t);
       given.push({ at, type: o.type, args });
     }
   };

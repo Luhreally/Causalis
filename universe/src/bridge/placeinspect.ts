@@ -50,6 +50,8 @@ export type PlaceInspectPerson = {
   readonly bodyRef: string;
   /** Why they do what they do (R7). */
   readonly whyRef: string;
+  /** The head's desk, where they run the town as its head (U7; null: they do not). */
+  readonly desk: string | null;
   /** R1. Their nearest kin a tap away: mother, father, the one they are paired with, their children (the most told). */
   readonly kin: readonly {
     readonly name: string;
@@ -743,6 +745,62 @@ export type PlaceInspectWhatNow = {
   readonly tips: readonly PlaceTip[];
 };
 
+/**
+ * The head's desk (U7): the page of a town run by its head. Who runs it and why them; what weighs on them now, each with
+ * its number, read off the very readings they decide by; what they will do at their next look, the town staying as it
+ * is; the matters you took over, each with Give back; and their last few decisions from the Log, each with its reason.
+ */
+export type PlaceInspectDesk = {
+  readonly kind: "desk";
+  readonly ref: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly sub: string;
+  /** Whether its head runs the town now (else the page says how to give it them, and nothing more). */
+  readonly running: boolean;
+  /** The head: by name, their page, their number in the place, their temper, and why it is them, in a line. */
+  readonly head: {
+    readonly name: string;
+    readonly ref: string;
+    readonly id: number;
+    readonly temper: string;
+    readonly why: string;
+  } | null;
+  /** What weighs on them: each force, its number (said short, with its unit), and what it comes to, in a line. */
+  readonly weighs: readonly {
+    readonly key: string;
+    readonly icon: string;
+    readonly name: string;
+    readonly value: string;
+    readonly words: string;
+    /** Taken over by you: they do not weigh it till it is given back. */
+    readonly yours: boolean;
+  }[];
+  /** Their next look: when (its clock, and said), and what it would decide, each a line with where the eye can go. */
+  readonly next: {
+    readonly t: number;
+    readonly when: string;
+    readonly would: readonly {
+      readonly words: string;
+      readonly go: { readonly id: number | null; readonly lot: number | null } | null;
+    }[];
+    /** Decided already, and not yet seen standing in the town's orders: given in a moment by the page. */
+    readonly waiting: readonly string[];
+  };
+  /** The matters you took over: each said, the keys Give back gives back, and the sheet where it is ordered. */
+  readonly yours: readonly {
+    readonly words: string;
+    readonly keys: readonly string[];
+    readonly sheet: string | null;
+  }[];
+  /** Their last few decisions, the latest first: when, the line with its reason, and Go to. */
+  readonly last: readonly {
+    readonly when: string;
+    readonly words: string;
+    readonly go: { readonly id: number | null; readonly lot: number | null } | null;
+  }[];
+};
+
 /** A step of why one does what they do (R7): what it is, said; the page it opens; where the eye can go for it. */
 export type PlaceWhyStep = {
   readonly label: string;
@@ -818,6 +876,7 @@ export type PlaceInspectBeasts = {
 };
 
 export type PlaceInspect =
+  | PlaceInspectDesk
   | PlaceInspectBeasts
   | PlaceInspectLevels
   | PlaceInspectWhy
