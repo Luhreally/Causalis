@@ -50,6 +50,7 @@ import { levelsEl } from "./place-levels.ts";
 import { captioned } from "./place-hud.ts";
 import { glossaryEl, helpFootEl } from "./place-guide.ts";
 import { lineChart, linesChart, type ChartOptions } from "./chart.ts";
+import { NO_HOURS, hoursStrip } from "./place-hours.ts";
 import type { VillagePlan } from "../bridge/index.ts";
 
 export type InspectHeight = "peek" | "half" | "full";
@@ -792,6 +793,8 @@ export class PlaceInspector {
         ]),
       );
       if (x.skillWords) body.push(el("p", "place-insp-why", x.skillWords));
+      // (What is set for them in the town only, U10: the town's own work and Make healer, then their hours to paint.)
+      body.push(...this.townOnly(x));
       // Their day: each hour of today, at work, at play or at home, and the hours marked under it.
       const strip = el("div", "place-insp-day");
       x.day.forEach((d, h) => {
@@ -818,6 +821,89 @@ export class PlaceInspector {
     }
     this.body.replaceChildren(...body);
   }
+
+  /**
+   * What is set for one in the town only (U10), on their Work tab: the town's own work (their healing and cooking, a word
+   * each) and Make healer, with what it means said; then their hours, a day to paint, and the key that lets them go. In a
+   * town watched, said and not given.
+   */
+  private townOnly(x: PlaceInspectPerson): HTMLElement[] {
+    const out: HTMLElement[] = [],
+      prio = (v: number | null) =>
+        v === null
+          ? "as they would"
+          : (["never", "third", "second", "first"][v] ?? "as they would");
+    if (x.trade !== "child" && x.age >= 0 && x.skills.length) {
+      out.push(el("h3", "place-insp-sub place-insp-section", "Town's own work · in the town only"));
+      out.push(
+        el(
+          "p",
+          "place-insp-why place-insp-own",
+          `Healing ${prio(x.own[0] ?? null)}; cooking ${prio(x.own[1] ?? null)}. Set on Work's grid, under Healing and Cooking.`,
+        ),
+      );
+      if (x.healer)
+        out.push(el("p", "place-insp-why place-insp-healer", "🩺 They are the town's healer now."));
+      else if (this.orders) {
+        const k = el("button", "place-insp-order place-insp-makehealer", "🩺 Make healer");
+        k.disabled = x.healerNot !== null;
+        k.setAttribute(
+          "aria-label",
+          `Make ${x.name} the town's healer: their healing set first, and they tend its hurt and sick from now`,
+        );
+        k.title = k.getAttribute("aria-label")!;
+        k.onclick = () => this.onOrder("place.healer", { person: x.id });
+        out.push(k);
+      }
+      out.push(
+        el(
+          "p",
+          "place-insp-why place-insp-healer-words",
+          x.healer
+            ? "They go to the hurt and the sick of the town, and gather its remedies when none wants them."
+            : (x.healerNot ??
+                "Make healer sets their healing first, and makes them the town's healer from now: they go to its hurt and sick, and gather its remedies when none wants them."),
+        ),
+      );
+    }
+    out.push(el("h3", "place-insp-sub place-insp-section", "Their hours · in the town only"));
+    out.push(el("p", "place-insp-why place-insp-hours-words", x.hoursWords));
+    if (this.orders) {
+      const sent = this.hoursSent,
+        hours =
+          sent && sent.id === x.id && performance.now() - sent.at < 3000
+            ? sent.hours
+            : (x.hours ?? NO_HOURS);
+      out.push(
+        el(
+          "p",
+          "place-insp-key-line place-insp-hours-key",
+          "Choose Work, Free, Sleep or As they would, then tap an hour, or drag a finger across many. What presses still comes first: hunger, cold, a fire.",
+        ),
+        hoursStrip({
+          hours,
+          who: x.name,
+          hold: () => (this.held = performance.now() + 800),
+          onSet: (h) => {
+            this.hoursSent = { id: x.id, hours: h, at: performance.now() };
+            this.onOrder("place.hours", { person: x.id, hours: h === NO_HOURS ? null : h });
+          },
+        }),
+      );
+      if (x.hours) {
+        const clear = el("button", "place-insp-order place-insp-hours-clear", "Clear their hours");
+        clear.setAttribute("aria-label", `Let ${x.name} keep the town's day as they would again`);
+        clear.onclick = () => {
+          this.hoursSent = { id: x.id, hours: NO_HOURS, at: performance.now() };
+          this.onOrder("place.hours", { person: x.id, hours: null });
+        };
+        out.push(clear);
+      }
+    }
+    return out;
+  }
+  /** The day last painted on a person's page (U10), drawn while its order is on its way. */
+  private hoursSent: { id: number; hours: string; at: number } | null = null;
 
   /** A person's tabs, one row (U3): a tap opens one, the inspector raised from a peek to half the screen. */
   private tabRow(): HTMLElement {

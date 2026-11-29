@@ -10,7 +10,8 @@
 // from What now? and from the head's page, with Back; its rows each with its number; a matter taken over listed with
 // Give back, and given back. Watched as stories (U8): a follow key sends the eye to one of its kind and says why, Next
 // goes on within it; the quiet nights hurried, the clock saying so; at a day's turn the chronicle's card, its Go to, its
-// page with the day before and Back, and the card put away. Every
+// page with the day before and Back, and the card put away. Hours and the town's own work (U10): the grid's own columns
+// and their key, Make healer, a person's hours painted by a tap and a drag and shown, and hours given to many. Every
 // state is read for overlap by the overlap gate's own reading (tools/hud-read.ts) and its stills kept (--shots), to be
 // looked at. (npm run build first: it reads dist/.)
 //   node tools/place-ui-look.ts --save file.save [--shots dir] [--people 400 | --town ref] [--browser webkit] [--only phone]
@@ -2405,6 +2406,238 @@ for (const view of [
       await press(".place-grid-open", "the priorities grid, closed again");
     } else say("the Work sheet has no priorities grid");
     await press(".place-sheet-shut", "the sheet's close");
+  }
+
+  // Hours and the town's own work (U10): the priorities grid's Healing and Cooking columns marked ⌂ with their key line,
+  // a Cooking key tapped taking it on; one of the grid opened, Make healer on their Work tab and their page then saying
+  // they are the healer; their hours painted by a tap and by a finger drawn across, their words and their day showing
+  // them, Clear their hours there; each in the ledger in words; and hours given to many from Pick many. Every key a
+  // fingertip's, each hour 44 px tall at the least, nothing over anything.
+  {
+    const ref = JSON.stringify(town.ref),
+      settle = async (what: string, ok: () => Promise<boolean>) => {
+        await until(what, ok, 8000);
+        await page.waitForTimeout(300);
+      },
+      big = async (selector: string, what: string) => {
+        if (!phone) return;
+        const small = await k<string[]>(
+          `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (r.width < 43.5 || r.height < 43.5); }).map((e) => e.className + " " + Math.round(e.getBoundingClientRect().width) + "x" + Math.round(e.getBoundingClientRect().height))`,
+        );
+        check(
+          small.length === 0,
+          `${what}: every key a fingertip's (${small.slice(0, 3).join("; ")})`,
+        );
+      },
+      ledger = () =>
+        k<string[]>(
+          `globalThis.causalis.client.query({ type: "place.inspect", args: { ref: ${ref}, of: "plcp:" + ${ref} } }).then((x) => (x?.orders ?? []).map((o) => o.words))`,
+        ),
+      inspKind = () => k<string>('document.querySelector(".place-insp")?.dataset.kind ?? ""');
+    await press('.place-tab[data-tab="work"]', "the Work tab, for the town's own work");
+    await until("the Work sheet", async () => !/^…$/.test(await text(".place-sheet-body")));
+    await page.evaluate(() =>
+      document.querySelector(".place-grid-open")?.scrollIntoView({ block: "center" }),
+    );
+    await page.waitForTimeout(300);
+    if (await box(".place-grid-open")) {
+      await press(".place-grid-open", "the priorities grid, for its own columns");
+      await settle(
+        "the grid's own columns",
+        async () => (await shown(".place-grid-key.place-grid-town")) > 0,
+      );
+      const heads = await k<string[]>(
+        `[...document.querySelectorAll(".place-grid-kind.place-grid-town")].map((e) => e.textContent ?? "")`,
+      );
+      check(
+        heads.length === 2 && heads[0] === "Healing ⌂" && heads[1] === "Cooking ⌂",
+        `the grid's own columns marked ⌂ (${heads.join(" | ")})`,
+      );
+      check(
+        /⌂ Healing and Cooking: the town's own work, in the town only/.test(
+          await text(".place-grid-legend-town"),
+        ),
+        `their key line says they are the town's own: "${await text(".place-grid-legend-town")}"`,
+      );
+      await big(".place-grid-key.place-grid-town", "the grid's own keys");
+      // (A Cooking key tapped: as they would, then first. Read off its number as the grid is drawn again.)
+      const cook =
+        '.place-grid-rows .place-grid-row:not(.place-grid-head) .place-grid-key[data-own="cooking"]';
+      check(
+        (await text(`${cook} .place-grid-num`)) === "·",
+        "a Cooking key unset reads · (as they would)",
+      );
+      await page.evaluate(
+        (sel) =>
+          document.querySelector(sel)?.scrollIntoView({ block: "nearest", inline: "center" }),
+        cook,
+      );
+      await press(cook, "a Cooking key of the grid");
+      await settle(
+        "the Cooking key set first",
+        async () => (await text(`${cook} .place-grid-num`)) === "1",
+      );
+      check((await text(`${cook} .place-grid-num`)) === "1", "a tap sets their cooking first");
+      await look("31-grid-own", "the priorities grid, its own columns");
+      // (One of the grid opened: their page, Work.)
+      await press(
+        ".place-grid-rows .place-grid-row:not(.place-grid-head) > .place-grid-name",
+        "a name on the grid, for their page",
+      );
+      await until("their page", async () => (await inspKind()) === "person", 8000);
+      await press('.place-insp-tab[data-tab="work"]', "their Work tab, for their hours");
+      await settle(
+        "their hours on their Work tab",
+        async () => (await shown(".place-hours-cell")) === 24,
+      );
+      check((await shown(".place-hours-cell")) === 24, "a day of 24 hours to paint");
+      check(
+        (await shown(".place-hours-brush")) === 4,
+        "four brushes: Work, Free, Sleep, As they would",
+      );
+      await big(
+        ".place-hours-cell, .place-hours-brush, .place-insp-makehealer, .place-insp-hours-clear",
+        "their hours' and Make healer's keys",
+      );
+      const tall = await k<number[]>(
+        `[...document.querySelectorAll(".place-hours-cell")].map((e) => e.getBoundingClientRect().height)`,
+      );
+      check(
+        tall.length === 24 && tall.every((x) => x >= 44),
+        `each hour 44 px tall at the least (${Math.round(Math.min(...tall))})`,
+      );
+      // Make healer.
+      if ((await shown(".place-insp-makehealer")) > 0) {
+        const can = await k<boolean>(`!document.querySelector(".place-insp-makehealer")?.disabled`);
+        if (can) {
+          await press(".place-insp-makehealer", "🩺 Make healer");
+          await settle(
+            "their page saying they are the healer",
+            async () => (await shown(".place-insp-healer")) > 0,
+          );
+          check(
+            /the town's healer now/.test(await text(".place-insp-healer")),
+            `Make healer: their page says they are the healer ("${await text(".place-insp-healer")}")`,
+          );
+          check(
+            (await ledger()).some((x) => /^Made .+ the town's healer$/.test(x)),
+            "Make healer in the ledger",
+          );
+        } else
+          check(
+            (await text(".place-insp-healer-words")).length > 20,
+            `Make healer greyed, and why said: "${await text(".place-insp-healer-words")}"`,
+          );
+      } else
+        check(
+          (await shown(".place-insp-healer")) > 0,
+          "they are the healer already, and it says so",
+        );
+      // Their hours: Sleep tapped at 02:00, then a finger drawn from 03:00 to 06:00.
+      await press(".place-hours-brush.hours-s", "the Sleep brush");
+      check(
+        (await k<string | null>(
+          `document.querySelector(".place-hours-brush.hours-s")?.getAttribute("aria-checked") ?? null`,
+        )) === "true",
+        "the Sleep brush chosen",
+      );
+      await press('.place-hours-cell[data-hour="2"]', "02:00, painted asleep");
+      await settle("02:00 asleep", async () =>
+        /Asleep 02:00–03:00/.test(await text(".place-insp-hours-words")),
+      );
+      check(
+        /Asleep 02:00–03:00/.test(await text(".place-insp-hours-words")),
+        `a tap paints an hour: "${await text(".place-insp-hours-words")}"`,
+      );
+      const from = await box('.place-hours-cell[data-hour="3"]'),
+        to = await box('.place-hours-cell[data-hour="6"]');
+      if (from && to) {
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+        await page.mouse.move(to.x, to.y, { steps: 12 });
+        await page.mouse.up();
+      }
+      await settle("02:00 to 07:00 asleep", async () =>
+        /Asleep 02:00–07:00/.test(await text(".place-insp-hours-words")),
+      );
+      check(
+        /Asleep 02:00–07:00/.test(await text(".place-insp-hours-words")),
+        `a finger drawn across paints the hours it passes: "${await text(".place-insp-hours-words")}"`,
+      );
+      check(
+        await k<boolean>(
+          `[2, 3, 4, 5, 6].every((h) => document.querySelectorAll(".place-insp-day span")[h]?.className === "pday-home")`,
+        ),
+        "their day shows the hours set asleep at home",
+      );
+      check(
+        (await ledger()).some((x) => /^Set .+'s hours: asleep 02:00–07:00/.test(x)),
+        "their hours in the ledger, in words",
+      );
+      await look("32-person-hours", "a person's hours painted, on their Work tab");
+      await press(".place-insp-hours-clear", "Clear their hours");
+      await settle("their hours let go", async () =>
+        /None set/.test(await text(".place-insp-hours-words")),
+      );
+      check(
+        /None set/.test(await text(".place-insp-hours-words")),
+        "Clear their hours lets them go",
+      );
+      await press(".place-insp-shut", "the inspector's close, after their hours");
+    } else say("the Work sheet has no priorities grid");
+    // (On a phone the sheet gave way to their page at half the screen: closed only where it is still out.)
+    if ((await shown(".place-sheet-shut")) > 0)
+      await press(".place-sheet-shut", "the sheet's close");
+    // For many: Pick many, all on the page, 🕘 Hours ▾, Free painted at 12:00 and given to all.
+    await press('.place-tab[data-tab="people"]', "the People tab, for hours given to many");
+    await settle("the People sheet's rows", async () => (await shown(".place-person")) > 0);
+    await press(".place-pick-key", "Pick many, for hours");
+    await press(".place-pick-all", "Pick all on this page, for hours");
+    await press('.place-pick-order[data-order="hours"]', "🕘 Hours ▾, for all picked");
+    await settle(
+      "the painter for many",
+      async () => (await shown(".place-pick-hours-box .place-hours-cell")) === 24,
+    );
+    await big(
+      ".place-pick-hours-box .place-hours-cell, .place-pick-hours-box .place-hours-brush, .place-pick-hours-give, .place-pick-hours-clear, .place-pick-order",
+      "hours for many",
+    );
+    await press(".place-pick-hours-box .place-hours-brush.hours-f", "the Free brush, for many");
+    await press(
+      '.place-pick-hours-box .place-hours-cell[data-hour="12"]',
+      "12:00, painted free for many",
+    );
+    check(
+      (
+        await k<string>(
+          `document.querySelector('.place-pick-hours-box .place-hours-cell[data-hour="12"]')?.className ?? ""`,
+        )
+      ).includes("hours-f"),
+      "the hour painted for many shows it",
+    );
+    await look("33-many-hours", "hours painted for many");
+    await press(".place-pick-hours-give", "Give these hours to all");
+    await settle("the hours given to many", async () =>
+      /^Set the hours of \d+ of \d+/.test(await text(".place-pick-said")),
+    );
+    check(
+      /^Set the hours of \d+ of \d+/.test(await text(".place-pick-said")),
+      `hours given to many, and said: "${await text(".place-pick-said")}"`,
+    );
+    check(
+      (await ledger()).some((x) => /^Set the hours of \d+ people$/.test(x)),
+      "hours given to many in the ledger, one line",
+    );
+    await look("34-many-hours-given", "hours given to many");
+    // (Let go again, so the town goes on as it would.)
+    await press('.place-pick-order[data-order="hours"]', "🕘 Hours ▾ again, to clear them");
+    await press(".place-pick-hours-clear", "Clear the hours of all");
+    await settle("the hours of many let go", async () =>
+      /keep the town's day again/.test(await text(".place-pick-said")),
+    );
+    await press(".place-pick-clear", "Clear, after hours");
+    await press(".place-pick-key", "Done picking, after hours");
+    await press(".place-sheet-shut", "the sheet's close, after hours");
   }
 
   // The night: its people still to be told apart.

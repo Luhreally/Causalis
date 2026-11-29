@@ -208,6 +208,7 @@ import { placeModeQueries } from "./placewatch.ts";
 import { placeStoryQueries } from "./placestory.ts";
 import { placeInspectQueries } from "./placeinspect.ts";
 import { placePastQueries } from "./placepast.ts";
+import { placeHoursQueries } from "./placehours.ts";
 import { placeOverlayQueries } from "./placeoverlay.ts";
 import { HELD_QUERIES } from "./held.ts";
 import { SEARCH_QUERIES } from "./search.ts";
@@ -1597,6 +1598,8 @@ function planetUniverse(name: string, prior: Prior): Universe {
       ...placeStoryQueries(),
       ...placeInspectQueries(),
       ...placePastQueries(),
+      // (Hours and the town's own work, U10: kept with the place, asked by its page in place of a command.)
+      ...placeHoursQueries(),
       ...placeOverlayQueries(),
       /** The towns whose levy comes home wounded this year, the most borne first (Phase 55 M226; the look tools). */
       "village.wounded": (world, args) =>

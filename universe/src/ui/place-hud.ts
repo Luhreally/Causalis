@@ -40,6 +40,7 @@ import { el } from "./why.ts";
 import { PlaceGuide, glossaryEl, helpFootEl } from "./place-guide.ts";
 import { PlaceTips } from "./place-tips.ts";
 import { billsEl } from "./place-bills.ts";
+import { NO_HOURS, hoursStrip } from "./place-hours.ts";
 
 export type PlaceTab = "people" | "stocks" | "work" | "build" | "dangers" | "log";
 const TABS: readonly (readonly [PlaceTab, string, string])[] = [
@@ -210,7 +211,26 @@ const MANY: readonly ManyOrder[] = [
     skip: (r) => (r.pinned ? null : "not-pinned"),
     pin: false,
   },
+  {
+    // (U10: the town's own healing set first for each, kept in the town only; the most practised of them its healer.)
+    key: "healer",
+    words: "🩺 Make healers",
+    done: (took) =>
+      `Set healing first for ${took}: the town's healer is the one of them with most hours at it, the rest next`,
+    skip: (r) => (r.young ? "child-healer" : null),
+    type: "place.own",
+    args: (r) => ({ person: r.id, kind: "healing", to: 3 }),
+  },
 ];
+/** U10. One day of hours given to many (null: theirs let go), each as a person's page gives it. */
+const hoursOrder = (hours: string | null): ManyOrder => ({
+  key: hours ? "hours" : "unhours",
+  words: hours ? "Give these hours" : "Clear their hours",
+  done: (took) => (hours ? `Set the hours of ${took}` : `Let ${took} keep the town's day again`),
+  skip: () => null,
+  type: "place.hours",
+  args: (r) => ({ person: r.id, hours }),
+});
 /** Why some of those picked did not take an order (U5), said of one and of more. */
 const REASONS: Readonly<Record<string, readonly [string, string]>> = {
   "child-trade": ["is a child, too young for a trade", "are children, too young for a trade"],
@@ -227,6 +247,7 @@ const REASONS: Readonly<Record<string, readonly [string, string]>> = {
   "not-drafted": ["was not drafted by name", "were not drafted by name"],
   pinned: ["was pinned already", "were pinned already"],
   "not-pinned": ["was not pinned", "were not pinned"],
+  "child-healer": ["is a child, too young to heal", "are children, too young to heal"],
 };
 /** Its overlays (N5), each with its chip's words and what it shows. */
 const LENSES: readonly (readonly [PlaceOverlayKind, string, string])[] = [
@@ -434,6 +455,8 @@ export class PlaceHud {
   private readonly picked = new Map<number, PlacePersonRow>();
   private pickSaid = "";
   private giving = false;
+  /** U10. The day of hours being painted for those picked (null: its painter closed). */
+  private manyHours: string | null = null;
   private peopleNow: PlacePeopleSheet | null = null;
   /** Its name box and the key to pick many (kept: a box drawn anew would be taken from under the fingers typing in it). */
   private readonly peopleFind: HTMLElement;
@@ -1740,7 +1763,12 @@ export class PlaceHud {
     for (const r of s.rows) if (this.picked.has(r.id)) this.picked.set(r.id, r);
     const what = [s, this.occ, this.picking, [...this.picked.keys()], this.pickSaid, this.giving];
     if (own) this.drawn = JSON.stringify(what);
-    else if ((this.ordering !== null && this.drawn !== "") || this.same(what)) return;
+    // (Held still too while hours are painted for many, U10: the painter would be drawn anew under the finger.)
+    else if (
+      ((this.ordering !== null || this.manyHours !== null) && this.drawn !== "") ||
+      this.same(what)
+    )
+      return;
     let open: HTMLElement | null = null;
     const chips = el("div", "place-chips");
     // (Those pinned first: the people bar's 📌 and those followed by your word, here and, greyed, elsewhere.)
@@ -2140,7 +2168,58 @@ export class PlaceHud {
         b.onclick = () => void this.giveMany(o);
         keys.append(b);
       }
+      // (Their hours, U10: a day painted here, then given to all of them, or theirs let go.)
+      const hours = el(
+        "button",
+        `place-chip place-pick-order place-pick-hours${this.manyHours !== null ? " on" : ""}`,
+        this.manyHours !== null ? "🕘 Hours ▴" : "🕘 Hours ▾",
+      );
+      hours.dataset.order = "hours";
+      hours.disabled = this.giving;
+      hours.setAttribute("aria-expanded", String(this.manyHours !== null));
+      hours.setAttribute("aria-label", `Set the hours of all ${n} picked`);
+      hours.onclick = () => {
+        this.manyHours = this.manyHours === null ? NO_HOURS : null;
+        this.people(s, true);
+      };
+      keys.append(hours);
       bar.append(keys);
+      if (this.manyHours !== null) {
+        const box = el("div", "place-pick-hours-box"),
+          give = el("button", "place-order place-pick-hours-give", `Give these hours to all ${n}`),
+          clear = el("button", "place-order place-pick-hours-clear", `Clear the hours of all ${n}`);
+        give.disabled = this.giving || this.manyHours === NO_HOURS;
+        clear.disabled = this.giving;
+        give.onclick = () => {
+          const h = this.manyHours;
+          if (!h || h === NO_HOURS) return;
+          this.manyHours = null;
+          void this.giveMany(hoursOrder(h));
+        };
+        clear.onclick = () => {
+          this.manyHours = null;
+          void this.giveMany(hoursOrder(null));
+        };
+        box.append(
+          el(
+            "p",
+            "place-more",
+            "Paint a day: choose Work, Free, Sleep or As they would, then tap an hour or drag across many. Kept in the town only.",
+          ),
+          hoursStrip({
+            hours: this.manyHours,
+            who: `All ${n} picked`,
+            hold: () => (this.held = performance.now() + 800),
+            onSet: (h) => {
+              this.manyHours = h;
+              give.disabled = this.giving || h === NO_HOURS;
+            },
+          }),
+          give,
+          clear,
+        );
+        bar.append(box);
+      }
     } else
       bar.append(
         el("p", "place-more", "Tap rows to pick them; then choose one order for all of them."),
@@ -2218,6 +2297,7 @@ export class PlaceHud {
     this.pickSaid = lines.join(" ");
     this.giving = false;
     if (took > 0) this.lesson("pick");
+    if (took > 0 && (o.type === "place.hours" || o.type === "place.own")) this.lesson("hours");
     this.drawn = "";
     if (this.peopleNow) this.people(this.peopleNow, true);
     this.onTab("people");
@@ -2281,7 +2361,13 @@ export class PlaceHud {
       table = el("div", "place-grid-rows"),
       top = el("div", "place-grid-row place-grid-head");
     top.append(el("span", "place-grid-name", "Name · trade's skill"));
-    for (const kind of s.grid.skills) top.append(el("span", "place-grid-kind", kind));
+    // (The town's own kinds of work marked ⌂ over their columns, U10: kept in the town only.)
+    s.grid.skills.forEach((kind, k) => {
+      const own = s.grid.own[k - s.grid.kinds.length];
+      top.append(
+        el("span", `place-grid-kind${own ? " place-grid-town" : ""}`, own ? `${kind} ⌂` : kind),
+      );
+    });
     // (Over the keys that let one be.)
     top.append(el("span", "place-grid-kind"));
     table.append(top);
@@ -2293,7 +2379,7 @@ export class PlaceHud {
         el(
           "span",
           "place-grid-skill",
-          `${r.skill}${r.turned ? ` · now at ${GRID_TURNED[r.turned] ?? "other work"}` : ""}`,
+          `${r.hours ? "🕘 " : ""}${r.skill}${r.turned ? ` · now at ${GRID_TURNED[r.turned] ?? "other work"}` : ""}`,
         ),
       );
       name.onclick = () => this.onOpen(r.ref);
@@ -2338,11 +2424,35 @@ export class PlaceHud {
         };
         row.append(key);
       });
-      // (The kinds one's hours are counted at that take no priority: their skill alone.)
+      // (The town's own kinds of work, U10: a tap takes it on, as they would, first, second, third, never, as they would;
+      // kept in the town only. Then the kinds that take none: their skill alone.)
       for (let k = r.kinds.length; k < s.grid.skills.length; k++) {
-        const cell = el("span", "place-grid-key place-grid-only");
-        cell.title = `${r.name}, ${s.grid.skills[k]}: ${skillOf(k, cell)}`;
-        row.append(cell);
+        const own = s.grid.own[k - r.kinds.length];
+        if (!own) {
+          const cell = el("span", "place-grid-key place-grid-only");
+          cell.title = `${r.name}, ${s.grid.skills[k]}: ${skillOf(k, cell)}`;
+          row.append(cell);
+          continue;
+        }
+        const x = r.own[k - r.kinds.length] ?? null,
+          next = x === null ? 3 : x === 0 ? null : x - 1,
+          said = (v: number | null) =>
+            v === null ? "as they would" : (["never", "third", "second", "first"][v] ?? ""),
+          key = el("button", "place-grid-key place-grid-town"),
+          healer = own.key === "healing" && r.healer;
+        key.append(el("span", "place-grid-num", x === null ? "·" : x > 0 ? String(4 - x) : "–"));
+        const skill = skillOf(k, key),
+          words = `${r.name}, ${own.name} (the town's own): ${said(x)}${healer ? ", the town's healer now" : ""}; ${skill}. ${own.not ?? `Tap for ${said(next)}`}`;
+        key.classList.toggle("on", x !== null && x > 0);
+        key.classList.toggle("first", x === 3);
+        key.classList.toggle("own", x === null);
+        key.classList.toggle("healer", healer);
+        key.dataset.own = own.key;
+        key.disabled = own.not !== null;
+        key.title = words;
+        key.setAttribute("aria-label", words);
+        key.onclick = () => this.onOrder("place.own", { person: r.id, kind: own.key, to: next });
+        row.append(key);
       }
       if (r.set) {
         const free = el("button", "place-grid-key place-grid-free", "↺"),
@@ -2388,6 +2498,11 @@ export class PlaceHud {
         "",
         "Small number: skill, 0 new to it … 4 a master. ★ taught at home; ! slowed by a wound.",
       ),
+      el(
+        "p",
+        "place-grid-legend-town",
+        "⌂ Healing and Cooking: the town's own work, in the town only. · as they would; 🩺 the healer now; 🕘 hours set.",
+      ),
     );
     return [
       el("h3", "place-sub", "Priorities"),
@@ -2401,7 +2516,7 @@ export class PlaceHud {
       el(
         "p",
         "place-more",
-        `The trade set highest is the one they keep, and its land is told when it changes; a lower one is what they turn to, at the skill their hours at it make, when their own has nothing for them. Building is who a site's crew is made up of first; fire watch, who of those near a fire go to it (– never) and who keep a watch where one is ordered. Skill comes of the hours they have given it. Healing, cooking and hunting are counted as they are done: who tends one of their own abed, who cooks at their hearth, a forager's work. Faint keys are as they are of themselves.`,
+        `The trade set highest is the one they keep, and its land is told when it changes; a lower one is what they turn to, at the skill their hours at it make, when their own has nothing for them. Building is who a site's crew is made up of first; fire watch, who of those near a fire go to it (– never) and who keep a watch where one is ordered. Skill comes of the hours they have given it. Healing and cooking (⌂) are the town's own, kept in it only: Healing says who is its healer, the one set highest, then the one with most hours at it, whenever it chooses one (never: never its healer); Cooking says who cooks at their household's hearth from the next day's turn (never: only where no one else of it can). Hunting takes no key: no one of the town hunts, its land's foragers do, outside it. Faint keys are as they are of themselves.`,
       ),
     ];
   }

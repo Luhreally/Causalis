@@ -246,6 +246,16 @@ export const LESSONS: readonly Lesson[] = [
     ways: HAND,
   },
   {
+    // (U10: one's hours and the town's own work, kept in the town only.)
+    id: "hours",
+    title: "Set someone's hours",
+    words:
+      "On a person's page, Work: choose Work, Free or Sleep and tap their hours, or drag a finger across them. 🩺 Make healer there puts them to the hurt. Pick many sets hours for many at once.",
+    show: '.place-insp-tab[data-tab="work"]',
+    first: "Open a person first: Work is among the tabs on their page.",
+    ways: HAND,
+  },
+  {
     // (U9: the town's numbers day by day, and what moved after each order given it.)
     id: "history",
     title: "See how the town has gone",

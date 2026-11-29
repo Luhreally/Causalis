@@ -124,6 +124,16 @@ export type PlaceInspectPerson = {
   readonly day: readonly ("work" | "play" | "home")[];
   readonly dayRows: readonly (readonly [string, string])[];
   /**
+   * U10. What is set for them in the town only: their hours (PLACE_HOUR_SIGNS, 24 of them from midnight; null: none set),
+   * said in a line; the town's own kinds of work (PLACE_OWN_KINDS' order: 0 never … 3 first; null: as they would);
+   * whether they are its healer now, and why Make healer would not make them it (null: it would).
+   */
+  readonly hours: string | null;
+  readonly hoursWords: string;
+  readonly own: readonly (number | null)[];
+  readonly healer: boolean;
+  readonly healerNot: string | null;
+  /**
    * Whom they know (the Social tab, N8), the most thought of first: each named, how they know them and what they think of
    * them (-100 … 100), and a line of the count (friends, rivals).
    */

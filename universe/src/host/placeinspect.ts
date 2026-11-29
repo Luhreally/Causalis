@@ -179,6 +179,7 @@ import {
   SKILL_NAMES,
   placeDayRows,
 } from "./placeplan.ts";
+import { placeSet } from "./placehours.ts";
 import { landEra, peopleBody } from "./village.ts";
 import { landCloth } from "./chain.ts";
 
@@ -642,6 +643,8 @@ export function inspectPerson(world: World, place: Place, id: number): PlaceInsp
     ...healthGear(world, place, i, r),
     day: placeDayStrip(world, place, i),
     dayRows: placeDayRows(world, place),
+    // (What is set for them in the town only: their hours, its own kinds of work, its healer. U10.)
+    ...placeSet(world, place, i),
     taught: p.taught[i]
       ? `${SKILL_NAMES[p.taught[i]! - 1]}: what their household taught them as they grew (two hundred hours of it when they came of age)`
       : null,
