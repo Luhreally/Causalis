@@ -251,7 +251,16 @@ import { linesOf, townRoster, workOf as lineWork, folkWork } from "./roster.ts";
 import { strikesOn, townPlan } from "./town.ts";
 import { townFieldsMeant, townSite } from "./village.ts";
 import { landCloth, toolMade, townStuff } from "./chain.ts";
-import { GATE_ASKS, GATE_WHO, gateOn, type GateKind } from "./placegate.ts";
+import {
+  GATE_ASKS,
+  GATE_WHO,
+  gateAnswerable,
+  gateKey,
+  gateLine,
+  gateOn,
+  type GateArrival,
+  type GateKind,
+} from "./placegate.ts";
 
 // —— Measures ————————————————————————————————————————————————————————————————————————————————————————————————————
 
@@ -482,6 +491,13 @@ export const HAP = {
 } as const;
 /** On a gate's line (HAP.gate): those who asked to live in the town turned away, its gate shut to them by order. */
 export const GATE_TURNED = 1 << 20;
+/**
+ * On a gate's line (U11): that party answered by word, let in or (with GATE_TURNED) turned away, whatever its gate's order.
+ * (Above every count, as GATE_TURNED is: a line's count is its `b` below GATE_TURNED.)
+ */
+export const GATE_ANSWERED = 1 << 21;
+/** A party's answer at the gate by word (U11; Place.answers): let in, or turned away. */
+export const ANSWER = { in: 1, away: 2 } as const;
 /** The happenings that are a death. */
 const HAP_DEATH: ReadonlySet<number> = new Set([1, 5, 17, 19, 21, 22, 34, 35, 39]);
 /** Whether a happening of a place's log is a death. */
@@ -1217,6 +1233,15 @@ export type Place = {
    */
   hours?: Map<number, Uint8Array>;
   own?: Map<number, number>;
+  /**
+   * U11. Its parties at the gate answered by word (ANSWER's), by the party (host/placegate.ts gateKey): read at their day's
+   * turn (gateDay), let go of a day after it. And those its land's count brings to live in it that are to be turned away,
+   * and to be taken in, whatever its gate's order (`owe`: two counts), for the parties so answered that asked to live in it:
+   * read where a newcomer comes (liveDue). Kept with it and in its save, out of its world's hash; in its digest only where
+   * any is set. Absent: none answered (a save from before U11 has none).
+   */
+  answers?: Map<string, number>;
+  owe?: number[];
 };
 
 /**
@@ -2119,10 +2144,14 @@ function setSaved(p: Place): Record<string, unknown> {
   }
   if (p.own?.size)
     out.own = [...p.own.keys()].sort((a, b) => a - b).flatMap((id) => [id, p.own!.get(id)!]);
+  // (Its answers at the gate, U11: kept only where any is.)
+  if (p.answers?.size)
+    out.answers = [...p.answers.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  if (p.owe?.some((x) => x > 0)) out.owe = [...p.owe];
   return out;
 }
-function setLoaded(raw: Record<string, unknown>): Pick<Place, "hours" | "own"> {
-  const out: Pick<Place, "hours" | "own"> = {},
+function setLoaded(raw: Record<string, unknown>): Pick<Place, "hours" | "own" | "answers" | "owe"> {
+  const out: Pick<Place, "hours" | "own" | "answers" | "owe"> = {},
     h = raw.hours as { id?: number[]; at?: string } | undefined;
   if (h?.id?.length && typeof h.at === "string") {
     const hours = new Map<number, Uint8Array>();
@@ -2140,6 +2169,13 @@ function setLoaded(raw: Record<string, unknown>): Pick<Place, "hours" | "own"> {
     for (let k = 0; k + 1 < o.length; k += 2) if (o[k + 1]) own.set(o[k]!, o[k + 1]!);
     if (own.size) out.own = own;
   }
+  // (A save from before U11 keeps none: no party answered.)
+  const a = raw.answers as [string, number][] | undefined;
+  if (Array.isArray(a) && a.length)
+    out.answers = new Map(
+      a.filter((x) => typeof x[0] === "string" && x[1]).map((x) => [x[0], x[1]]),
+    );
+  if (Array.isArray(raw.owe)) out.owe = [...(raw.owe as number[])];
   return out;
 }
 /** U10. Those with hours or the town's own work set who are gone from it, let go of (each day, where any is set). */
@@ -2269,6 +2305,11 @@ export function placeDigest(p: Place): string {
     }
   if (p.own?.size)
     for (const id of [...p.own.keys()].sort((a, b) => a - b)) h.int(id).int(p.own.get(id)!);
+  // (Its answers at the gate, U11: hashed only where any is given, so a place with none is told as it was.)
+  if (p.answers?.size)
+    for (const [k, v] of [...p.answers.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)))
+      h.string(k).int(v);
+  if (p.owe?.some((x) => x > 0)) for (const x of p.owe) h.int(x);
   h.string(p.ordered)
     .string(p.sited)
     .string(p.plague)
@@ -2906,6 +2947,11 @@ function buildingsOf(world: World, town: Ref, year: number): Buildings {
 }
 
 /** The first of a place's buildings standing of any of these kinds (0, its square, where none stands). */
+/** The lot its market stands on (U11: where a caravan come to its gate trades; null: it has none). */
+export function marketLot(place: Place): number | null {
+  const b = buildingOf(place, ["market"]);
+  return b > 0 ? place.bldgs.lot[b]! : null;
+}
 function buildingOf(place: Place, kinds: readonly string[]): number {
   const { kind, site } = place.bldgs;
   for (const name of kinds) {
@@ -3649,9 +3695,10 @@ function liveDue(world: World, place: Place, f: Frame, all = false): void {
       }
       removePerson(place, i);
       changed = true;
-    } else if (what === DUE.come && gateShut(world, place)) {
+    } else if (what === DUE.come && comeTurned(world, place)) {
       // (Its gate shut to newcomers by order, P2: one who would have come to live in it goes on to another of its land's
-      // towns; the town is short of them till it opens, when its land's count brings them again.)
+      // towns; the town is short of them till it opens, when its land's count brings them again. Or one of a party you
+      // turned away, U11.)
       turnedAway(place);
       continue;
     } else if (what === DUE.born || what === DUE.come) {
@@ -10989,7 +11036,15 @@ export function hapTold(
         : "parted from the one they were paired with";
     case HAP.gate: {
       const [, from, why] = (place.gates?.[x.a] ?? "").split("|"),
-        turned = x.b & GATE_TURNED ? ", and were turned away, its gate shut to newcomers" : "";
+        // (Answered by word, U11: turned away, or let in, whatever its gate's order.)
+        turned =
+          x.b & GATE_ANSWERED
+            ? x.b & GATE_TURNED
+              ? ", and were turned away at the gate by your word"
+              : ", and were let in by your word"
+            : x.b & GATE_TURNED
+              ? ", and were turned away, its gate shut to newcomers"
+              : "";
       return `came to the gate from ${from || "beyond"}, ${why || "on the road"}${turned}`;
     }
     case HAP.caught:
@@ -11122,16 +11177,21 @@ export const gateShut = (world: World, place: Place): boolean =>
 
 /**
  * Those come to its gate today, as its clock passes the day's turn (P2: host/placegate.ts reads them off its world's year),
- * each told at the hour they come: those who ask to live in it turned away where its gate is shut by order.
+ * each told at the hour they come: those who ask to live in it turned away where its gate is shut by order. A party
+ * answered by word (U11: Place.answers) is let in or turned away whatever its gate's order; and where it asked to live in
+ * the town, as many of the newcomers its land's count brings next are taken in or turned away (Place.owe: comeTurned).
  */
 function gateDay(world: World, place: Place): void {
   const day = Math.floor(place.t / DAY),
     come = gateOn(world, place.town, place.cell, day);
+  // (Answers a day past their party's day let go of: none is read again.)
+  if (place.answers?.size) answersPruned(place, day);
   if (!come.length) return;
   const shut = gateShut(world, place);
   for (const x of come) {
-    const line = `${x.kind}|${x.from}|${x.why}|${x.ref ?? ""}`,
-      gates = (place.gates ??= []);
+    const line = gateLine(x),
+      gates = (place.gates ??= []),
+      answer = place.answers?.get(gateKey(x));
     let k = gates.indexOf(line);
     if (k < 0) k = gates.push(line) - 1;
     place.log.push({
@@ -11140,9 +11200,96 @@ function gateDay(world: World, place: Place): void {
       what: HAP.gate,
       id: 0,
       a: k,
-      b: x.count | (shut && GATE_ASKS.has(x.kind) ? GATE_TURNED : 0),
+      b: x.count | gateFlags(answer, shut && GATE_ASKS.has(x.kind)),
     });
+    if (answer && GATE_ASKS.has(x.kind)) oweBy(place, answer, x.count);
   }
+}
+
+/** A gate's line's flags (U11): answered by word, else as its order turns away those asking to live in it (`shutTo`). */
+const gateFlags = (answer: number | undefined, shutTo: boolean): number =>
+  answer === ANSWER.away
+    ? GATE_TURNED | GATE_ANSWERED
+    : answer === ANSWER.in
+      ? GATE_ANSWERED
+      : shutTo
+        ? GATE_TURNED
+        : 0;
+/** So many more of the newcomers its land's count brings to be turned away, or taken in (U11; less, with `n` below 0). */
+function oweBy(place: Place, answer: number, n: number): void {
+  const owe = (place.owe ??= [0, 0]),
+    k = answer === ANSWER.away ? 0 : 1;
+  owe[k] = Math.max(0, owe[k]! + n);
+  if (!owe[0] && !owe[1]) delete place.owe;
+}
+/** Its answers of parties whose day is more than a day gone let go of (U11). */
+function answersPruned(place: Place, day: number): void {
+  for (const k of [...place.answers!.keys()])
+    if (Number(k.slice(k.lastIndexOf("#") + 1)) < day - 1) place.answers!.delete(k);
+  if (!place.answers!.size) delete place.answers;
+}
+/**
+ * Whether one its land's count brings to live in it is turned away as they come (liveDue): first as the parties answered
+ * by word say (U11: so many to be turned away, then so many to be taken in, whatever its gate's order); else as its gate's
+ * order is (P2). With none answered, its gate's order alone, as before.
+ */
+function comeTurned(world: World, place: Place): boolean {
+  const owe = place.owe;
+  if (owe) {
+    const k = owe[0]! > 0 ? 0 : owe[1]! > 0 ? 1 : -1;
+    if (k >= 0) {
+      owe[k]!--;
+      if (!owe[0] && !owe[1]) delete place.owe;
+      return k === 0;
+    }
+  }
+  return gateShut(world, place);
+}
+
+/**
+ * A party to come to its gate answered by word (U11, the town's own order `place.answer`): let in (ANSWER.in), turned away
+ * (ANSWER.away), or left to its gate's order (null). Given before they come to the gate (once in, they go about their
+ * business and leave), never of raiders, who are fought (U14). Where their day's turn is passed (they come later today),
+ * its log's line of them is told again as answered, and for those asking to live in it so many of its newcomers. Kept
+ * with the place, out of its world's hash. Why not, in words; else null.
+ */
+export function answerGate(
+  world: World,
+  place: Place,
+  x: GateArrival,
+  answer: number | null,
+): string | null {
+  if (!gateAnswerable(x.kind)) return "Raiders are not asked at the gate: they are fought.";
+  if (answer !== null && answer !== ANSWER.in && answer !== ANSWER.away)
+    return "An answer is to let them in, to turn them away, or to leave them to the gate's order.";
+  if (place.t >= x.day * DAY + x.hour * HOUR)
+    return "They have come in already: they go on when their business is done.";
+  const key = gateKey(x),
+    was = place.answers?.get(key);
+  if ((was ?? null) === answer) return null;
+  if (answer === null) {
+    place.answers?.delete(key);
+    if (place.answers && !place.answers.size) delete place.answers;
+  } else (place.answers ??= new Map()).set(key, answer);
+  // (Their day's turn passed: their line was told then, by what was answered; told again by this answer.)
+  if (x.day * DAY <= place.t) {
+    const k = place.gates?.indexOf(gateLine(x)) ?? -1,
+      line =
+        k < 0
+          ? undefined
+          : place.log.find(
+              (y) => y.what === HAP.gate && y.a === k && Math.floor(y.t / DAY) === x.day,
+            );
+    if (line)
+      line.b =
+        (line.b & (GATE_TURNED - 1)) |
+        gateFlags(answer ?? undefined, gateShut(world, place) && GATE_ASKS.has(x.kind));
+    if (GATE_ASKS.has(x.kind)) {
+      if (was) oweBy(place, was, -x.count);
+      if (answer !== null) oweBy(place, answer, x.count);
+    }
+  }
+  return null;
 }
 
 /** One its land's count brought to live in it, turned away at its gate shut by order (P2): told a line a day, counted. */

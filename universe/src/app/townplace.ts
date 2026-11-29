@@ -39,6 +39,7 @@ import {
   type PlaceChronicle,
   type PlacePeopleSheet,
   type PlaceStocksSheet,
+  type PlaceVisit,
   type PlaceWorkSheet,
   type TownOffers,
   type VillagePlan,
@@ -53,7 +54,8 @@ import { barPins } from "../ui/people-bar.ts";
 import { PlaceInspector } from "../ui/place-inspect.ts";
 import type { PlaceLoading } from "../ui/place-loading.ts";
 import type { TownThing } from "../view/index.ts";
-import { PlaceBodies } from "../view/placefolk.ts";
+import { PLACED_SIZE, PlaceBodies } from "../view/placefolk.ts";
+import { GateFolk, type GateFolkPose } from "../view/gatefolk.ts";
 import { installWatch, type WatchFlow } from "./townwatch.ts";
 import { OVERLAY_SHADES, PlaceOverlayLayer, overlayColour, shadeOf } from "./townoverlay.ts";
 
@@ -142,6 +144,24 @@ export type PlaceFlow = {
   uiCost(): { ms: number; frames: number; loaded: number };
   /** The overlay as laid on the ground (the look tools): its lots laid, and where those on the screen stand. */
   overlaid(): { lots: number; spots: { i: number; x: number; y: number; shade: number }[] };
+  /**
+   * Those come to its gate as drawn (U11; the look tools): the parties told, how many are drawn now, where each drawn stands on
+   * the screen with its party's page, and what posing them cost the frames since last asked (ms, frames).
+   */
+  gateFolk(): {
+    visits: number;
+    drawn: number;
+    onScreen: { ref: string; x: number; y: number }[];
+    /** Where each drawn stands on the town's ground (metres from its square). */
+    where: { x: number; z: number }[];
+    ms: number;
+    frames: number;
+  };
+  /**
+   * The look tools: the next party told drawn as come to the gate a while ago (the view's only: the place is untouched); or,
+   * `on` false, its parties as its place tells them again.
+   */
+  gateFolkTry(on?: boolean): boolean;
 };
 
 /** The eye over a town entered (world units; as a life's: app/life.ts): a few homes across. */
@@ -230,6 +250,27 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     { passive: true },
   );
   hud.element.prepend(marks);
+  /**
+   * Those come to its gate, seen passing (U11: view/gatefolk.ts): its parties of the day, asked of its place at each day's
+   * turn and after an answer, never a frame; where each is drawn, reckoned each frame from their times; and what that costs.
+   */
+  let gate: GateFolk | null = null,
+    visitsDay = -1,
+    gateMs = 0,
+    gateFrames = 0,
+    gateDrawn = 0;
+  const gatePoses: GateFolkPose[] = [];
+  const askVisits = (): void => {
+    const ref = town,
+      mine = gate;
+    if (!ref || !mine) return;
+    void d.client.query<PlaceVisit[] | null>({ type: "place.visits", args: { ref } }).then(
+      (v) => {
+        if (town === ref && gate === mine && v) mine.set(v);
+      },
+      () => undefined,
+    );
+  };
   /** Who is chosen (their number in the place; null: no one), and the inspector's reading of what it shows. */
   let answered: number | null = null;
   let chosen: number | null = null,
@@ -396,6 +437,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     );
     body.frame = told;
     d.village.posed = body;
+    gate = new GateFolk(plan);
+    visitsDay = -1;
     const mine = body;
     stop = d.client.subscribe<PlaceFrame | null>(
       { type: "place.frame", args: { ref: town, ids: body.asked } },
@@ -406,6 +449,12 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
         if (!f) return void leave();
         told = mine.frame = f;
         const t0 = performance.now();
+        // (Its gate's parties asked again at each day's turn of its clock, U11.)
+        const day = Math.floor(f.t / 86_400);
+        if (day !== visitsDay) {
+          visitsDay = day;
+          askVisits();
+        }
         hud.time(f.t, pace, f.season);
         // (Entered: where each of them is, told. Its season said, and the loading screen let go.)
         // (Its people pinned on the people bar followed in full from the first frame: pins.)
@@ -470,6 +519,35 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     d.fill(fill);
   };
 
+  /**
+   * Those come to its gate drawn this frame where their times and its plan have them, at the moment its people are drawn
+   * at (U11: view/gatefolk.ts; nothing asked of its place). What it costs is kept for the look tools.
+   */
+  const gateFrame = (): void => {
+    if (!gate || !body) return;
+    const t0 = performance.now();
+    gateDrawn = gate.pose(body.drawnAt, gatePoses);
+    d.village.gateFolk(gatePoses, gateDrawn, PLACED_SIZE);
+    gateMs += performance.now() - t0;
+    gateFrames++;
+  };
+  /**
+   * The page of the party of one come to its gate within a fingertip of a tap (U11), nearer it than `within` (a distance
+   * squared: the nearest of its people's), else null.
+   */
+  const gateTap = (x: number, y: number, within = TAP_REACH * TAP_REACH): string | null => {
+    if (!gate || !gateDrawn) return null;
+    let best: string | null = null,
+      near = within;
+    for (const s of d.village.gateFolkOnScreen()) {
+      const far = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y);
+      if (far < near) {
+        near = far;
+        best = gate.told[s.visit]?.ref ?? null;
+      }
+    }
+    return best;
+  };
   /** Where a lot of the town is (metres from its square), the fields and the square too. */
   const lotPoint = (lot: number): { x: number; z: number } | null => {
     if (lot === PLACE_AT.square || lot === PLACE_AT.none) return { x: 0, z: 0 };
@@ -1050,6 +1128,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       if (!byHead) ordersLearned(type, args);
       noted(type, args, byHead);
       ordered();
+      // (A party answered: who comes in, and who is turned at the gate, drawn so. U11.)
+      if (type === "place.answer" || type === "place.gate") askVisits();
       return null;
     } catch (error) {
       return (error as Error).message;
@@ -1096,10 +1176,10 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
    */
   const ordersLearned = (type: string, args: Record<string, unknown>): void => {
     if (type === "place.prio") hud.lesson("prio");
-    if (PLACE_KEPT_ORDERS.has(type)) hud.lesson("hours");
+    if (PLACE_KEPT_ORDERS.has(type) && type !== "place.answer") hud.lesson("hours");
     if (type === "place.bill") hud.lesson("bills");
     if (type === "place.draft" && args.at !== null) hud.lesson("draft");
-    if (type === "place.gate") hud.lesson("gate");
+    if (type === "place.gate" || type === "place.answer") hud.lesson("gate");
     if (mode === "steward") hud.lesson("takeover");
   };
 
@@ -1139,6 +1219,9 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     if (hud.lens) hud.setLens(null);
     if (body && d.village.posed === body) d.village.posed = null;
     body = null;
+    gate = null;
+    gateDrawn = 0;
+    d.village.gateFolk(gatePoses, 0, PLACED_SIZE);
     told = null;
     pinsWere = [];
     awayRead = "";
@@ -1470,6 +1553,15 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
           person = q;
         }
       });
+      // (One come to its gate, U11: their party's page, the gate's opened on it; only where they stand nearer the tap
+      // than any of its people, so one passing beside the one meant never takes the tap from them. Found by the look
+      // on a phone, where a finger's reach is wide against figures so small.)
+      const party = gateTap(x, y, near);
+      if (party) {
+        if (mode === "watch" && !inspector.ref) eyeFirst = d.rig.view;
+        inspect(party);
+        return true;
+      }
       if (person) {
         // (Chosen: a ring at their feet, their name over them, their inspector open. In a town watched the eye goes with
         // them too, and stays.)
@@ -1500,6 +1592,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       // (Gone from the town, or another has taken its people up, a life lived or a body possessed: left.)
       if (d.scale() !== "village" || (body && d.village.posed !== body)) return void leave();
       watch.frame();
+      gateFrame();
       const t0 = performance.now();
       marked();
       bubbled_();
@@ -1565,6 +1658,35 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     },
     inspectHeight: (h) => inspector.setHeight(h),
     overlaid: () => ({ lots: d.village.tintCount, spots: d.village.tintSpots() }),
+    gateFolk: () => {
+      const v = gate?.told ?? [],
+        out = {
+          visits: v.length,
+          drawn: gateDrawn,
+          onScreen: d.village
+            .gateFolkOnScreen()
+            .map((s) => ({ ref: v[s.visit]?.ref ?? "", x: s.x, y: s.y })),
+          where: gatePoses.slice(0, gateDrawn).map((p) => ({ x: p.x, z: p.z })),
+          ms: gateMs,
+          frames: gateFrames,
+        };
+      gateMs = gateFrames = 0;
+      return out;
+    },
+    gateFolkTry: (on = true) => {
+      if (!on) {
+        askVisits();
+        return true;
+      }
+      const t = body?.drawnAt ?? told?.t ?? 0,
+        v = gate?.told.find((x) => x.until > t) ?? gate?.told[0];
+      if (!gate || !v) return false;
+      // (Come in a while ago, so they stand at their business now, still for a finger to find.)
+      const span = v.until - v.at,
+        at = t - Math.min(3600, span / 2);
+      gate.set([{ ...v, at, until: at + span }]);
+      return true;
+    },
     uiCost: () => {
       const out = { ms: uiMs, frames: uiFrames, loaded: entered, signs: { ...signMs } };
       uiMs = uiFrames = 0;

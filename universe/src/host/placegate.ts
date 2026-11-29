@@ -68,7 +68,42 @@ export type GateArrival = {
   readonly why: string;
   /** The event behind it (a migration, an envoy's, a raid) for its page; null: none kept. */
   readonly ref: string | null;
+  /**
+   * U11. A caravan's: the land it comes from (its cell), what it brings (its land's flows into the town's land last year, a
+   * caravan's share), and what it would take back (the town's land's flows into theirs, as much), each the most first, in
+   * units. Absent: not a caravan.
+   */
+  readonly land?: number;
+  readonly goods?: readonly GateGoods[];
+  readonly wants?: readonly GateGoods[];
 };
+/** So many units of a good (its place in GOODS). */
+export type GateGoods = { readonly good: number; readonly n: number };
+
+/** A line of the town's log of the gate (Place.gates): what, from where, why, and the event behind it. */
+export const gateLine = (x: GateArrival): string => `${x.kind}|${x.from}|${x.why}|${x.ref ?? ""}`;
+/** One party come to the gate, told apart from any other of its town's: its line and its day (U11). */
+export const gateKey = (x: GateArrival): string => `${gateLine(x)}#${x.day}`;
+/** Those who may be answered at the gate a party at a time (U11): all but raiders, who are fought, not asked (U14). */
+export const gateAnswerable = (kind: GateKind): boolean => kind !== "raiders";
+/**
+ * How long a party is in the town, from the hour it comes to the gate till it has gone (hours, est.: a market's half day
+ * for a caravan, an audience for an envoy, an hour or two asking at the square for those who would live in it); and one
+ * turned away at the gate, the walk to it and back.
+ */
+export const GATE_STAY_HOURS: Readonly<Record<GateKind, number>> = {
+  caravan: 6,
+  refugees: 2,
+  faithful: 2,
+  seekers: 2,
+  hungry: 2,
+  envoy: 4,
+  raiders: 0,
+  settlers: 2,
+};
+export const GATE_TURNED_HOURS = 1;
+/** The most kinds of goods a caravan's barter tells, each way. */
+const GOODS_TOLD = 4;
 
 const CACHE = new WeakMap<World, Map<string, { key: string; list: GateArrival[] }>>();
 
@@ -119,12 +154,26 @@ export function gateArrivals(
     const markets = marketsOf(world),
       lands = new Map<number, Map<number, number>>(),
       traded = hubOf(world, cell)?.ref === s.ref ? 1 : share;
+    // (And what its land sent each land: what a caravan of theirs would take back, U11.)
+    const sent = new Map<number, Map<number, number>>();
     for (const f of markets.flows) {
+      if (f.from === cell && f.to !== cell) {
+        let back = sent.get(f.to);
+        if (!back) sent.set(f.to, (back = new Map()));
+        back.set(f.good, (back.get(f.good) ?? 0) + f.count * traded);
+      }
       if (f.to !== cell || f.from === cell) continue;
       let goods = lands.get(f.from);
       if (!goods) lands.set(f.from, (goods = new Map()));
       goods.set(f.good, (goods.get(f.good) ?? 0) + f.count * traded);
     }
+    // (A caravan's share of a year's goods each way: one of its land's rounds.)
+    const round = (m: Map<number, number> | undefined): GateGoods[] =>
+      [...(m ?? new Map<number, number>()).entries()]
+        .map(([good, n]) => ({ good, n: n / CARAVANS_A_YEAR }))
+        .filter((x) => x.n > 0)
+        .sort((a, b) => b.n - a.n || a.good - b.good)
+        .slice(0, GOODS_TOLD);
     const ranked = [...lands.entries()]
       .map(([c, goods]) => ({ c, goods, n: [...goods.values()].reduce((a, b) => a + b, 0) }))
       .filter((x) => x.n >= 0.5)
@@ -150,6 +199,9 @@ export function gateArrivals(
           from,
           why: `bringing ${top.join(" and ")}`,
           ref: null,
+          land: x.c,
+          goods: round(x.goods),
+          wants: round(sent.get(x.c)),
         });
     }
     // Those its world moved into its land this year, at the town's share: by what drove them.

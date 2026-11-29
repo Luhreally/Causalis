@@ -3235,3 +3235,27 @@ body.placing:has(.page-window:not([hidden])) .place-chron {
     min-width: 34px;
   }
 }
+/* The gate answered (U11): a party's three answers, a fingertip each and wrapped rather than cut on a phone; the one given
+   marked; what each does under them, the one given in bold; a caravan's goods each a row of words. */
+.place-gate-answers {
+  gap: 6px;
+}
+.place-hud .place-gate-answer {
+  flex: 1 1 auto;
+  padding: 0 10px;
+}
+.place-hud .place-gate-answer[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px #b6ff9a inset;
+  font-weight: 700;
+}
+.place-gate-does li.on {
+  font-weight: 700;
+}
+.place-gate-good .place-row-what {
+  white-space: normal;
+}
+.place-hud .place-gate-why,
+.place-hud .place-gate-all {
+  margin: 6px 6px 0 0;
+  padding: 0 10px;
+}

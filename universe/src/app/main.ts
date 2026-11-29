@@ -1130,6 +1130,8 @@ type Exposed = {
     reframe(): void;
     uiCost(): { ms: number; frames: number };
     overlaid: PlaceFlow["overlaid"];
+    gateFolk: PlaceFlow["gateFolk"];
+    gateFolkTry: PlaceFlow["gateFolkTry"];
   };
   faunaNow?: () => {
     name: string;
@@ -10987,6 +10989,9 @@ async function runPlanetPage(): Promise<void> {
     reframe: () => placeFlow.reframe(),
     uiCost: () => placeFlow.uiCost(),
     overlaid: () => placeFlow.overlaid(),
+    // (Those come to its gate as drawn, U11.)
+    gateFolk: () => placeFlow.gateFolk(),
+    gateFolkTry: (on?: boolean) => placeFlow.gateFolkTry(on),
     peoples: () => village.peoplesDrawn(),
     personAt: (i: number) => (plan?.people[i] ? village.personAt(plan.people[i].ref) : null),
     state: () => ({

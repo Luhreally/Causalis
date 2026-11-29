@@ -297,6 +297,10 @@ export class PlaceBodies implements PosedHook {
     this.now = t;
     return t;
   }
+  /** The town's moment its people were last drawn at (its clock's seconds): those come to its gate are drawn at it too. */
+  get drawnAt(): number {
+    return this.now;
+  }
 
   /** Where one stands at a lot, the square or the fields: about it, each in a spot of their own. */
   spot(i: number, lot: number): Point {
