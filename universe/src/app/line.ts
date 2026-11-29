@@ -3,11 +3,12 @@
 // from a line of the tree of life (Live this line), it holds the world's clock where it stands, puts the god game's chrome
 // and scenes away, and plays the world's own first seas (the genesis's drop: view/drop.ts) with one cell of them held by
 // the stick (view/drop-held.ts). What the cell can do is read off its world (view/line.ts); which daughter it lives on in
-// is the player's to choose at each division; the deep clock goes on by what the line gathers, and each step of the dawn
-// opens no earlier than the world's own date for it. Wake puts everything back as it was, the clock let go from the
-// moment it was held: nothing of the world has moved, and its hash is the same (the line is kept beside it in
-// readings.saga, never hashed: host/saga.ts). A guide is built in (ui/line-guide.ts): a welcome, lessons that tick
-// themselves off, Show me, a ? on each panel, and What now?.
+// is the player's to choose at each division; the line goes on by what it does, never by waiting (the owner, 2026-11-28):
+// each stage a few steps, each step a few goals (view/line-goals.ts), and a step met is the world's dawn come to it at
+// once. Wake puts everything back as it was, the clock let go from the moment it was held: nothing of the world has
+// moved, and its hash is the same (the line is kept beside it in readings.saga, never hashed: host/saga.ts).
+// A guide is built in (ui/line-guide.ts): a welcome, lessons that tick themselves off, Show me, a ? on each
+// panel, and What now?.
 import "./line.css";
 import type { GenesisPlan, HostClient, PageModel } from "../bridge/index.ts";
 import { MicroScene, type OrbitRig, type Stage } from "../render/index.ts";
@@ -31,9 +32,12 @@ import { cellPicture } from "../ui/line-cell.ts";
 import { beastPicture } from "../ui/line-beast.ts";
 import { LinePages, fact, para, type LinePage } from "../ui/line-pages.ts";
 import {
+  FIELD_H,
   FIELD_W,
   STEP,
   arise,
+  born,
+  gap,
   newDrop,
   roundDrop,
   roundOf,
@@ -55,12 +59,35 @@ import {
   type DropHand,
 } from "../view/drop-held.ts";
 import {
-  GENERATIONS,
+  allMet,
+  bandGoals,
+  bodyChapters,
+  bodyDare,
+  bodyGoals,
+  bodyHap,
+  cellDare,
+  cellGoals,
+  cellHap,
+  cellStepAt,
+  cellSteps,
+  chapterAt,
+  countWords,
+  have,
+  met,
+  realmGoals,
+  starsGoals,
+  through as goalsThrough,
+  type CellStep,
+  type Chapter,
+  type Dare,
+  type Goal,
+  type Tally,
+} from "../view/line-goals.ts";
+import {
   cellDone,
   cellGates,
   cellOffers,
   cellSpan,
-  clockOn,
   daughtersOf,
   firstTraits,
   lineAt,
@@ -73,6 +100,7 @@ import {
   whatNow,
   PARTS,
   partEffects,
+  partsAllowed,
   lightAt,
   type PartId,
   type Daughter,
@@ -164,6 +192,30 @@ type SagaData = {
     sprouted: boolean;
     taught: boolean;
   } | null;
+  /**
+   * The step the line is earning (2026-11-28, the owner's "it depends on certain levels of progressions to proceed"): of
+   * its stage, its place among the stage's steps, its goals and what has been done toward them since it began; and this
+   * generation's own dare and happening (view/line-goals.ts). Absent on a saga kept before: drawn again from its clock.
+   */
+  goal?: GoalState;
+  /** What the hand has done ruling its realm (the realm's goals: words given, of which kinds, years ruled). */
+  ruled?: { words: number; kinds: string[]; years: number };
+};
+
+type GoalState = {
+  stage: "cell" | "body" | "band";
+  step: number;
+  goals: Goal[];
+  tally: Tally;
+  gen: {
+    n: number;
+    dare: Dare;
+    hap: string;
+    words: string;
+    tally: Tally;
+    met: boolean;
+    missed: boolean;
+  } | null;
 };
 
 /** The drop's ways, by the step of the dawn each arises at (as the genesis has them). */
@@ -245,7 +297,23 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     /** The star picked on the map of its stars (null: none). */
     pickedStar: string | null = null,
     /** A land the look tools point the story at (none: the band's, or the cradle). */
-    storyCell: number | undefined;
+    storyCell: number | undefined,
+    /** The goals' counting (view/line-goals.ts): cells taken in when last looked, where the cell held was, where it was
+     * born, whether a hunter was on it, a generation's happening under way (its end on the drop's clock, what it changed). */
+    engulfSeen = 0,
+    lastAt: { x: number; y: number } | null = null,
+    bornAt: { x: number; y: number } | null = null,
+    chased = false,
+    hapUntil = 0,
+    hapBase: { food: number; light: number } | null = null,
+    /** Of the body: its meals, kills and calls when last looked, where it was born this generation, chased. */
+    mealsSeen = 0,
+    killsSeen = 0,
+    callsSeen = 0,
+    bodyBorn: { x: number; z: number } | null = null,
+    bodyChased = false,
+    /** Seconds the body has lived this generation without a hunter about it (one is sent where its goal is to escape). */
+    calmFor = 0;
   const noises = new LineSound(d.sound);
   /** How everything stood as the mode was entered, to be put back as it was on waking. */
   let was: {
@@ -269,6 +337,241 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       plan?.drop?.light ?? 1,
     );
   const speedOf = (t: Traits) => swimSpeed(t, facts ?? { liquid: "water" });
+
+  // —— Its way on, earned (view/line-goals.ts): the step it is earning, its goals, the generation's dare and happening ———
+
+  /** The cell's steps on its world (which its world allows does not hang on the clock). */
+  const stepsNow = (): CellStep[] => cellSteps(rungs, gatesNow(0));
+  /** Whether a hunting cell of the drop, arisen, could take the line's cell in now. */
+  const huntersNow = (): boolean =>
+    !!drop &&
+    !!traits &&
+    drop.kinds.some((k, i) => k.way === "hunter" && drop!.risen[i] && traits!.size < k.size * 0.5);
+  const cellCtx = () => ({
+    digest: saga?.digest ?? "",
+    saga: sagaId,
+    size: traits?.size ?? 2,
+    light: !!traits?.light,
+    nucleus: !!traits?.nucleus,
+    hunters: huntersNow(),
+    soil: drop?.habitat === "soil",
+    vent: !!drop?.grain,
+    parts: !!facts && partsAllowed(facts).some((p) => (traits?.parts?.[p] ?? 0) < 2),
+  });
+  const cellGoalState = (i: number): GoalState => {
+    const st = stepsNow()[i];
+    return {
+      stage: "cell",
+      step: i,
+      goals: st ? cellGoals(st, i, cellCtx()) : [],
+      tally: {},
+      gen: null,
+    };
+  };
+  const count = (t: Tally | undefined, id: string, n = 1) => {
+    if (t && n > 0) t[id] = (t[id] ?? 0) + n;
+  };
+  /** A moment that marks a step earned: its name, and when. */
+  const stepUp = (title: string, words: string) => {
+    const banner = el("div", "line-step-up");
+    banner.append(el("strong", "", title), el("br"), el("span", "", words));
+    hud.element.append(banner);
+    window.setTimeout(() => banner.remove(), 3200);
+  };
+  /** The goals as the top's checklist shows them, the generation's dare last. */
+  const chipsOf = (goals: readonly Goal[], t: Readonly<Tally>, gen: GoalState["gen"] = null) => [
+    ...goals.map((g) => ({
+      icon: g.icon,
+      text: met(g, t) || g.need === 1 ? shortOf(g) : chipCount(g, t),
+      done: met(g, t),
+      title: `${g.words}: ${countWords(g, t)}`,
+    })),
+    ...(gen
+      ? [
+          {
+            icon: "🎲",
+            text: gen.met
+              ? "dare"
+              : gen.dare.need === 1
+                ? (SHORT[gen.dare.id] ?? "dare")
+                : chipCount(gen.dare, gen.tally),
+            done: gen.met,
+            dare: true,
+            missed: gen.missed,
+            title: `This generation's dare: ${gen.dare.words}${gen.met ? " (met)" : gen.missed ? " (missed)" : ""}`,
+          },
+        ]
+      : []),
+  ];
+  /** The bar's words: the step earned toward, how many of its goals are met, the next to meet. */
+  const goalLine = (name: string, g: Pick<GoalState, "goals" | "tally">) => {
+    const n = g.goals.filter((x) => met(x, g.tally)).length,
+      next = g.goals.find((x) => !met(x, g.tally));
+    return next ? `🎯 ${name} · ${n}/${g.goals.length}: ${next.words} ›` : `✨ ${name}: earned`;
+  };
+  /** The generation's own: its happening in the drop (the drop's food or light changed a while, or lives come in) and its dare. */
+  const cellGen = () => {
+    const g = saga?.goal;
+    if (!g || g.stage !== "cell" || !saga || !drop || !hand) return;
+    const n = saga.gens.length;
+    if (g.gen?.n === n) return;
+    endHap();
+    const o = cellCtx(),
+      hap = cellHap(saga.digest, sagaId, n, o),
+      dare = cellDare(saga.digest, sagaId, n, hap, o);
+    g.gen = { n, dare, hap: hap.id, words: hap.words, tally: {}, met: false, missed: false };
+    const c = heldCell(drop, hand);
+    bornAt = c ? { x: c.x, y: c.y } : null;
+    if (hap.secs) {
+      hapBase = { food: drop.food, light: drop.light };
+      hapUntil = drop.t + hap.secs;
+      if (hap.id === "bloom") drop.food *= 2.2;
+      if (hap.id === "lean") drop.food *= 0.4;
+      if (hap.id === "cloud") drop.light *= 0.35;
+    }
+    if (c && hap.id === "hunter") driftIn("hunter", c, n);
+    if (c && hap.id === "swarm") driftIn("swarm", c, n);
+    if (hap.words)
+      hud.say(`${hap.words}. Dare: ${dare.words}`, hap.id !== "lean" && hap.id !== "hunter");
+    else if (n > 0) hud.say(`Generation ${n + 1}'s dare: ${dare.words}`);
+  };
+  /** Lives come in from the water beyond, some way off, as lives drift in: a hunter that could take it, or small cells. */
+  const driftIn = (what: "hunter" | "swarm", c: { x: number; y: number }, n: number) => {
+    if (!drop || !traits) return false;
+    const k =
+      what === "hunter"
+        ? drop.kinds.findIndex(
+            (x, i) => x.way === "hunter" && drop!.risen[i] && traits!.size < x.size * 0.5,
+          )
+        : drop.kinds.findIndex((x, i) => drop!.risen[i] && x.size < traits!.size * 0.4);
+    const many = what === "hunter" ? 1 : 6;
+    for (let i = 0; k >= 0 && i < many && drop.cells.length < 240; i++) {
+      const a = (i / many) * Math.PI * 2 + n,
+        r = what === "hunter" ? 40 : 22 + 4 * i,
+        x = (((c.x + Math.cos(a) * r) % FIELD_W) + FIELD_W) % FIELD_W,
+        y = Math.max(1, Math.min(FIELD_H - 1, c.y + Math.sin(a) * r * 0.5));
+      drop.cells.push(born(drop, k, null, x, y));
+    }
+    return k >= 0;
+  };
+  const endHap = () => {
+    if (hapBase && drop) {
+      drop.food = hapBase.food;
+      drop.light = hapBase.light;
+    }
+    hapBase = null;
+  };
+  /** The goals of a cell's step counted for a frame, the step earned when they are all met, a dare met or missed. */
+  const cellCount = (c: { x: number; y: number }, ate: number, secs: number) => {
+    const g = saga?.goal;
+    if (!g || g.stage !== "cell" || !drop || !hand || !traits || ended) return;
+    const gen = g.gen;
+    count(g.tally, "eat", ate);
+    count(gen?.tally, "eat", ate);
+    if (drop.habitat !== "soil" && c.y < FIELD_H / 3) count(g.tally, "lit", ate);
+    if (drop.habitat !== "soil" && c.y < FIELD_H / 4) g.tally.rise = 1;
+    if (hand.dart > 0 && gen && gen.dare.id === "clean" && !gen.met && !gen.missed) {
+      gen.missed = true;
+      hud.say("Dare missed: you darted. A new one comes with your next generation", false);
+    }
+    if (gen?.dare.id === "clean" && !gen.missed) count(gen.tally, "clean", ate);
+    const took = hand.engulfed - engulfSeen;
+    engulfSeen = hand.engulfed;
+    count(g.tally, "engulf", took);
+    count(gen?.tally, "engulf", took);
+    if (hand.bask && traits.light) {
+      count(g.tally, "bask", secs);
+      count(gen?.tally, "bask", secs);
+    }
+    if (lastAt) {
+      const step = Math.hypot(gap(lastAt.x, c.x, FIELD_W), c.y - lastAt.y);
+      if (step < 20) count(g.tally, "roam", step);
+    }
+    lastAt = { x: c.x, y: c.y };
+    if (gen && bornAt)
+      gen.tally.roam = Math.max(
+        gen.tally.roam ?? 0,
+        Math.hypot(gap(bornAt.x, c.x, FIELD_W), c.y - bornAt.y),
+      );
+    // (Escaped: a hunter that could take it was on it, and it got clear of its sensing, alive.)
+    const near = threatOf(drop, heldCell(drop, hand)!);
+    if (near !== null && near < 30) {
+      chased = true;
+      calmFor = 0;
+    } else if (chased && near === null) {
+      chased = false;
+      count(g.tally, "flee");
+      count(gen?.tally, "flee");
+      noises.play("pop");
+      hud.say("You got clear of the hunter!");
+    } else calmFor += secs;
+    // (A goal to escape a hunter, and none has come in a while: one drifts in, as hunters do.)
+    if (
+      calmFor > 40 &&
+      (g.goals.some((x) => x.id === "flee" && !met(x, g.tally)) ||
+        (gen?.dare.id === "flee" && !gen.met)) &&
+      driftIn("hunter", c, Math.floor(drop.t))
+    ) {
+      calmFor = 0;
+      hud.say("A hunting cell drifts in: get clear of it!", false);
+    }
+    // (Outgrown every hunter of its drop: none can take it in now, and that is escape enough.)
+    if (g.goals.some((x) => x.id === "flee" && !met(x, g.tally)) && !huntersNow()) {
+      count(g.tally, "flee");
+      hud.say("You have outgrown the hunting cells: none of them can take you in now");
+    }
+    // (States, not counts: its size now, what it has taken up.)
+    g.tally.grow = traits.size;
+    g.tally.nucleus = traits.nucleus ? 1 : 0;
+    g.tally.together = traits.together ? 1 : 0;
+    // (The generation's dare: met, a meal's worth given; it counts toward a step's own dare goal.)
+    if (gen && !gen.met && !gen.missed && (gen.tally[gen.dare.id] ?? 0) >= gen.dare.need) {
+      gen.met = true;
+      count(g.tally, "dare");
+      const cell = heldCell(drop, hand);
+      if (cell) cell.energy += 0.35 * worth(traits.size);
+      noises.play("grow");
+      hud.pop();
+      hud.say(`🎲 Dare met: ${gen.dare.words}. A meal's worth for it`);
+      guide.did("dare");
+    }
+    if (!choosing && allMet(g.goals, g.tally)) earnStep();
+  };
+  /**
+   * A step earned: the line's clock come to its date at once (the deep past is generated, not waited for), what arose
+   * then risen in the drop, the next step's goals drawn; the last, the first bodies, ends the cell's stage.
+   */
+  const earnStep = () => {
+    const g = saga?.goal;
+    if (!g || !saga || !drop || !traits) return;
+    const steps = stepsNow(),
+      st = steps[g.step];
+    if (!st) return;
+    const before = my;
+    my = Math.min(my, st.at);
+    saga.my = my;
+    for (const r of rungs)
+      if (r.at < before && r.at >= my) {
+        const way = ARISING.find(([, id]) => id === r.id)?.[0];
+        if (way && kindOf(way) >= 0) arise(drop, kindOf(way));
+      }
+    noises.play("rise");
+    hud.pop();
+    stepUp(
+      `✨ ${st.name}`,
+      `${myWords(st.at)[0]!.toUpperCase()}${myWords(st.at).slice(1)}: earned`,
+    );
+    guide.did("goals");
+    saga.goal =
+      g.step + 1 < steps.length
+        ? cellGoalState(g.step + 1)
+        : { ...g, step: steps.length, goals: [] };
+    if (saga.goal.gen === null) saga.goal.gen = g.gen;
+    void keepSaga();
+    done = cellDone(my, rungs, traits);
+    if (done) return void window.setTimeout(() => on && !living && stageDone(), 1400);
+    hud.say(`${st.name}, ${myWords(st.at)}. ${st.brings}`);
+  };
 
   // —— The god game put away, and back ——————————————————————————————————————————————————————————————————————————————
 
@@ -437,6 +740,20 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     ateSeen = 0;
     across = 0;
     played = 0;
+    // (Its way on: the step it earns, drawn again from its clock where a saga kept before has none.)
+    hapBase = null;
+    engulfSeen = 0;
+    lastAt = null;
+    chased = false;
+    calmFor = 0;
+    if (saga.stage === "cell") {
+      if (saga.goal?.stage !== "cell") {
+        const steps = stepsNow();
+        saga.goal = cellGoalState(Math.min(steps.length - 1, cellStepAt(steps, my)));
+      }
+      saga.goal.gen = null;
+      cellGen();
+    }
     if (drop && guide.first(`supply`))
       hud.say(
         drop.grain
@@ -555,7 +872,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         "",
         mated
           ? `You and your mate: ${ds.length} young`
-          : `Your cell divides in ${ds.length === 3 ? "three" : "two"}`,
+          : `Your cell divides in ${["two", "three", "four"][ds.length - 2] ?? ds.length}`,
       ),
       q,
     );
@@ -587,6 +904,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           "line-daughter-nums",
           `${t.size.toFixed(1)} µm across · ${speedOf(t).toFixed(1)} µm a second`,
         ),
+        ...helpsWith(dt),
         ...dt.reasons.map((r) => el("span", "line-daughter-why", r)),
       );
       b.onclick = () => pick(i);
@@ -603,6 +921,20 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     );
     layer(box);
   };
+  /** Which of the step's goals not yet met a daughter would bring on: said on its card. */
+  const helpsWith = (dt: Daughter): HTMLElement[] => {
+    const g = saga?.goal;
+    if (!g || g.stage !== "cell" || !traits) return [];
+    const open = (id: string) => g.goals.some((x) => x.id === id && !met(x, g.tally)),
+      out: string[] = [];
+    if (open("grow") && dt.traits.size > traits.size) out.push("larger");
+    if (open("part") && dt.part?.gained) out.push("a new part");
+    if (open("nucleus") && dt.took === "nucleus") out.push("a nucleus");
+    if (open("together") && dt.took === "together") out.push("cells together");
+    return out.length
+      ? [el("span", "line-daughter-goal", `🎯 Toward your next step: ${andWords(out)}`)]
+      : [];
+  };
   const pick = (i: number) => {
     if (!choosing || !drop || !hand || !saga) return;
     const ds = choosing,
@@ -614,6 +946,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       reasons: chosen.reasons,
       ...(hand.mated ? { mated: true } : {}),
     });
+    // (Toward the step's goals: a part grown, a mating.)
+    const g = saga.goal?.stage === "cell" ? saga.goal : null;
+    if (chosen.part?.gained) count(g?.tally, "part");
+    if (hand.mated) count(g?.tally, "mate");
     const next = divideHeld(
       drop,
       hand,
@@ -640,9 +976,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             ? "Your line's cells stay together now: many as one"
             : `Generation ${saga.gens.length + 1}: ${chosen.reasons[0]!.split(":")[0]!.toLowerCase()}`,
     );
+    // (A new generation: its own dare, and what befalls its drop.)
+    window.setTimeout(() => on && !living && !leading && cellGen(), 1800);
     void keepSaga();
-    done = cellDone(my, rungs, traits);
-    if (done) stageDone();
   };
 
   /** The cell held is gone: taken, or starved. The line goes on in one of its own. */
@@ -686,6 +1022,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (goes) clearAbout(drop, goes.x, goes.y, ["hunter"]);
     wasFull = false;
     ateSeen = 0;
+    engulfSeen = 0;
+    lastAt = null;
+    chased = false;
+    calmFor = 0;
     ended = false;
     layer(null);
     hud.say("You go on as one of your line");
@@ -735,6 +1075,15 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     leading = true;
     taught = false;
     bandSeen = band.band!.people.length;
+    // (Its way on: what a band that settles has done, before its land may be taught to sow.)
+    if (saga)
+      saga.goal = {
+        stage: "band",
+        step: 0,
+        goals: bandGoals(land.grain && !land.sows),
+        tally: {},
+        gen: null,
+      };
     ended = false;
     told = "";
     guide.stage = "band";
@@ -770,8 +1119,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!paused) {
       const press = hud.takePressed()[0];
       if (press !== undefined) {
-        const r = band.act(press);
-        if (r === "sow") sowCard();
+        const r = band.act(press),
+          g = saga?.goal?.stage === "band" ? saga.goal : null,
+          left = g ? g.goals.filter((x) => x.id !== "sprout" && !met(x, g.tally)) : [];
+        if (r === "sow" && left.length)
+          hud.say(`Before your land can sow: ${andWords(left.map((x) => bare(x.words)))}`, false);
+        else if (r === "sow") sowCard();
         else {
           if (r.good && /hunters go/.test(r.words)) guide.did("hunt");
           hud.say(r.words, r.good);
@@ -787,6 +1140,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (news.length) {
       const last = news.at(-1)!;
       hud.say(last, !/died/.test(last));
+      if (saga?.goal?.stage === "band")
+        count(saga.goal.tally, "hunt", news.filter((x) => /ran down/.test(x)).length);
       if (/child is born/.test(last)) {
         hud.pop();
         noises.play("grow");
@@ -820,24 +1175,40 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         sprouted: !!l.sprouted,
         taught,
       };
+    // (Its goals: a kill brought home is counted as it is told; a child, the seed and its coming up are read off the band.)
+    const g = saga?.goal?.stage === "band" ? saga.goal : null;
+    if (g) {
+      g.tally.born = l.born;
+      g.tally.seed = l.seed.length ? 1 : 0;
+      g.tally.sprout = l.sprouted ? 1 : 0;
+    }
+    const ready = !g || allMet(g.goals, g.tally);
     hud.head(
       `The ${band.info.people} · your band`,
       band.info.land,
-      taught
-        ? 1
-        : l.sprouted
-          ? 0.85
-          : Math.min(0.8, (b.people.length - bandSeen) / Math.max(1, l.most - bandSeen)),
+      taught ? 1 : g ? goalsThrough(g.goals, g.tally) * 0.95 : 0,
       taught
         ? storyWorld?.village
           ? `Its first village has come: ${storyWorld.village.name}. 📜 See your line's story`
           : "Your land sows: its first village comes in its turn"
-        : l.sprouted
-          ? "Next: teach your land to sow"
-          : "Next: a band well fed, and the seed it drops come up",
+        : g && !ready
+          ? goalLine("Sowing", g)
+          : l.sprouted
+            ? "✨ Earned: 🌱 Sow, and teach your land to sow"
+            : "Your band forages on",
     );
+    hud.goals(g && !taught ? chipsOf(g.goals, g.tally) : []);
     hud.cell(st.words, st.full);
-    hud.offers(band.offers());
+    // (Sow only once its goals are met: before, it says what is left.)
+    const offers = band.offers(),
+      left = g ? g.goals.filter((x) => !met(x, g.tally)) : [];
+    if (offers[3] && left.length && offers[3].label === "Sow")
+      offers[3] = {
+        ...offers[3],
+        can: false,
+        words: `First: ${andWords(left.map((x) => bare(x.words)))}`,
+      };
+    hud.offers(offers);
     hud.health(1, 0);
     hud.hintWords(moved ? "" : "Drag here to look about");
   };
@@ -952,7 +1323,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       : null;
     layer(null);
     // (At the stars, the guide's lessons are its: choose where a ship goes, see it come down, settle worlds.)
-    if (at === "story:stars" && storyStars?.realm && !storyStars.wants.length)
+    if (at === "story:stars" && storyStars?.realm && !storyStars.wants.length && realmMet())
       guide.stage = "stars";
     openPage(at);
   };
@@ -1316,6 +1687,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       };
       noises.play("pop");
       guide.did("rule");
+      const r = (saga.ruled ??= { words: 0, kinds: [], years: 0 });
+      r.words++;
+      const kind = ch.kind === "peace" ? "fight" : ch.kind;
+      if (!r.kinds.includes(kind)) r.kinds.push(kind);
     }
     hud.say(
       ok ? `Done: ${ch.label}.` : `It was turned back: ${(r as { error?: string }).error ?? ""}`,
@@ -1336,7 +1711,35 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     const words = yearWords(was.tally, now.tally),
       went = yearWent(was.tally, now.tally);
     saga.realm = { ...saga.realm!, said: null, last: words };
+    const ruled = (saga.ruled ??= { words: 0, kinds: [], years: 0 }),
+      before = realmMet();
+    ruled.years++;
     void keepSaga();
+    // (The realm's goals met this year: it looks to the stars, the stage's own payoff.)
+    if (!before && realmMet()) {
+      noises.play("rise");
+      layer(
+        payoff(
+          `${now.name} looks to the stars`,
+          null,
+          [
+            ["Years ruled", `${ruled.years}`],
+            ["Words given", `${ruled.words}, of ${ruled.kinds.length} kinds`],
+            ["Its people", now.tally.people.toLocaleString("en")],
+            ["Your line", `the people of ${now.name}`],
+          ],
+          [
+            "Your realm is yours to steer: its stars are open to you. Its ships sail when it has a station, habitats, a drive and machines to spare; choose where they go.",
+          ],
+          [
+            key("Its council", () => void openStory("story:year"), true),
+            key("🌌 Its stars", () => void openStory("story:stars")),
+          ],
+          "help:stars",
+        ),
+      );
+      return;
+    }
     noises.play(went === "grew" ? "grow" : went === "fell" ? "loss" : "pop");
     layer(
       payoff(
@@ -1402,6 +1805,103 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   const ashoreAt = () => rungAt("ashore");
   const isSea = (way: string) =>
     ["sea swimmer", "sea crawler", "burrower", "drifter"].includes(way);
+  /** The body's chapters on its world: its first bodies to now, by the dawn's last steps and its deep ages. */
+  const chaptersNow = (): Chapter[] => bodyChapters(rungs, bodiesAt(), plan?.ages ?? []);
+  const bodyCtx = (sea: boolean) => {
+    const acts = beast?.offers() ?? [];
+    return {
+      digest: saga?.digest ?? "",
+      saga: sagaId,
+      hunted: (beast?.hunted().by.length ?? 0) > 0,
+      hunts: acts.some((o) => o.label === "Spring"),
+      calls: acts.some((o) => o.label === "Call"),
+      sea,
+    };
+  };
+  const bodyGoalState = (i: number, sea: boolean): GoalState => ({
+    stage: "body",
+    step: i,
+    goals: i < chaptersNow().length ? bodyGoals(i, bodyCtx(sea)) : [],
+    tally: {},
+    gen: null,
+  });
+  /** A generation of the body's own: its season (food thick or thin, a hunter about) and its dare. */
+  const bodyGen = (sea: boolean) => {
+    const g = saga?.goal;
+    if (!g || g.stage !== "body" || !saga || !beast) return;
+    const n = saga.bodies?.length ?? 1,
+      o = bodyCtx(sea),
+      hap = bodyHap(saga.digest, sagaId, n - 1, o),
+      dare = bodyDare(saga.digest, sagaId, n - 1, hap, o);
+    g.gen = { n, dare, hap: hap.id, words: hap.words, tally: {}, met: false, missed: false };
+    if (hap.id !== "calm") beast.happen(hap.id);
+    const st = beast.strip();
+    bodyBorn = st ? { x: st.x, z: st.z } : null;
+    mealsSeen = st?.ate ?? 0;
+    killsSeen = st?.killed ?? 0;
+    callsSeen = st?.called ?? 0;
+    bodyChased = false;
+    calmFor = 0;
+    if (hap.words) hud.say(`${hap.words}. Dare: ${dare.words}`, hap.id === "plenty");
+  };
+  /** The body's goals counted for a frame: meals, prey, calls, how far it went, a hunter got clear of; a dare met. */
+  const bodyCount = (dt: number) => {
+    const g = saga?.goal;
+    if (!g || g.stage !== "body" || !beast || ended) return;
+    const st = beast.strip();
+    if (!st) return;
+    const gen = g.gen,
+      meals = st.ate - mealsSeen,
+      kills = st.killed - killsSeen,
+      calls = st.called - callsSeen;
+    mealsSeen = st.ate;
+    killsSeen = st.killed;
+    callsSeen = st.called;
+    for (const t of [g.tally, gen?.tally]) {
+      count(t, "meals", meals);
+      count(t, "kill", kills);
+      count(t, "call", calls);
+    }
+    if (bodyBorn) {
+      const far = Math.hypot(st.x - bodyBorn.x, st.z - bodyBorn.z);
+      g.tally.range = Math.max(g.tally.range ?? 0, far);
+      if (gen) gen.tally.range = Math.max(gen.tally.range ?? 0, far);
+    }
+    const now = beast.chased();
+    if (now) {
+      bodyChased = true;
+      calmFor = 0;
+    } else if (bodyChased) {
+      bodyChased = false;
+      count(g.tally, "escape");
+      count(gen?.tally, "escape");
+      noises.play("pop");
+      hud.say("You got away!");
+    } else calmFor += dt;
+    // (A goal to escape a hunter, and none has come in a while: one comes, as hunters range.)
+    const wantsEscape =
+      g.goals.some((x) => x.id === "escape" && !met(x, g.tally)) ||
+      (gen?.dare.id === "escape" && !gen.met);
+    if (wantsEscape && calmFor > 30) {
+      calmFor = 0;
+      if (beast.happen("hunter")) hud.say("A hunter has your scent: get away from it!", false);
+      else if (!beast.hunted().by.length) {
+        // (Nothing about it hunts its kind any more: there is nothing to escape, and it is counted so.)
+        count(g.tally, "escape");
+        count(gen?.tally, "escape");
+        hud.say("Nothing about you hunts your kind now");
+      }
+    }
+    if (gen && !gen.met && (gen.tally[gen.dare.id] ?? 0) >= gen.dare.need) {
+      gen.met = true;
+      count(g.tally, "dare");
+      beast.boost(0.25);
+      noises.play("grow");
+      hud.pop();
+      hud.say(`🎲 Dare met: ${gen.dare.words}. Fed for it`);
+      guide.did("dare");
+    }
+  };
   /** The bodies, or the young, to choose among: each what it is, why, and what its world's physics allow it. */
   const bodyPicker = (
     title: string,
@@ -1500,13 +2000,20 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (micro) micro.visible = false;
     // (The sea's ages seen from within the water: the drop's own backdrop, blue-green.)
     document.body.dataset.scale = sea ? "micro" : "ground";
-    const why = beast.begin(plan, b, my, swimmers);
+    // (Each generation its own meadow of its age: the same land and its kinds, never the same day twice.)
+    const why = beast.begin(plan, b, my, swimmers, Math.max(0, (saga.bodies?.length ?? 1) - 1));
     ateSeen = 0;
     wasFull = false;
     living = !why;
     ended = false;
     told = "";
     turnMs = performance.now() - t0;
+    // (Its way on: the chapter it earns, drawn from its clock where none is kept; this generation's own dare and season.)
+    if (!why) {
+      if (saga.goal?.stage !== "body") saga.goal = bodyGoalState(chapterAt(chaptersNow(), my), sea);
+      saga.goal.gen = null;
+      bodyGen(sea);
+    }
     if (why)
       layer(
         card(
@@ -1543,38 +2050,60 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     offered = list;
     bodyPicker(
       "Young of your own",
-      "Choose the one your line goes on in. Each is one change from its mother, and its world's physics allow it; the age between passes by itself, your line bred on by what suits its way best.",
+      (() => {
+        const g = saga?.goal?.stage === "body" ? saga.goal : null,
+          ch = g ? chaptersNow()[g.step] : undefined,
+          left = g ? g.goals.filter((x) => !met(x, g.tally)) : [];
+        const base =
+          "Choose the one your line goes on in. Each is one change from its mother, and its world's physics allow it.";
+        return ch && !left.length
+          ? `${base} ✨ This age is earned: the one you choose carries your line on to ${ch.name.replace(/^The /, "the ")}, the years between bred on by themselves.`
+          : `${base} Your line stays in this age until its goals are met: ${andWords(left.map((x) => bare(x.words)))}.`;
+      })(),
       list,
       "help:young",
       (i) => void goOnIn(i),
     );
   };
-  /** The line on in the young chosen: bred on through the age between (off the screen), into the next age's world. */
+  /**
+   * The line on in the young chosen. Its chapter's goals all met: bred on through the ages between (off the screen) into
+   * the next chapter's world, at once. Not yet: the young is the next generation in the same age, its goals still to meet.
+   */
   const goOnIn = async (i: number) => {
     const y = offered?.[i];
     if (!y || !saga) return;
     layer(null);
+    const g = saga.goal?.stage === "body" ? saga.goal : null,
+      chs = chaptersNow(),
+      ch = g ? chs[g.step] : undefined,
+      earned = !!g && !!ch && allMet(g.goals, g.tally);
     const t0 = performance.now(),
-      to = Math.max(0, my - AGE_STEP),
-      bred = await d.client.query<{
-        died: null | { name: string; ref: string };
-        line: LineBody | null;
-      }>({
-        type: "line.bred",
-        args: {
-          genome: y.genome,
-          way: y.way,
-          my,
-          to,
-          digest: saga.digest,
-          saga: sagaId,
-          gen: 1000 + (saga.bodies?.length ?? 0),
-        },
-      });
+      to = earned ? Math.max(0, Math.min(my, ch!.to)) : my,
+      bred: { died: null | { name: string; ref: string }; line: LineBody | null } =
+        to < my
+          ? await d.client.query({
+              type: "line.bred",
+              args: {
+                genome: y.genome,
+                way: y.way,
+                my,
+                to,
+                digest: saga.digest,
+                saga: sagaId,
+                gen: 1000 + (saga.bodies?.length ?? 0),
+              },
+            })
+          : { died: null, line: null };
     offered = null;
     askMs = performance.now() - t0;
     const t1 = performance.now(),
       next = bred.line ?? y;
+    if (earned && ch) {
+      // (The chapter earned: the next drawn when its world is entered, its goals of what can be done there.)
+      saga.goal = undefined;
+      noises.play("rise");
+      stepUp(`✨ ${ch.name}`, `${myWords(to)[0]!.toUpperCase()}${myWords(to).slice(1)}: earned`);
+    }
     my = to;
     saga.my = my;
     saga.body = next;
@@ -1619,10 +2148,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     }
     startBody();
     turnMs = performance.now() - t1;
+    const left = saga.goal?.goals.filter((x) => !met(x, saga!.goal!.tally)) ?? [];
     hud.say(
       bred.died
         ? `Your line died out in the age between, outdone by its kin: you go on as the nearest of them, ${bred.died.name}`
-        : `${myWords(my)[0]!.toUpperCase()}${myWords(my).slice(1)}: your line is ${next.name}, ${massText(next.genome.mass)}`,
+        : earned
+          ? `${myWords(my)[0]!.toUpperCase()}${myWords(my).slice(1)}: your line is ${next.name}, ${massText(next.genome.mass)}`
+          : `Your young one goes on, still ${myWords(my)}: ${left.length ? `to earn the next age, ${andWords(left.map((x) => x.words.toLowerCase()))}` : "have young to carry it on"}`,
       !bred.died,
     );
   };
@@ -1667,8 +2199,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     } else hud.takePressed();
     beast.frame(dt, paused);
     if (!paused) {
+      bodyCount(Math.min(0.1, dt));
       if (beast.hadYoung()) {
         noises.play("split");
+        if (saga?.goal?.stage === "body") count(saga.goal.tally, "young");
         void openYoung();
       }
       const gone = beast.ended;
@@ -1684,13 +2218,22 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!beast || !saga?.body) return;
     const b = saga.body,
       st = beast.strip(),
-      from = bodiesAt();
+      g = saga.goal?.stage === "body" ? saga.goal : null,
+      chs = chaptersNow(),
+      ch = g ? chs[g.step] : undefined;
     hud.head(
       `${b.name[0]!.toUpperCase()}${b.name.slice(1)} · gen ${saga.bodies?.length ?? 1}`,
       myWords(my),
-      Math.max(0, Math.min(1, (from - my) / from)),
-      "Next: young of your own, to choose among",
+      g
+        ? (Math.min(g.step, chs.length) + (ch ? goalsThrough(g.goals, g.tally) : 0)) / chs.length
+        : 1,
+      ch && g
+        ? allMet(g.goals, g.tally)
+          ? `✨ ${ch.name}: earned. Choose your young to go on into it`
+          : goalLine(ch.name, g)
+        : "Your world's own day",
     );
+    hud.goals(g && ch ? chipsOf(g.goals, g.tally, g.gen) : []);
     // (Its meter toward young: full when it may court, as the meadow's own rule has it (fed and grown); it pops then.)
     const offers = beast.offers(),
       court = offers.find((o) => /court/i.test(o.label)),
@@ -1751,11 +2294,154 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
 
   // —— Its pages ————————————————————————————————————————————————————————————————————————————————————————————————————
 
+  /** The realm's goals as the hand has done them, and the stars' as the world stands. */
+  const realmTally = (): Tally => ({
+    word: saga?.ruled?.words ?? 0,
+    kinds: saga?.ruled?.kinds.length ?? 0,
+    years: saga?.ruled?.years ?? 0,
+  });
+  const realmMet = () => allMet(realmGoals(), realmTally());
+  const starsTally = (): Tally => {
+    const st = storyStars;
+    return {
+      ask: st?.asked || guide.done.includes("ask") ? 1 : 0,
+      sail: st?.ships.length ? 1 : 0,
+      ride: guide.done.includes("ride") ? 1 : 0,
+      settle: st?.ships.filter((x) => x.arrived).length ?? 0,
+    };
+  };
+  /** A goal as its page tells it: met or not, its words, how far it has come, and why it is the way on. */
+  const goalFact = (x: Goal, t: Readonly<Tally>) =>
+    fact(
+      `${met(x, t) ? "✓" : "○"} ${x.icon} ${x.words}`,
+      `${countWords(x, t)}${x.why ? `. ${x.why}` : ""}`,
+    );
+  /** The steps of a stage in order: earned, being earned, to come. */
+  const stepList = (names: readonly string[], at: number) => {
+    const list = el("ul", "line-rungs");
+    names.forEach((n, i) => {
+      const li = el("li", i < at ? "passed" : "");
+      li.textContent = `${i < at ? "✓" : i === at ? "▶" : "○"} ${n}`;
+      list.append(li);
+    });
+    return list;
+  };
+  /** The goals' page: the step the line is earning, its goals, the generation's dare, and the stage's steps. */
+  const goalsPage = (L: (text: string, r: string) => HTMLElement): LinePage => {
+    const g = saga?.goal,
+      more = fact("More", L("How a line goes on ›", "help:goals"));
+    const genFacts = (gen: GoalState["gen"]) =>
+      gen
+        ? [
+            fact(
+              `🎲 This generation's dare`,
+              `${gen.dare.words}: ${gen.met ? "met" : gen.missed ? "missed" : countWords(gen.dare as Goal, gen.tally)}. Met, it feeds you, and counts toward a step's dare goal; each generation has its own.`,
+            ),
+            ...(gen.words ? [fact("This generation's happening", gen.words)] : []),
+          ]
+        : [];
+    if (goalsFar) {
+      const stars = goalsFar === "story:stars",
+        gs = stars ? starsGoals() : realmGoals(),
+        t = stars ? starsTally() : realmTally();
+      return {
+        title: stars ? "Your realm at the stars" : "Your realm's way on",
+        help: "help:goals",
+        parts: [
+          para(
+            stars
+              ? "Your line's last stage: its people among the stars. Each world settled is your line's."
+              : "Rule your realm's years: once you have given its council's word in three ways over three years, its stars are open to you.",
+          ),
+          ...gs.map((x) => goalFact(x, t)),
+          more,
+        ],
+      };
+    }
+    if (g?.stage === "band") {
+      return {
+        title: "Your band's way on",
+        help: "help:goals",
+        parts: [
+          para(
+            "A band settles when it has what settling takes: meat carried home, children born, and the seed it dropped come up where it camped. Meet each, and 🌱 Sow teaches your land to sow.",
+          ),
+          ...g.goals.map((x) => goalFact(x, g.tally)),
+          more,
+        ],
+      };
+    }
+    if (g?.stage === "body") {
+      const chs = chaptersNow(),
+        ch = chs[g.step];
+      return {
+        title: "Your line's way on",
+        help: "help:goals",
+        parts: [
+          para(
+            "Your line goes on by what it does, not by waiting. Meet this age's goals, then have young: the young you choose carries your line into the next age at once, the years between bred on by themselves.",
+          ),
+          ...(ch
+            ? [
+                fact("Now earning", `${ch.name} (${myWords(ch.to)}): ${ch.brings}`),
+                ...g.goals.map((x) => goalFact(x, g.tally)),
+              ]
+            : []),
+          ...genFacts(g.gen),
+          para("Its ages, from its first bodies to now:"),
+          stepList(
+            chs.map((c) => c.name),
+            g.step,
+          ),
+          more,
+        ],
+      };
+    }
+    const steps = stepsNow(),
+      st = g?.stage === "cell" ? steps[g.step] : undefined;
+    return {
+      title: "Your line's way on",
+      help: "help:goals",
+      parts: [
+        para(
+          "Your line goes on by what it does, not by waiting. Meet a step's goals and your world's dawn comes to that step at once: what arose then arises about you, and your next daughters may take it up.",
+        ),
+        ...(st && g
+          ? [
+              fact("Now earning", `${st.name} (${myWords(st.at)}): ${st.brings}`),
+              ...g.goals.map((x) => goalFact(x, g.tally)),
+            ]
+          : [para("Every step of your cell's stage is earned.")]),
+        ...genFacts(g?.gen ?? null),
+        para("The steps of your cell's stage, as your world's dawn had them:"),
+        stepList(
+          steps.map((x) => `${x.name}, ${myWords(x.at)}`),
+          g?.stage === "cell" ? g.step : steps.length,
+        ),
+        more,
+      ],
+    };
+  };
+
   const pageOf = (ref: string): LinePage => {
     const t = traits,
       f = facts,
       s = saga,
       L = (text: string, r: string) => pages.link(text, r);
+    if (ref === "goals") return goalsPage(L);
+    // (Its stars open once its realm's years are ruled: before, what is left to do, and the way to its council.)
+    if (ref === "story:stars" && storyWorld?.realm && storyCouncil && !realmMet())
+      return {
+        title: "Its stars",
+        help: "help:goals",
+        parts: [
+          para(
+            "Your realm looks to the stars once you have ruled it: give its council's word in three ways (build, court, a law, war or peace) and rule three years.",
+          ),
+          ...realmGoals().map((x) => goalFact(x, realmTally())),
+          fact("Its council", L("Its year ›", "story:year")),
+        ],
+      };
     const told = ref.startsWith("story:")
       ? storyPage(ref, storyNow(), L, goSee, sendShip, ruleKey, space)
       : null;
@@ -2005,29 +2691,26 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         steps += n;
       }
       if (n === 4) owed = 0;
-      // (What it gathered drives the clock on.)
+      // (What it gathered is the line's to tell; its clock goes on only by the steps it earns: earnStep.)
       if (hand.gained > 0) {
-        const before = my;
-        my = clockOn(my, hand.gained, worth(traits.size), rungs, traits);
-        if (saga) {
-          saga.gathered += hand.gained;
-          saga.my = my;
-        }
+        if (saga) saga.gathered += hand.gained;
         hand.gained = 0;
-        for (const r of rungs)
-          if (r.at < before && r.at >= my) {
-            hud.say(`${r.name}, ${myWords(r.at)}: ${r.words}`);
-            const way = ARISING.find(([, id]) => id === r.id)?.[0];
-            if (way && kindOf(way) >= 0) arise(drop, kindOf(way));
-          }
       }
-      if (hand.ate > ateSeen) {
+      const ate = Math.max(0, hand.ate - ateSeen);
+      if (ate) {
         noises.play("chomp");
         juice?.bite();
         // (What the line has eaten as a cell, all its generations: its stage's payoff adds it up.)
-        if (saga) saga.ate += hand.ate - ateSeen;
+        if (saga) saga.ate += ate;
       }
       ateSeen = hand.ate;
+      // (Its goals counted: what it ate, where, what it took in, how far it swam, a hunter got clear of.)
+      const held = heldCell(drop, hand);
+      if (held && !hand.ended) cellCount(held, ate, n * STEP);
+      if (hapBase && drop.t >= hapUntil) {
+        endHap();
+        hud.say("The water is as it was again");
+      }
       played += dt;
       if (hand.steered > 1.2) guide.did("steer");
       if (hand.ate >= 3) guide.did("eat");
@@ -2122,19 +2805,24 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   const chrome = () => {
     if (!drop || !hand || !traits || !saga) return;
     const c = heldCell(drop, hand),
-      span = cellSpan(rungs),
-      through = (span.from - my) / Math.max(1e-9, span.from - span.to),
-      next = rungs.filter((r) => r.at < my && r.at >= span.to).sort((a, b) => b.at - a.at)[0];
+      g = saga.goal?.stage === "cell" ? saga.goal : null,
+      steps = stepsNow(),
+      st = g ? steps[g.step] : undefined;
+    // (The bar: the share of the cell's steps earned, this one's goals partly; its words the step and its next goal.)
     hud.head(
       `Your cell · gen ${saga.gens.length + 1}`,
       myWords(my),
-      through,
-      next
-        ? `Next: ${next.name.toLowerCase()}, ${myWords(next.at)}`
-        : traits.together
-          ? "Your world's first bodies"
-          : "The first bodies, once your line's cells stay together",
+      g
+        ? (Math.min(g.step, steps.length) + (st ? goalsThrough(g.goals, g.tally) : 0)) /
+            steps.length
+        : 1,
+      st && g
+        ? goalLine(st.name, g)
+        : saga.stage === "body"
+          ? "✨ Your line has come through its ages"
+          : "✨ Your world's first bodies: earned",
     );
+    hud.goals(g && st ? chipsOf(g.goals, g.tally, g.gen) : []);
     if (c) {
       const w = worth(traits.size);
       // (The meter: from empty as a daughter newly divided, with its worth, to full at twice it.)
@@ -2348,9 +3036,45 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     );
   hud.onName = () => (leading ? void openStory("story:band") : openPage(living ? "body" : "cell"));
   hud.onGuide = () => (hud.modal ? layer(null) : layer(guide.panel(() => layer(null))));
+  /** What now, by the step being earned: its next goal, and how it is met (null: none left, or no step). */
+  const goalNow = (): { id: string; words: string } | null => {
+    const g = saga?.goal;
+    if (!g) return null;
+    const next = g.goals.find((x) => !met(x, g.tally));
+    if (!next) return null;
+    const name =
+      g.stage === "cell"
+        ? stepsNow()[g.step]?.name
+        : g.stage === "body"
+          ? chaptersNow()[g.step]?.name
+          : "Sowing";
+    return {
+      id: next.id,
+      words:
+        `To earn ${(name ?? "your next step").replace(/^The /, "the ")}: ${next.words.replace(/ \(.*\)$/, "")}. ${HINTS[next.id] ?? ""}`.trim(),
+    };
+  };
+  hud.onGoals = () => {
+    goalsFar = farAt;
+    openPage("goals");
+  };
   hud.onNow = () => {
     if (!traits) return;
-    hud.nowWords(living ? bodyNow() : whatNow(nowState()));
+    const n = !living && !leading ? nowState() : null,
+      urgent =
+        !!n && (n.choosing || n.threat !== null || !n.moved || n.energy >= 2 * worth(n.t.size)),
+      g = goalNow();
+    hud.nowWords(
+      leading
+        ? (g?.words ?? "Keep your band fed; walk on to fresh ground; sow where the grain comes up.")
+        : living
+          ? g && g.id !== "young" && g.id !== "meals"
+            ? `${g.words}${(beast?.strip()?.fed ?? 1) < 0.3 ? " But eat first: you are hungry." : ""}`
+            : bodyNow()
+          : urgent || !g
+            ? whatNow(n!)
+            : g.words,
+    );
     clearTimeout(nowTimer);
     nowTimer = window.setTimeout(() => hud.nowWords(null), 7000);
   };
@@ -2374,7 +3098,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   // the realm and the scene behind is a sky of its own, not the cell's drop or the band's meadow left under them.
   const FAR = new Set(["story:realm", "story:year", "story:stars"]);
   let farAt: string | null = null,
-    farSaid = "";
+    farSaid = "",
+    /** The later stage the goals' page was opened from (null: the stage the line is in). */
+    goalsFar: string | null = null;
   /** A realm's own name for the chip at the top ("the league of Grikywilholt" → "Grikywilholt"): short enough not to break. */
   const ownName = (realm: string) => realm.replace(/^(the )?[a-z' -]+ of /, "");
   /** Aboard (the ride): the top tells the realm, the year, the years to go and its people aboard and how they are fed. */
@@ -2399,9 +3125,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       at =
         shown === pages.element && FAR.has(pages.ref ?? "")
           ? (pages.ref as string)
-          : shown?.classList.contains("line-at-stars")
-            ? "story:stars"
-            : null;
+          : shown === pages.element && pages.ref === "goals" && goalsFar
+            ? goalsFar
+            : shown?.classList.contains("line-at-stars")
+              ? "story:stars"
+              : null;
     farAt = at;
     const st = storyStars,
       c = storyCouncil,
@@ -2413,8 +3141,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               return {
                 name: ownName(st.realm.name),
                 when: `the year ${st.year}`,
-                through: Math.min(1, settled / 3),
-                words: `${settled} of 3 worlds settled`,
+                through: goalsThrough(starsGoals(), starsTally()),
+                words: allMet(starsGoals(), starsTally())
+                  ? `✨ ${settled} worlds settled: your line among the stars`
+                  : goalLine("Three worlds settled", { goals: starsGoals(), tally: starsTally() }),
+                goals: chipsOf(starsGoals(), starsTally()),
                 strip: under
                   ? `${under} ${under === 1 ? "ship" : "ships"} under way`
                   : st.wants.length
@@ -2428,8 +3159,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             ? {
                 name: ownName(c.name),
                 when: `the year ${yearNow()}`,
-                through: 1 - (c.tally.rank - 1) / Math.max(1, c.tally.of),
-                words: `${c.tally.rank} of the ${c.tally.of} realms it meets`,
+                through: realmMet()
+                  ? 1 - (c.tally.rank - 1) / Math.max(1, c.tally.of)
+                  : goalsThrough(realmGoals(), realmTally()),
+                words: realmMet()
+                  ? `${c.tally.rank} of the ${c.tally.of} realms it meets · its stars open`
+                  : goalLine("Its stars", { goals: realmGoals(), tally: realmTally() }),
+                goals: realmMet() ? [] : chipsOf(realmGoals(), realmTally()),
                 strip: `${c.tally.people.toLocaleString("en")} people in ${c.tally.lands} lands`,
                 full: c.tally.standing,
                 meter: `Its ruler's standing: ${Math.round(c.tally.standing * 100)} in a hundred`,
@@ -2438,8 +3174,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     // (Written when it changes: a page open a while costs the frame nothing.)
     // (Their own sky only where there is a realm to tell: a page of a realm not come yet stays over the stage under it.)
     const far = !!(at && top);
-    if (far !== document.body.classList.contains("line-far"))
+    if (far !== document.body.classList.contains("line-far")) {
       document.body.classList.toggle("line-far", far);
+      // (The stage under it keeps its whisper to itself: a vent's or a camp's words under a realm's top tell the wrong
+      // stage. What the realm's own word did is said after, there.)
+      if (far) hud.say("");
+    }
     const atop = rideTop() ?? top,
       said = atop ? JSON.stringify(atop) : "";
     if (said === farSaid) return;
@@ -2614,7 +3354,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           guide: { done: [...guide.done], welcomed: guide.welcomed, hidden: guide.hidden },
           offers: drop && hand ? offersNow() : [],
           stepMs: steps ? stepMs / steps : 0,
-          generations: GENERATIONS,
+          steps: stepsNow().length,
+          goal: saga?.goal ? JSON.parse(JSON.stringify(saga.goal)) : null,
+          ruled: saga?.ruled ?? null,
           living,
           body: saga?.body
             ? { name: saga.body.name, way: saga.body.way, mass: saga.body.genome.mass }
@@ -2665,6 +3407,21 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         stageDone();
       },
       page: (ref: string) => openPage(ref),
+      /**
+       * The step being earned met at once (a look tool's shortcut past its goals): each goal's count set to its need,
+       * but the states only choosing a daughter brings (a nucleus, cells together), which it leaves to the hand.
+       */
+      earn: () => {
+        const g = saga?.goal;
+        if (!g) return false;
+        for (const x of g.goals)
+          if (x.id !== "grow" && x.id !== "nucleus" && x.id !== "together") g.tally[x.id] = x.need;
+        return true;
+      },
+      /** Its realm's years counted as ruled (a look tool's shortcut past three years of council). */
+      ruled: () => {
+        if (saga) saga.ruled = { words: 3, kinds: ["build", "court", "law"], years: 3 };
+      },
       /** Aboard a ship (the ride): where it stands, as the ride shows it. */
       ride: () => ({
         on: ride.on,
@@ -2730,8 +3487,75 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   return flow;
 }
 
-/** How far the clock goes on a generation of bodies played (My): an age of its world's (gen/deeptime.ts). */
-const AGE_STEP = 25;
+/** A goal's word on the top's checklist. */
+const SHORT: Readonly<Record<string, string>> = {
+  eat: "eat",
+  lit: "eat lit",
+  rise: "rise",
+  grow: "grow",
+  roam: "explore",
+  part: "part",
+  flee: "escape",
+  engulf: "take in",
+  bask: "bask",
+  mate: "mate",
+  nucleus: "nucleus",
+  together: "together",
+  dare: "dare",
+  clean: "no dart",
+  meals: "meals",
+  range: "explore",
+  escape: "escape",
+  kill: "prey",
+  call: "call",
+  hunt: "kill",
+  young: "young",
+  born: "child",
+  seed: "seed",
+  sprout: "sprout",
+  word: "word",
+  kinds: "ways",
+  years: "years",
+  ask: "star",
+  sail: "sails",
+  ride: "ride",
+  settle: "worlds",
+};
+const shortOf = (g: { id: string }) => SHORT[g.id] ?? g.id;
+/** A goal's words mid-sentence: its key in brackets left off ("Have young (💞 Court)" → "have young"). */
+const bare = (words: string) => words.replace(/ \(.*\)$/, "").replace(/^./, (c) => c.toLowerCase());
+/** How each goal is met, for What now?. */
+const HINTS: Readonly<Record<string, string>> = {
+  eat: "Swim into the pale specks.",
+  lit: "Swim up toward the top, where the light is, and eat there.",
+  rise: "Swim up, away from the vent, toward the top of the water.",
+  grow: "When you divide, choose the larger daughter.",
+  roam: "Swim on, away from where you are: the water goes on.",
+  part: "When you divide, choose a daughter with a 🧩 new part.",
+  flee: "When a hunting cell comes for you, swim off or 💨 Dart until it loses you.",
+  engulf: "Touch a cell under half your size, and press 🫧 Take in.",
+  bask: "Swim near the surface, and press ☀️ Bask.",
+  mate: "When your bar is full, press 💞 Mate.",
+  nucleus: "When you divide, choose the ✨ daughter.",
+  together: "When you divide, choose the ✨ daughter.",
+  dare: "Meet this generation's dare: the 🎲 at the end of the bar at the top.",
+  meals: "Press the eat key where your food is.",
+  range: "Go: the land, or the water, is wider than you have seen.",
+  escape: "When a hunter comes for you, bolt, and keep away until it gives up.",
+  kill: "Stalk close to prey, and press 🐾 Spring.",
+  call: "Press 📣 Call when your own are near.",
+  young: "Well fed and grown, press 💞 Court.",
+  hunt: "Put the ring on a beast the hunters could take, and press 🏹 Hunt.",
+  born: "A band fed well three days running has a child: keep the store full.",
+  seed: "Press 🌾 Seed: the gatherers dig the grass's seed.",
+  sprout: "Walk on with 🚶, and come back to an old camp after some days.",
+};
+/** A goal's count in a few characters: "4/12", "2.3/2.5µm", "8/12s". */
+function chipCount(g: { id: string; need: number; unit?: string }, t: Readonly<Tally>): string {
+  const h = Math.max(0, Math.min(g.need, t[g.id] ?? 0));
+  if (g.id === "grow") return `${h.toFixed(1)}/${g.need.toFixed(1)}µm`;
+  return `${Math.floor(h)}/${g.need}${g.unit === "s" || g.unit === "m" ? g.unit : ""}`;
+}
 
 function massText(kg: number): string {
   return kg >= 1000
@@ -2783,6 +3607,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     "What Live a Line is",
     [
       "You live one line of your world's life by hand, from one of its first cells. You steer, eat and divide; each time you divide, you choose which daughter to live on in.",
+      "Your line goes on by what it does, never by waiting: each stage is a few steps, and each step a few goals, shown on the bar at the top (press it for the list). Meet them, and the step comes at once: as a cell, the next of your world's dawn; as a body, its next age; as a band, the sowing; as a realm, its stars.",
       "What your cell can do is your world's own: how thick its seas are, what light reaches them, what its life is built of, and when each step of its dawn came. Nothing is a number made up for the game.",
       "Your world is held still while you play. ☀️ Wake, at the top right, takes you back to it exactly where you left it: nothing you do here changes it. Your line is kept with your world, to go on with later.",
     ],
@@ -2810,7 +3635,8 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     "How daughters differ",
     [
       "Each daughter is a little unlike its mother: a little larger or smaller, a little faster or slower, as cells of its kind vary. Each card says what that change does here.",
-      "When your world's dawn has come to a new step (a nucleus, living by light, cells staying together), a third daughter may have taken it up. These are the steps life took on your world, and none comes to your line before it came to your world.",
+      "When your line has earned a new step of your world's dawn (a nucleus, living by light, cells staying together), a third daughter may have taken it up (✨). These are the steps life took on your world, in its order: a way your world's chemistry never allowed never comes.",
+      "🎯 on a card says which of your step's goals that daughter would bring on: larger, a new part, a nucleus.",
       "The draws are fixed by your world and your choices: choose the same daughters again, and you get the same line.",
     ],
   ],
@@ -2850,7 +3676,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     [
       "A band of your world's people lives its own day, as every band seen near does: out gathering and hunting by day, home by dusk, asleep by night, its crafts by the fire. You lead it: the stick moves where you look (the ring on the ground).",
       "🏹 Hunt sends the hunters after the beast nearest where you look, if they could take it. 🚶 Walk on packs up the camp and walks the band to the ground you look at. 🌾 Seed sends the gatherers to the grass for its seed instead of the woods.",
-      "A band fed well three days running has a child; one starved three days running loses its weakest. Seed eaten by a fire is dropped there: where a wild grain grows, a camp come back to after some days has it growing thick. That is how sowing came to people. Once your band has seen it, 🌱 Sow teaches your land to sow, and its people settle in their own time.",
+      "A band fed well three days running has a child; one starved three days running loses its weakest. Seed eaten by a fire is dropped there: where a wild grain grows, a camp come back to after some days has it growing thick. That is how sowing came to people. Once your band has seen it, and has brought home a kill and had a child (the bar at the top), 🌱 Sow teaches your land to sow, and its people settle in their own time.",
     ],
   ],
   "help:story": [
@@ -2868,6 +3694,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       "Once a realm holds your line's land, you rule its years. Each year its council offers what it could do, read off your world as it stands: one thing to build (your line's town asked to raise what it can), one of its laws to set otherwise, one realm to court (an envoy with a gift, a pact or an embassy), and one to fight, or to make peace with if it is at war.",
       "Each says what it would cost or why it cannot be: its ruler's standing, its grain, its host. One word a year; then let the year pass, and see what it came to: its people, its lands, its place among the realms it meets.",
       "These are the god game's own acts of a ruler, given in its ruler's name: your world changes, as teaching your land to sow does. It is kept in your saves first, as it was before your realm's first year.",
+      "Give its council's word in three ways (build, court, a law, war or peace) and rule three years: its stars open, the stage after.",
     ],
   ],
   "help:stars": [
@@ -2891,14 +3718,23 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     [
       "Each young one is one change from its mother: a little larger or smaller, a skin or a limb unlike hers. Only what its world's physics allow is offered.",
       "Fitter means it suits its way of life better here, by the same measure your world's own lines were bred by. You need not choose the fittest.",
-      "Then the ages pass by themselves: your line is bred on, the fittest of each generation kept. A line outdone by its kin may die out; you go on as the nearest of them.",
+      "Once this age's goals are met (the bar at the top), the young you choose carries your line into the next age: the years between pass by themselves, your line bred on, the fittest of each generation kept. A line outdone by its kin may die out; you go on as the nearest of them. Before the goals are met, the young you choose is the next generation in the same age, in a land of its own.",
+    ],
+  ],
+  "help:goals": [
+    "How a line goes on",
+    [
+      "Each stage of your line is a few steps, each step a few goals: the bar at the top shows the step being earned, its goals ticked as you meet them, and how much of the stage is done. Press it for this list again.",
+      "Goals are what a line of your world would have done to come so far: eat, explore new water or land, grow, grow a part, escape a hunter, take in smaller cells, mate, have young; as a band, a kill brought home, a child born, the seed come up; as a realm, its council's word given and its years ruled.",
+      "Meet them all and the step comes at once. Your world's deep past is made, not lived through: its clock goes on to the step's own date the moment it is earned, and never by time on the screen or by how many generations pass. A step your world's chemistry forbids is never one of yours.",
+      "Each generation is its own: a dare (🎲, last on the bar) that feeds you when met, and something that befalls it: a bloom, a lean spell, clouds, a hunter come near, a swarm of small cells; as a body, a good season or a lean one, a hunter about. The draws are your world's and your choices': the same choices play the same.",
     ],
   ],
   "help:stage": [
     "How your line goes on",
     [
       "If your cell is taken or starves, your line lives on in one of its own, with everything it has become.",
-      "Once your line's cells stay together and your world's first bodies come, the cell's stage is done. Your line is kept with your world.",
+      "Once your line has earned the first bodies (its cells staying together among its goals), the cell's stage is done. Your line is kept with your world.",
     ],
   ],
 };
@@ -2907,6 +3743,7 @@ const HELP_LINKS: readonly (readonly [string, string])[] = [
   ["help:cell", "Your cell's numbers"],
   ["help:acts", "What your cell can do"],
   ["help:daughters", "How daughters differ"],
+  ["help:goals", "How a line goes on"],
   ["help:guide", "The guide"],
   ["help:pages", "These pages"],
   ["help:body", "Your line's body"],

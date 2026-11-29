@@ -203,6 +203,11 @@ export class LineGuide {
       el(
         "p",
         "",
+        "Your line goes on by what it does, not by waiting: the bar at the top lists the goals that earn its next step (eat, explore, grow, escape a hunter…). Meet them all, and your world's dawn comes to that step at once. Every generation brings a dare of its own.",
+      ),
+      el(
+        "p",
+        "",
         "Your world waits, held still, exactly where you left it. Press ☀️ Wake at the top right whenever you like: you are back in your world, and nothing you did here has changed it. Your line is kept, to go on with later.",
       ),
       el(

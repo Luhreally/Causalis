@@ -15,7 +15,6 @@ import {
   cellGates,
   cellOffers,
   cellSpan,
-  clockOn,
   daughtersOf,
   firstTraits,
   lineAt,
@@ -186,19 +185,12 @@ test("a cell swims as its world's liquid lets it: faster in a thinner one, and a
   assert.ok(re > 1e-6 && re < 1e-3, `Re ${re}`);
 });
 
-test("the deep clock goes on by what the line gathers, and stops short of the first bodies until its cells stay together", () => {
-  const w = worth(first.size),
-    span = cellSpan(RUNGS);
-  // A division's gathering (twice its worth) is a thirtieth of the stage.
-  const one = clockOn(span.from, 2 * w, w, RUNGS, first);
-  assert.ok(Math.abs(span.from - one - (span.from - span.to) / 30) < 1e-6);
-  const near = clockOn(span.to + 5, 100 * w, w, RUNGS, first);
-  assert.ok(near > span.to, "held short of the bodies");
-  assert.ok(!cellDone(near, RUNGS, first));
-  const together = { ...first, nucleus: true, together: true };
-  const reached = clockOn(span.to + 5, 100 * w, w, RUNGS, together);
-  assert.equal(reached, span.to);
-  assert.ok(cellDone(reached, RUNGS, together));
+test("the cell's stage is done only with its cells together and its clock come to the first bodies", () => {
+  const span = cellSpan(RUNGS),
+    together = { ...first, nucleus: true, together: true };
+  assert.ok(!cellDone(span.to, RUNGS, first), "a cell alone grows no body");
+  assert.ok(!cellDone(span.to + 5, RUNGS, together), "not before its world's first bodies");
+  assert.ok(cellDone(span.to, RUNGS, together));
 });
 
 const run = (s: DropState, steps: number, f: (s: DropState) => void) => {
