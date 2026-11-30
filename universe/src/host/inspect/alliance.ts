@@ -143,7 +143,9 @@ function yearRead(world: World): YearRead {
   const hostOf = new Map<string, number>(),
     worthOf = new Map<string, number>();
   for (const r of politiesOf(world).living()) {
-    const h = hostMen(ctx, r);
+    // (Men, whole: each realm's as its row shows it, so its alliance's is the sum of its rows. Read as the reckoning's
+    // fraction, the rows of the alliance of Taedrypaenis came to 94,632 and its total to 94,630.)
+    const h = Math.round(hostMen(ctx, r));
     hostOf.set(r.ref, h);
     host += h;
   }

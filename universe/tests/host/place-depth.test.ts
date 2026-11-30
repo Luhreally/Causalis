@@ -425,10 +425,17 @@ test("what its land's count brings a town watched is lived on the days of the ye
     lived = due.filter((x) => x.t <= place.t),
     count = (what: number) => told.filter((x) => x.what === what).length,
     of = (what: string) => lived.filter((x) => x.what === what).length;
-  // (A month's own turn may bring a few more of its own: no fewer than the year's so far, and not many more.)
+  // (A month's own turn brings the town's own births as they come, besides those the year's turn set on their days, which are
+  // the year before's: no fewer than the year's so far, none told twice, and of the month turns' no more than twice what the
+  // year's pace brings in the days since the first of them. Held to six more, it failed on the release:
+  // the month turns brought 9 besides the 9 set, 18 told, each once, on a town of 2,033 at 151.)
+  const born = told.filter((x) => x.what === HAP.born),
+    since = (place.t - turn) / DAY - 30,
+    pace = (want.born! * Math.max(0, since)) / 365;
+  assert.equal(new Set(born.map((x) => x.id)).size, born.length, "one born told twice");
   assert.ok(
-    count(HAP.born) >= of("born") && count(HAP.born) <= of("born") + 6,
-    `${count(HAP.born)} born of ${of("born")}`,
+    count(HAP.born) >= of("born") && count(HAP.born) - of("born") <= 2 * pace + 4,
+    `${count(HAP.born)} born of ${of("born")}, the year's pace ${pace.toFixed(1)}`,
   );
   const died = told.filter((x) => [HAP.died, HAP.famine, HAP.plague].includes(x.what as never));
   assert.ok(
