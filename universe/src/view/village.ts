@@ -1103,12 +1103,7 @@ function* fightsSteps(
       !onTrip(i),
     onTrip = (i: number) => {
       const p = plan.people[i]!;
-      return (
-        p.occupation === OCC.trader &&
-        !p.child &&
-        !oldOf(plan, p) &&
-        !!tripOn(plan, traderSeat(plan, i), day)
-      );
+      return onRoad(plan, p) && !!tripOn(plan, traderSeat(plan, i), day);
     };
   for (const d of [...days.keys()]) if (d < day - 2) days.delete(d);
   days.set(day, out);
@@ -3232,11 +3227,9 @@ function dayBase(plan: VillagePlan, index: number, day: number, fine: boolean): 
   if (cared) return careDay(cared);
   // A trader's trip down the road (Phase 48 M210): loaded at the store of a morning and out
   // along the road, away a night or two in the land they trade with, and back of an afternoon to
-  // unload what they bring.
-  const trip =
-    fine && p.occupation === OCC.trader && !p.child && !oldOf(plan, p)
-      ? tripOn(plan, traderSeat(plan, index), day)
-      : null;
+  // unload what they bring. (Not its healer or one it names at a trade, at that work whatever they were counted as: a
+  // healer counted among its traders was away down the road for days, its sick unseen. See onRoad.)
+  const trip = fine && onRoad(plan, p) ? tripOn(plan, traderSeat(plan, index), day) : null;
   if (trip) return tripDay(trip);
   stay(0, rise, at, ACTIVITY.asleep);
   stay(rise, rise + 0.75 * HOUR, at, ACTIVITY.eating, null, null, null, "Breakfast at home");
@@ -5314,6 +5307,14 @@ export function longWalks(
   if (kept.size > 12000) kept.clear();
   kept.set(key, out);
   return out;
+}
+
+/**
+ * Whether one of the plan goes down the road on its traders' trips (Phase 48 M210): one counted among its traders, grown and
+ * not old, and not its healer or one it names at a trade, who are at that work whatever they were counted as.
+ */
+function onRoad(plan: VillagePlan, p: VillagePlan["people"][number]): boolean {
+  return p.occupation === OCC.trader && !p.child && !oldOf(plan, p) && !p.healer && !p.trade;
 }
 
 /** Whether one of the plan is old (their years against their people's span): who no longer goes to work. */
