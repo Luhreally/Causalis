@@ -341,7 +341,8 @@ for (const p of many.slice(0, 8)) {
   if (!at) continue;
   await page.mouse.click(at.x, at.y);
   await page.waitForTimeout(slow(1200));
-  const inspire = page.locator(".touch button:visible", { hasText: "Inspire them" });
+  // (Every act of the god's on one of a town's people is on their card since e5e8c3a0, Inspire as "✨ Inspire".)
+  const inspire = page.locator(".touch button:visible", { hasText: /Inspire/ });
   if ((await inspire.count()) === 0) continue;
   touched = p;
   await inspire.first().click();

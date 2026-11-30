@@ -524,6 +524,13 @@ export function installPersonActs(world: World, ctx: () => PopulationContext): v
           });
         loreOf(world).learn(who.cell, next.id, { year, event: found }, next);
         act.used = found;
+        // (And they are remembered for it, as its words promise and as one inspired under the hand always was
+        // (act.inspire-one): one of a town's many inspired from their card since e5e8c3a0 was named for nothing.)
+        if (who.kind === "agent") {
+          const w = handOf(world).resting!,
+            id = Number(a.ref.slice(6));
+          w.notables = [...(w.notables ?? []), { agent: id, deed: event }];
+        }
       }
       store.add(act);
       // (One the world keeps by name carries a blessing, a curse or a guard on their own record, where their year reads it.)

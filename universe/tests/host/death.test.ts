@@ -174,3 +174,21 @@ test("a curse on one under the hand doubles the chance their page tells; protect
     [["curse", 10]],
   );
 });
+
+test("one of a town's many inspired from their card is remembered for it, as its words say", () => {
+  const world = universeWorld(EARTH, "first light", 60),
+    ctx = populationContext(world),
+    v = ctx.provinces
+      .all()
+      .flatMap((p) => [...ctx.settlements.seenIn(p.cell)])
+      .filter((x) => x.population > 20)
+      .sort((a, b) => a.population - b.population)[0]!;
+  world.submit("hand.lay", { village: v.ref });
+  world.runTo(60 * YEAR + 1);
+  const a = handOf(world).resting!.agents.find((x) => x.birthYear < 40)!;
+  world.submit("act.person", { ref: `agent:${a.id}`, kind: "inspire", name: "them" });
+  world.runTo(60 * YEAR + 2);
+  const deeds = (handOf(world).resting!.notables ?? []).filter((n) => n.agent === a.id);
+  assert.equal(deeds.length, 1, "remembered once");
+  assert.equal(world.events.get(deeds[0]!.deed)?.type, "person.act");
+});
