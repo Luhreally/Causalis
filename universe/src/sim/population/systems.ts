@@ -1017,11 +1017,14 @@ function foodLand(
  * another body of the home system is under the home star; a ship's or a colony's among
  * the stars, under the star it sailed for, and in the dark where that star has ended. The
  * home world's own lands are sheltered by its air and as much as its field keeps off
- * (planet/motion.ts homeSky: Earth's keeps nearly all).
+ * (planet/motion.ts homeSky: Earth's keeps nearly all), and a people of the water's by the sea over them besides: some ten
+ * metres of it keep off as much of a star's hard light and particles as a whole sky of air, and they live under more. (Until
+ * 2026-11-30 they were read as standing under the open sky: harrow 348's deaths 1.03 times as pressing for its sky's dose, and
+ * 1.05 for its star's storms, years 1 to 20.)
  */
 function underStar(ctx: PopulationContext, cell: number): number {
   const site = offworldSite(ctx.generated, cell);
-  if (!site) return homeSky(ctx.world);
+  if (!site) return ctx.medium === "water" ? 1 : homeSky(ctx.world);
   const star =
     site.body >= 0 ? (ctx.generated.star.ref as Ref) : starSitesOf(ctx.world)?.get(cell)?.star;
   if (!star) return 1;

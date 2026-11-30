@@ -77,7 +77,9 @@ export function shipToll(drive: string): number {
 export function frontierSky(ctx: PopulationContext, cell: number): number {
   const world = ctx.world,
     site = offworldSite(ctx.generated, cell);
-  if (!site) return weatherHarm(world) * burstHarmNow(world);
+  // (A people of the water's home lands are under the sea, which keeps off a storm's particles and a burst's light as a sky of
+  // air does: population/systems.ts underStar.)
+  if (!site) return ctx.medium === "water" ? 1 : weatherHarm(world) * burstHarmNow(world);
   if (site.body >= 0) return homeHalls(world, site.body).factor * burstAt(world, 0, 0, 0);
   const ship = starSitesOf(world)?.get(cell);
   if (!ship) return 1;
