@@ -32,7 +32,8 @@ const argv = process.argv.slice(2),
   // (--simple: the nearest speck always, as a player who does not watch the crowd; else the nearest drawn bright, one no
   // eater will reach first, as a player who does.)
   simple = argv.includes("--simple"),
-  start = arg("--start") ?? "cell";
+  start = arg("--start") ?? "cell",
+  ashore = argv.includes("--ashore");
 if (shots) mkdirSync(shots, { recursive: true });
 const say = (s: string) => console.log(`  ${s}`);
 
@@ -231,6 +232,13 @@ for (const view of [
     walkedOnAt = -1,
     bodyAt = -1,
     firstBite = -1,
+    // (On land, the first body there: when it began, its first meal, whether its food was marked and the arrow seen.)
+    landAt = -1,
+    landBite = -1,
+    landSpots = 0,
+    landArrow = "",
+    landDone = false,
+    landOn = false,
     bandLog = 0;
   const steps: { at: number; what: string }[] = [],
     dares: string[] = [],
@@ -307,11 +315,18 @@ for (const view of [
     // (Every half minute: how fed, the food about it and the water's.)
     if (secs() - winAt >= 30) {
       say(
-        `${secs().toFixed(0)} s: body ${e.feed}, ${Math.round(e.fed * 100)}% fed${e.grown ? "" : ", young"}; food ${e.food ? `${e.food.d.toFixed(0)} m off, ${e.food.rich.toFixed(2)}, ${e.food.rivals} others at it` : "none seen"}${e.pond !== null ? `; the water's food ${e.pond.toFixed(2)}` : ""}; threat ${e.threat ? `${e.threat.d.toFixed(0)} m` : "none"}; reached ${bodyReached}, gone first ${bodyLost}`,
+        `${secs().toFixed(0)} s: body ${e.feed}, ${Math.round(e.fed * 100)}% fed${e.grown ? "" : ", young"}; food ${e.food ? `${e.food.d.toFixed(0)} m off, ${e.food.rich.toFixed(2)}, ${e.food.rivals} others at it` : "none seen"}${e.pond !== null ? `; the water's food ${e.pond.toFixed(2)}` : ""}; threat ${e.threat ? `${e.threat.d.toFixed(0)} m` : "none"}; reached ${bodyReached}, gone first ${bodyLost}; court: ${court ? `${court.can ? "can" : court.words}` : "none"}; step ${g?.step} tally ${JSON.stringify(g?.tally ?? {}, (_, v) => (typeof v === "number" ? Math.round(v * 10) / 10 : v))}`,
       );
       winAt = secs();
     }
     let want: string[] = [];
+    // (Courting: kept still, as What now? says, till the nest is made; only a hunter close moves it.)
+    const wooing = await k<string | null>("globalThis.causalis.lineMode.nest()?.courting ?? null");
+    if ((wooing === "coming" || wooing === "courting") && !(e.threat && e.threat.d < 6)) {
+      await hold([]);
+      await page.waitForTimeout(300);
+      return;
+    }
     if (e.threat && e.threat.d < 12) {
       if (bolt?.can && e.threat.d < 8) await pressAct(bolt);
       want = steerTo(e.yaw, -e.threat.dx, -e.threat.dz);
@@ -337,14 +352,21 @@ for (const view of [
       // screen's edge; up the screen is ahead.)
       want = await byScreen();
       if (!want.length) want = steerTo(e.yaw, Math.sin(range), Math.cos(range));
-    } else if ((open("young") || !g) && court?.can) {
+    } else if (
+      (open("young") || !g || g.goals.every((x) => (g.tally[x.id] ?? 0) >= x.need - 1e-9)) &&
+      court?.can
+    ) {
       await hold([]);
       await pressAct(court);
       await page.waitForTimeout(1500);
       return;
     } else if ((open("call") || dare === "call") && call?.can) {
       await pressAct(call);
-    } else if (open("young") && court && /None of its kind/.test(court.words)) {
+    } else if (
+      (open("young") || (!!g && g.goals.every((x) => (g.tally[x.id] ?? 0) >= x.need - 1e-9))) &&
+      court &&
+      /None of its kind/.test(court.words)
+    ) {
       if (call?.can) await pressAct(call);
       if (e.mate) want = steerTo(e.yaw, e.mate.dx, e.mate.dz);
       else want = steerTo(e.yaw, Math.sin(range), Math.cos(range));
@@ -519,11 +541,19 @@ for (const view of [
       );
     }
     // (A body to found, or a young one to go on in: the one whose card says it suits its way very well, else the first.)
-    if (offered > 0) {
+    if (
+      offered > 0 ||
+      (await k<boolean>(`[...document.querySelectorAll(".line-body")].some((e) => e.offsetParent)`))
+    ) {
       await hold([]);
       await shot(`play-${String(++cards).padStart(2, "0")}-bodies`);
+      // (--ashore: one that walks on land first, where any is offered.)
       const t =
-        (await tapText(".line-body", /very well/)) ?? (await tapText('.line-body[data-body="0"]'));
+        (ashore
+          ? await tapText(".line-body", /walker|crawler of the land|land crawler|grazer|small hunter|on land|ashore/i)
+          : null) ??
+        (await tapText(".line-body", /very well/)) ??
+        (await tapText('.line-body[data-body="0"]'));
       say(`${secs().toFixed(0)} s: chose ${t?.replace(/\s+/g, " ").slice(0, 80)}`);
       aimed = null;
       range = Math.random() * Math.PI * 2;
@@ -547,6 +577,11 @@ for (const view of [
       say(
         `${secs().toFixed(0)} s: the card says: ${(await k<string>(`document.querySelector(".line-card")?.textContent ?? ""`)).replace(/\s+/g, " ").slice(0, 260)}`,
       );
+      // (A picker that came up as the card was read: chosen from on the next round, never closed.)
+      if (
+        await k<boolean>(`[...document.querySelectorAll(".line-body")].some((e) => e.offsetParent)`)
+      )
+        continue;
       // (The key on that goes on playing: never Make it so or Wake, which end the line's play.)
       const t =
         (await tapText(
@@ -561,6 +596,92 @@ for (const view of [
       );
       await page.waitForTimeout(400);
       continue;
+    }
+    if (stage === "body" && (!landDone || !landOn || !landArrow)) {
+      const e = await k<Eyes>("globalThis.causalis.lineMode.beastEyes()");
+      if (e && e.feed !== "swim" && !s.layer) {
+        const bs = (s as unknown as { beast: { ate: number } | null }).beast;
+        if (landAt < 0) {
+          landAt = secs();
+          say(`${secs().toFixed(0)} s: ON LAND: a body that eats by ${e.feed}`);
+          await shot("land-00-first");
+        }
+        const f = await k<{
+            spots: number;
+            pointer: { sx: number; sy: number; on: boolean; d: number } | null;
+          } | null>("globalThis.causalis.lineMode.beastFood()"),
+          arrow = await k<string | null>(
+            `(() => { const e = document.querySelector(".line-toward"); return e && !e.hidden && e.offsetParent ? e.className + " | " + e.textContent : null; })()`,
+          );
+        if (f?.pointer?.on && !landOn) {
+          landOn = true;
+          say(
+            `${secs().toFixed(0)} s: ON LAND a light on the screen at ${Math.round(f.pointer.sx)},${Math.round(f.pointer.sy)}, ${f.pointer.d.toFixed(1)} m off`,
+          );
+          await shot("land-01b-light-on-screen");
+        }
+        if (f && f.spots > landSpots) {
+          if (!landSpots) await shot("land-01-lights");
+          landSpots = f.spots;
+        }
+        if (arrow && !landArrow) {
+          landArrow = arrow;
+          say(`${secs().toFixed(0)} s: ON LAND the edge arrow: ${arrow}`);
+          await shot("land-02-arrow");
+        }
+        if (landBite < 0 && bs && bs.ate > 0) {
+          landBite = secs();
+          say(
+            `${secs().toFixed(0)} s: ON LAND first meal, ${(landBite - landAt).toFixed(1)} s after it came ashore`,
+          );
+          await shot("land-03-meal");
+          // (Turned from its food a while, as a player wandering off would: the arrow should point back to it.)
+          if (!landArrow)
+            for (let i = 0; i < 25 && !landArrow; i++) {
+              const ee = await k<Eyes>("globalThis.causalis.lineMode.beastEyes()");
+              if (ee?.food) await hold(steerTo(ee.yaw, -ee.food.dx, -ee.food.dz));
+              await page.waitForTimeout(200);
+              const a = await k<string | null>(
+                `(() => { const e = document.querySelector(".line-toward"); return e && !e.hidden && e.offsetParent ? e.className + " | " + e.textContent : null; })()`,
+              );
+              if (a) {
+                landArrow = a;
+                say(`${secs().toFixed(0)} s: ON LAND the edge arrow, turned from its food: ${a}`);
+                await shot("land-02-arrow");
+              }
+            }
+          // (The dolly on land: toward the nearest creature and past it, every frame read.)
+          const frames = page.evaluate(
+            `new Promise((res) => { const out = []; const t0 = performance.now(); const tick = () => { const s = globalThis.causalis.lineMode.beastShown(); if (s) out.push(s); if (performance.now() - t0 < 5000) requestAnimationFrame(tick); else res(out); }; requestAnimationFrame(tick); })`,
+          ) as Promise<{ beasts: number; drawn: number; through: number }[]>;
+          let closest = Infinity;
+          for (let i = 0; i < 22; i++) {
+            const ee = await k<(Eyes & { near: Spot | null }) | null>(
+              "globalThis.causalis.lineMode.beastEyes()",
+            );
+            if (ee?.near) {
+              closest = Math.min(closest, ee.near.d);
+              await hold(
+                ee.near.d > 1.5
+                  ? [...new Set(["KeyW", ...steerTo(ee.yaw, ee.near.dx, ee.near.dz)])]
+                  : ["KeyW"],
+              );
+            }
+            if (i === 8) await shot("land-04-dolly");
+            await page.waitForTimeout(200);
+          }
+          await hold([]);
+          const fr = await frames,
+            gone = fr.filter((x) => x.drawn < x.beasts).length;
+          say(
+            `${secs().toFixed(0)} s: ON LAND dolly: ${fr.length} frames, within ${closest.toFixed(1)} m of another, ${gone} frames with a creature not drawn, ${fr.filter((x) => x.through > 0).length} with one seen through`,
+          );
+          say(
+            `ON LAND: lights marked ${landSpots}; arrow ${landArrow || "never seen"}; first meal ${(landBite - landAt).toFixed(1)} s`,
+          );
+          landDone = true;
+        }
+      }
     }
     if (stage === "body") {
       const bs = (s as unknown as { beast: { ate: number } | null }).beast;

@@ -78,6 +78,27 @@ function youngest(m: MeadowState, k: number, not: number | null): Beast | undefi
   return (up.length ? up : of).sort((a, b) => a.age - b.age || a.id - b.id)[0];
 }
 
+/**
+ * What a body eats as it lives its way, in words: its plan's food while it lives in the water, and on land what its way
+ * there takes (a land crawler bred of plankton-eaters grazes: there is no plankton on land). As the creature stage feeds
+ * it (nicheOf, view/meadow.ts's feeds), so that its card and its welcome say the same.
+ */
+export function eatsWords(way: string, diet: string, eats: string): string {
+  const niche = nicheOf(way, diet);
+  if (niche === "swimmer") return eats;
+  return niche === "grazer"
+    ? "grass"
+    : niche === "seed-eater"
+      ? "seeds"
+      : niche === "browser"
+        ? "leaves"
+        : niche === "great beast"
+          ? "grass and leaves"
+          : niche === "scavenger"
+            ? "carrion"
+            : "meat";
+}
+
 /** The age (0 … 15) a moment falls in, millions of years ago (gen/deeptime.ts: sixteen ages of 25 million years). */
 export function ageOfMy(my: number): number {
   return Math.max(0, Math.min(15, 15 - Math.floor(my / 25)));
@@ -85,6 +106,9 @@ export function ageOfMy(my: number): number {
 
 /** The most beasts in the shallows (the meadow's own bound is 130). */
 const SHALLOWS_MOST = 60;
+/** How long the shallows' hunter chases one it has not gripped before it gives up (s), and rests after (s). */
+const GIVE_UP = 8,
+  REST = 15;
 
 /**
  * The shallows' hunter (S3b's danger): the largest of its sea's lines, at least twice the line's beast (or, where its
@@ -150,7 +174,7 @@ export class LineCreature {
   stepMs = 0;
   steps = 0;
   /** The shallows' hunter: its beast's id, how long it has held the line's beast, how long it is fed. */
-  private hunter = { id: -1, grip: 0, fed: 0 };
+  private hunter = { id: -1, grip: 0, fed: 0, chase: 0 };
   /** The line's own weight (kg). */
   private mass = 0;
   /** Whether the shallows' hunter is near (m; null: none), for the page. */
@@ -276,7 +300,7 @@ export class LineCreature {
     this.bite = { t: -1, ate: 0 };
     // (Of the shallows' hunter, one only: the first of its kind, the rest let go.)
     const hk = m.kinds.findIndex((x) => x.ref === SHALLOWS_HUNTER);
-    this.hunter = { id: -1, grip: 0, fed: 6 };
+    this.hunter = { id: -1, grip: 0, fed: 6, chase: 0 };
     if (hk >= 0) {
       const of = m.beasts.filter((x) => x.kind === hk);
       for (const x of of.slice(1)) m.beasts.splice(m.beasts.indexOf(x), 1);
@@ -504,7 +528,7 @@ export class LineCreature {
     if (!best) return;
     this.court = { mate: best.id, t: 0, from: bd, fed: held.b.energy, owed: 0 };
     this.courting = "coming";
-    held.h.told = { words: "It courts: one of its kind comes to it", t: m.t, good: true };
+    held.h.told = { words: "It courts: one of its kind comes to it. Keep still", t: m.t, good: true };
   }
 
   /** The courting's step: the mate comes, they court, the nest is made, the young one comes out of it. */
@@ -734,7 +758,7 @@ export class LineCreature {
               Math.hypot(b.x - held.b.x, b.z - held.b.z),
           )[0];
     if (!hunter) return false;
-    if (o) this.hunter.fed = 0;
+    if (o) this.hunter = { ...this.hunter, fed: 0, chase: 0 };
     const a = held.b.heading + Math.PI * 0.75,
       r = o ? SENSE * 0.8 : 16;
     hunter.x = Math.max(-MEADOW_W / 2 + 3, Math.min(MEADOW_W / 2 - 3, held.b.x + Math.sin(a) * r));
@@ -767,6 +791,15 @@ export class LineCreature {
     }
     if (d > SENSE) {
       this.hunter.grip = Math.max(0, this.hunter.grip - dt);
+      this.hunter.chase = 0;
+      return;
+    }
+    // (A chase spends the hunter as it spends its prey: one that has not closed in so long gives it up and rests, as the
+    // meadow's own hunters do (asked 2026-11-29: the line's body harried to starving, bolting from one that never tired).)
+    this.hunter.chase += dt;
+    if (this.hunter.chase > GIVE_UP && this.hunter.grip <= 0) {
+      this.hunter = { ...this.hunter, chase: 0, fed: REST };
+      o.doing = "swimming";
       return;
     }
     this.danger = d;
@@ -783,7 +816,7 @@ export class LineCreature {
         held.h.ended = "taken";
         held.h.by = HUNTER_NAME;
         m.beasts.splice(m.beasts.indexOf(held.b), 1);
-        this.hunter = { ...this.hunter, grip: 0, fed: 20 };
+        this.hunter = { ...this.hunter, grip: 0, fed: 20, chase: 0 };
       }
     } else this.hunter.grip = Math.max(0, this.hunter.grip - dt * 0.5);
   }

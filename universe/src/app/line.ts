@@ -12,7 +12,7 @@
 import "./line.css";
 import type { GenesisPlan, HostClient, PageModel } from "../bridge/index.ts";
 import { MicroScene, type OrbitRig, type Stage } from "../render/index.ts";
-import { LineCreature, type LineBody } from "./line-creature.ts";
+import { LineCreature, eatsWords, type LineBody } from "./line-creature.ts";
 import { LineBand } from "./line-band.ts";
 import { STORY, storyPage, type StoryOf } from "./line-story.ts";
 import type { LineRises, LineStars, LineStory } from "../host/line-story.ts";
@@ -316,6 +316,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     bodyChased = false,
     /** Seconds the body has lived this generation without a hunter about it (one is sent where its goal is to escape). */
     calmFor = 0;
+  /** A meal's seconds of eating (view/meadow.ts EATS: what one press of eat eats). */
+  const MEAL_S = 4;
   /** How each body's life under the hand ended, and when on the mode's clock (for the play tools). */
   const bodyDeaths: string[] = [];
   const noises = new LineSound(d.sound);
@@ -1875,7 +1877,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     killsSeen = st.killed;
     callsSeen = st.called;
     for (const t of [g.tally, gen?.tally]) {
-      count(t, "meals", meals);
+      // (A meal: what one press of eat eats, its 4 s at the grass, the leaf, the kill or the water; the hand counts the seconds.)
+      count(t, "meals", meals / MEAL_S);
       count(t, "kill", kills);
       count(t, "call", calls);
     }
@@ -1945,7 +1948,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         el(
           "span",
           "line-daughter-nums",
-          `${massText(b.genome.mass)} · eats ${b.body.eats} · ${b.better === null ? `suits its way ${fitWords(b.fit)}` : fitter ? "fitter than its mother" : b.better < 0 ? "less fit than its mother" : "as fit as its mother"}`,
+          `${massText(b.genome.mass)} · eats ${eatsWords(b.way, b.genome.diet, b.body.eats)} · ${b.better === null ? `suits its way ${fitWords(b.fit)}` : fitter ? "fitter than its mother" : b.better < 0 ? "less fit than its mother" : "as fit as its mother"}`,
         ),
         ...b.reasons.slice(0, 4).map((r) => el("span", "line-daughter-why", r)),
       );
@@ -2267,7 +2270,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         : 1,
       ch && g
         ? allMet(g.goals, g.tally)
-          ? `✨ ${ch.name}: earned. Choose your young to go on into it`
+          ? `✨ ${ch.name}: earned. Have young (💞 Court) and choose one to go on into it`
           : goalLine(ch.name, g)
         : "Your world's own day",
     );
@@ -2324,7 +2327,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       w = window.innerWidth,
       h = window.innerHeight,
       p = beast.foodPointer(w, h);
-    if (!st || !p || p.on || st.fed >= 0.9 || /grazing|browsing|eating/.test(st.words)) return null;
+    // (None where it stands on food already: its eat key lit.)
+    const here = beast.offers().find((o) => /Eat|Graze|Browse|Peck|Feed/.test(o.label))?.can;
+    if (!st || !p || p.on || here || st.fed >= 0.9 || /grazing|browsing|eating/.test(st.words))
+      return null;
     return {
       words: `${p.prey ? "Prey" : "Food"} ${Math.round(p.d)} m`,
       dx: p.sx - w / 2,
@@ -2590,7 +2596,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           })(),
           fact(
             "Body",
-            `${b.body.legs ? `${b.body.legs} pairs of legs` : "no legs"}, ${b.body.fins ? `${b.body.fins} pairs of fins` : "no fins"}, ${b.body.covering} skin, eats ${b.body.eats}`,
+            `${b.body.legs ? `${b.body.legs} pairs of legs` : "no legs"}, ${b.body.fins ? `${b.body.fins} pairs of fins` : "no fins"}, ${b.body.covering} skin, eats ${eatsWords(b.way, b.genome.diet, b.body.eats)}`,
           ),
           ...b.reasons.map((r) => para(r, "line-para small")),
           fact(
@@ -3157,18 +3163,20 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               ? "Your land sows now: its people settle in their own time. ☀️ Wake and watch for its first village, or open 📜 your line's story (tap your band's name) to follow it."
               : "Keep your band fed; walk on to fresh ground; sow where the grain comes up."))
         : living
-          ? // (Not yet fed under the hand: what it eats, and where, before anything else.)
-            (beast?.strip()?.ate ?? 1) < 0.5
-            ? foodWords()
-            : g && g.id !== "young" && g.id !== "meals"
-              ? `${g.words}${(beast?.strip()?.fed ?? 1) < 0.3 ? ` But eat first: you are hungry. ${foodWords()}` : ""}`
-              : g?.id === "meals" &&
-                  !(
-                    beast?.offers().find((o) => /Eat|Graze|Browse|Peck|Feed/.test(o.label))?.can ??
-                    false
-                  )
-                ? `${g.words}. ${foodWords()}`
-                : bodyNow()
+          ? // (Courting: kept still while the mate comes and they court; not yet fed under the hand: its food first.)
+            beast?.courting === "coming" || beast?.courting === "courting"
+            ? "Keep still: one of your kind is coming to you to court. Once you have courted, you make a nest, and your young come out of it."
+            : (beast?.strip()?.ate ?? 1) < 0.5
+              ? foodWords()
+              : g && g.id !== "young" && g.id !== "meals"
+                ? `${g.words}${(beast?.strip()?.fed ?? 1) < 0.3 ? ` But eat first: you are hungry. ${foodWords()}` : ""}`
+                : g?.id === "meals" &&
+                    !(
+                      beast?.offers().find((o) => /Eat|Graze|Browse|Peck|Feed/.test(o.label))
+                        ?.can ?? false
+                    )
+                  ? `${g.words}. ${foodWords()}`
+                  : bodyNow()
           : urgent || !g
             ? whatNow(n!)
             : g.words,
