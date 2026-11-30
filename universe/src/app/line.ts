@@ -49,6 +49,7 @@ import {
   clearAbout,
   divideHeld,
   foodOf,
+  freeFoodOf,
   heldCell,
   holdDrop,
   preyOf,
@@ -3378,6 +3379,32 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         if (c && traits) c.energy = 2.05 * worth(traits.size);
       },
       pick: (i: number) => pick(i),
+      /**
+       * What the cell held sees of its food (a play tool's eyes, tools/line-play.ts): the nearest speck, the drop's specks
+       * and the cells that eat them, and a hunter near.
+       */
+      food: () => {
+        const c = drop && hand ? heldCell(drop, hand) : null;
+        if (!drop || !c) return null;
+        return {
+          near: foodOf(drop, c),
+          free: freeFoodOf(drop, c, hand!.speed),
+          x: c.x,
+          y: c.y,
+          motes: drop.motes.length,
+          eaters: drop.cells.filter((x) => x.way === "eater" && x.id !== c.id).length,
+          threat: threatOf(drop, c),
+          prey: (() => {
+            const p = traits?.nucleus ? preyOf(drop, c) : null;
+            return p ? { dx: gap(c.x, p.x, FIELD_W), dy: gap(c.y, p.y, FIELD_H) } : null;
+          })(),
+          light: lightAt(drop, c.y),
+        };
+      },
+      /** Whether a speck lies within `r` µm of a point of the drop. */
+      speckAt: (x: number, y: number, r: number) =>
+        drop?.motes.some((m) => Math.hypot(gap(x, m.x, FIELD_W), gap(y, m.y, FIELD_H)) < r) ??
+        false,
       /** A hunter of the drop set beside the cell held (a look tool's shortcut to danger). */
       threaten: () => {
         const c = drop && hand ? heldCell(drop, hand) : null,

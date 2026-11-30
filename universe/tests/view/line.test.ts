@@ -424,3 +424,59 @@ test("a body's size tier goes up a hundredfold a tier, and says the next", () =>
   assert.equal(sizeTier(50).words, "large");
   assert.deepEqual(sizeTier(5000), { tier: 4, words: "great", next: null });
 });
+
+test("with a cell held, no more eaters than the drop's water feeds, the hungriest gone first; the rest of the drop as it was", async () => {
+  const { fedOnly, SUPPLY } = await import("../../src/view/drop-held.ts");
+  const { UPKEEP } = await import("../../src/view/line.ts");
+  const s = newDrop(block({ food: 0.4 })),
+    eaters = () => s.cells.filter((c) => c.way === "eater"),
+    others = s.cells.filter((c) => c.way !== "eater").map((c) => c.id),
+    before = eaters().length;
+  // (One starving: the first to go.)
+  eaters()[0]!.energy = 0.01;
+  const starving = eaters()[0]!.id;
+  const gone = fedOnly(s),
+    keeps = eaters().reduce((a, c) => a + (UPKEEP.eater + 0.002) * worth(c.size), 0),
+    brings = 0.4 * (SUPPLY + 6) * MOTE * CRUMB;
+  assert.ok(gone > 0 && before - gone === eaters().length, `${before} eaters, ${gone} gone`);
+  assert.ok(
+    keeps <= brings + 1e-9,
+    `the keep of the ${eaters().length} kept, ${keeps.toFixed(2)} a second, is paid by the ${brings.toFixed(2)} the water brings`,
+  );
+  assert.ok(!eaters().some((c) => c.id === starving), "the hungriest went first");
+  assert.deepEqual(
+    s.cells.filter((c) => c.way !== "eater").map((c) => c.id),
+    others,
+    "its light-eaters and hunters untouched",
+  );
+  assert.equal(fedOnly(s), 0, "fed, none more go");
+});
+
+test("a speck an eater will reach first is drawn dim, and What now? sends the cell to one it can take", async () => {
+  const { freeFoodOf } = await import("../../src/view/drop-held.ts");
+  const s = newDrop(block({ food: 0 }), [true, false, false, false]),
+    h = holdDrop(s, first, swimSpeed(first, WATER), { x: 90, y: 60 }),
+    c = heldCell(s, h)!;
+  s.cells = s.cells.filter((o) => o === c);
+  s.motes.length = 0;
+  // (Near it, a speck with an eater all but upon it; a little further, one no eater senses.)
+  s.motes.push({ x: c.x + 6, y: c.y, vx: 0, vy: 0 }, { x: c.x, y: c.y + 14, vx: 0, vy: 0 });
+  const rival = { ...c, id: 999, marked: false, x: c.x + 7, y: c.y, speed: 14, dividing: 0 };
+  s.cells.push(rival);
+  const f = freeFoodOf(s, c, h.speed)!;
+  assert.ok(
+    Math.abs(f.dy - 14) < 1e-9 && Math.abs(f.dx) < 1e-9,
+    `the free speck below: ${JSON.stringify(f)}`,
+  );
+  const seen = aboutHeld(s, h).motes;
+  assert.deepEqual(
+    seen.map((m) => !!m.taken),
+    [true, false],
+    "the one the eater takes first is marked, the other not",
+  );
+  assert.equal(
+    s.motes.filter((m) => m.taken).length,
+    0,
+    "the drop itself is not marked: only what is drawn",
+  );
+});
