@@ -505,6 +505,14 @@ body.lining > *:not(#app) {
   font-size: 13px;
   color: #ffe9a8;
 }
+.line-age-map {
+  display: block;
+  width: 100%;
+  height: 120px;
+  margin: 0 0 8px;
+  border-radius: 8px;
+  background: rgba(6, 14, 34, 0.7);
+}
 .line-age-told {
   list-style: none;
   margin: 0 0 10px;

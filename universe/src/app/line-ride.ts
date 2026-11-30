@@ -69,6 +69,8 @@ export class ShipRide {
   private gone = true;
   /** When the year now shown began to pass (ms), and the share of the crossing shown. */
   private yearAt = 0;
+  /** Where the last year it let pass came to (the host's status may not have told it yet). */
+  private passedTo = 0;
   private shown = 0;
   private was: { scale: string | undefined; near: number; far: number; fov: number } | null = null;
   private drag: { x: number; y: number; id: number } | null = null;
@@ -236,7 +238,12 @@ export class ShipRide {
       }
       const from = this.voyage?.year ?? 0;
       // (The year let pass as the clock would pass it; then the ship read as that year left it.)
-      await this.d.client.advance((this.d.client.status?.t ?? 0) + YEAR);
+      // (From where the last year it let pass came to, if the host's status has not told it yet: else the same year is
+      // asked again and nothing passes.)
+      const r = await this.d.client.advance(
+        Math.max(this.d.client.status?.t ?? 0, this.passedTo) + YEAR,
+      );
+      this.passedTo = Math.max(this.passedTo, r.t);
       if (off()) return;
       const v = await this.d.client
         .query<LineVoyage | null>({

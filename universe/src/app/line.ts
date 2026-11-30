@@ -15,7 +15,7 @@ import { MicroScene, type OrbitRig, type Stage } from "../render/index.ts";
 import { LineCreature, eatsWords, type LineBody } from "./line-creature.ts";
 import { LineBand } from "./line-band.ts";
 import { STORY, storyPage, type StoryOf } from "./line-story.ts";
-import type { LineRises, LineStars, LineStory } from "../host/line-story.ts";
+import type { LineLands, LineRises, LineStars, LineStory } from "../host/line-story.ts";
 import type { CampNear, WorldStage } from "../bridge/index.ts";
 import { DepthLayer, type Beyond } from "../render/line-depth.ts";
 import { CellJuice } from "../render/line-juice.ts";
@@ -1367,7 +1367,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       w: LineStory | null = null;
     try {
       while (years < SETTLE_YEARS) {
-        await d.client.advance((d.client.status?.t ?? 0) + YEAR);
+        await passOne();
         years++;
         w = await d.client.query<LineStory | null>({ type: "line.story", args });
         words.textContent = `The year ${w?.year ?? yearNow()}: ${years} ${years === 1 ? "year" : "years"} passed. Your people settle by their grain.`;
@@ -1448,7 +1448,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       w: LineStory | null = null;
     try {
       while (years < RISE_YEARS) {
-        await d.client.advance((d.client.status?.t ?? 0) + YEAR);
+        await passOne();
         years++;
         w = await d.client.query<LineStory | null>({ type: "line.story", args });
         words.textContent = `The year ${w?.year ?? yearNow()}: ${years} ${years === 1 ? "year" : "years"} passed. ${w?.town ? `${w.town.name} is its market town; its` : "Its"} leaders come to rule the lands about.`;
@@ -1522,7 +1522,20 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       },
     };
   };
-  const yearNow = () => Math.floor((d.client.status?.t ?? 0) / YEAR);
+  /**
+   * The world's time as last known: the host's status, or where the last year let pass came to, whichever is later. The
+   * status is told only now and then: a year let pass from it again and again asked the same year each time, and nothing
+   * passed (an age of "300 years" was a year, 2026-11-30).
+   */
+  let passedTo = 0;
+  const timeNow = () => Math.max(d.client.status?.t ?? 0, passedTo);
+  /** A year let pass, from where the world stands: its time after. */
+  const passOne = async (): Promise<number> => {
+    const r = await d.client.advance(timeNow() + YEAR);
+    passedTo = Math.max(passedTo, r.t);
+    return r.t;
+  };
+  const yearNow = () => Math.floor(timeNow() / YEAR);
   /** The story opened at a page, what came of the band's land asked of the world first. */
   const openStory = async (at: string = STORY[0]) => {
     guide.did("story");
@@ -1655,7 +1668,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       years = 0;
     try {
       while (years < most && !stopRun && !met) {
-        await d.client.advance((d.client.status?.t ?? 0) + YEAR);
+        await passOne();
         years++;
         const st = await d.client.query<LineStars | null>({ type: "line.stars", args });
         if (!st?.realm) break;
@@ -1954,12 +1967,15 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       // newest first, so the player watches its story and not a bar. Asked 2026-11-30: an age is a minute and more.)
       figures = el("p", "line-age-figures", ""),
       told = el("ul", "line-age-told"),
+      // (Its lands and those about them, each its realm's colour: seen change hands as the years pass.)
+      map = el("canvas", "line-age-map") as HTMLCanvasElement,
       realmRef = stars0?.realm?.ref ?? storyWorld?.realm?.ref ?? null;
-    line.after(figures, told);
+    map.setAttribute("aria-label", "Your realm's lands and those about them");
+    line.after(figures, map, told);
     layer(progress);
     let toldTo = yearNow();
     const tell = async () => {
-      const [w, list] = await Promise.all([
+      const [w, list, lands] = await Promise.all([
         d.client.query<LineStory | null>({ type: "line.story", args }).catch(() => null),
         realmRef
           ? d.client
@@ -1969,7 +1985,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               })
               .catch(() => null)
           : null,
+        d.client.query<LineLands | null>({ type: "line.lands", args }).catch(() => null),
       ]);
+      if (lands) drawLands(map, lands);
       figures.textContent = `${stage?.icon ?? ""} The age of ${stage?.name ?? "its world"} · ${(w?.people ?? 0).toLocaleString("en")} people${w?.realm ? ` · ${w.realm.lands} ${w.realm.lands === 1 ? "land" : "lands"}` : ""}${st?.wants.length ? ` · for the stars it lacks ${st.wants.length}` : ""}`;
       const fresh = (list?.years ?? []).filter((y) => y.year > toldTo && !/^—/.test(y.headline));
       if (fresh.length) toldTo = Math.max(...fresh.map((y) => y.year));
@@ -1982,7 +2000,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     await tell();
     const t0 = performance.now();
     while (years < AGE_YEARS && !stop) {
-      await d.client.advance((d.client.status?.t ?? 0) + YEAR).catch(() => undefined);
+      await passOne().catch(() => undefined);
       years++;
       line.textContent = `The year ${yearNow()}: ${years} ${years === 1 ? "year" : "years"} passed. ${was.name} lives its years.`;
       // (Read every few years, and the last: its age, and what it lacks for the stars.)
@@ -2049,6 +2067,41 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     );
     ageLog.push({ years, secs, age: stage?.name ?? "", wants: st?.wants.length ?? -1 });
   };
+  /** The lands about the line's drawn small, each its realm's colour (none's: slate), its realm's ringed. */
+  const drawLands = (c: HTMLCanvasElement, l: LineLands) => {
+    const w = c.clientWidth || 300,
+      h = c.clientHeight || 120,
+      k = Math.min(2, window.devicePixelRatio || 1);
+    if (c.width !== Math.round(w * k)) c.width = Math.round(w * k);
+    if (c.height !== Math.round(h * k)) c.height = Math.round(h * k);
+    const g = c.getContext("2d");
+    if (!g) return;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const [lon0, lat0] = l.at,
+      squeeze = Math.cos(lat0),
+      wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)),
+      pts = l.lands.map(([lon, lat, rgb, ours]) => ({
+        x: wrap(lon - lon0) * squeeze,
+        y: -(lat - lat0),
+        rgb,
+        ours,
+      })),
+      span = Math.max(1e-6, ...pts.map((p) => Math.max(Math.abs(p.x) / w, Math.abs(p.y) / h))),
+      s = 0.46 / span,
+      r = Math.max(2, Math.min(9, Math.sqrt((w * h) / Math.max(1, pts.length)) * 0.42));
+    for (const p of pts) {
+      g.beginPath();
+      g.arc(w / 2 + p.x * s, h / 2 + p.y * s, r, 0, Math.PI * 2);
+      g.fillStyle = p.rgb === null ? "#33435e" : `#${p.rgb.toString(16).padStart(6, "0")}`;
+      g.fill();
+      if (p.ours) {
+        g.lineWidth = 1.5;
+        g.strokeStyle = "#fff6d0";
+        g.stroke();
+      }
+    }
+  };
   /** The years an age may run at most, read every so many years; the ages let pass, for the play tools. */
   const AGE_YEARS = 300,
     AGE_EVERY = 5,
@@ -2060,7 +2113,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!saga || !was) return;
     await keepBeforeRule();
     layer(card("A year passes…", [`${was.name} lives its year.`], [], "help:year"));
-    await d.client.advance((d.client.status?.t ?? 0) + YEAR).catch(() => undefined);
+    await passOne().catch(() => undefined);
     await openStory("story:year");
     const now = storyCouncil;
     if (!now) return;

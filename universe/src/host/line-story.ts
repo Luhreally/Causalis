@@ -8,6 +8,7 @@ import { cellRef } from "../gen/index.ts";
 import { SEXES, STAR_DRIVES, crossingClocks } from "../rules/index.ts";
 import {
   ASKED_REASON,
+  homePlanet,
   askedStar,
   clusterOf,
   landingWorld,
@@ -21,6 +22,7 @@ import {
   voyageReach,
 } from "../sim/index.ts";
 import { starWords } from "./inspect/sky.ts";
+import { realmColor } from "./colors.ts";
 import { realmShips } from "./starfight.ts";
 import { linesOf, townRoster } from "./roster.ts";
 
@@ -94,6 +96,56 @@ export function storyOf(world: World, asked: unknown): LineStory | null {
         }
       : null,
     waiting,
+  };
+}
+
+/**
+ * The lands about the line's (2026-11-30, its realm's ages as they pass): every land within LANDS_AROUND steps of it,
+ * at most LANDS_MOST, each where it lies (longitude and latitude, radians), whose it is (its realm's colour; null: no
+ * realm's) and whether it is its realm's. Drawn small on the card while an age passes, so lands are seen change hands.
+ */
+export type LineLands = {
+  readonly at: readonly [number, number];
+  readonly lands: readonly (readonly [lon: number, lat: number, rgb: number | null, ours: 0 | 1])[];
+};
+const LANDS_AROUND = 7,
+  LANDS_MOST = 600;
+export function landsOf(world: World, asked: unknown): LineLands | null {
+  const ctx = populationContext(world),
+    { cell } = landOf(world, asked);
+  if (!ctx.provinces.get(cell)) return null;
+  const grid = homePlanet(world).generated.grid,
+    realms = politiesOf(world),
+    ours = realms.of(cell),
+    seen = new Map<number, number>([[cell, 0]]),
+    order = [cell];
+  for (let i = 0; i < order.length && order.length < LANDS_MOST; i++) {
+    const c = order[i]!,
+      d = seen.get(c)!;
+    if (d >= LANDS_AROUND) continue;
+    for (let k = grid.offsets[c]!; k < grid.offsets[c + 1]!; k++) {
+      const n = grid.neighbours[k]!;
+      if (seen.has(n) || !ctx.provinces.get(n)) continue;
+      seen.set(n, d + 1);
+      order.push(n);
+    }
+  }
+  const rgb = (ref: string) => {
+    const [r, g, b] = realmColor(ref);
+    return (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
+  };
+  return {
+    at: [grid.lon[cell]!, grid.lat[cell]!],
+    lands: order.map((c) => {
+      const r = realms.of(c),
+        held = r && r.ended === null ? r : null;
+      return [
+        grid.lon[c]!,
+        grid.lat[c]!,
+        held ? rgb(held.ref) : null,
+        held && ours && held.ref === ours.ref ? 1 : 0,
+      ] as const;
+    }),
   };
 }
 
