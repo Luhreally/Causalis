@@ -113,7 +113,9 @@ test("no host loses more than 0.41 of the men it engages, nor any where it bring
   assert.equal(cases, 800);
 });
 
-const world = peopledWorld("first light", 100, { start: "spread" });
+// (At 110 since pop-fix's rules, dc6dce93: first light spread fought 144 battles by 100, and was at war nowhere then; by 110,
+// 195, and 9 wars are under way.)
+const world = peopledWorld("first light", 110, { start: "spread" });
 const ctx = populationContext(world),
   battles = () =>
     warsOf(world)
@@ -122,7 +124,7 @@ const ctx = populationContext(world),
 
 test("each side's men come from its realm's lands on its home world, and sum to what it brought, lost and carried home wounded", () => {
   const all = battles();
-  // (Enough battles to read the rule over: first light fought 181 by its year 100 under earth-26.)
+  // (Enough battles to read the rule over: first light fought 181 by its year 100 under earth-26, 195 by 110 on pop-fix's rules.)
   assert.ok(all.length >= 150, `${all.length} battles`);
   let spread = 0;
   for (const b of all)
