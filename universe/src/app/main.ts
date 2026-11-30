@@ -4870,7 +4870,7 @@ async function runPlanetPage(): Promise<void> {
   brushes.onCast = async () => {
     if (!(await checkpoint.save(true)))
       throw new Error("Stroke recorded, but saving failed. Open Saves and export your world.");
-    if (scale === "village" && plan) await loadPlan(plan.ref);
+    if (scale === "village" && plan) await loadPlan(plan.ref, true);
     paintGlobe();
     paintRegion();
     await client.query<ActsMap>({ type: "acts.map" }).then(showActs);
@@ -6873,8 +6873,13 @@ async function runPlanetPage(): Promise<void> {
     builtAt = 0,
     plansAsked = 0,
     lastLoad: Promise<void> = Promise.resolve();
-  const loadPlan = (ref: string): Promise<void> => (lastLoad = loadPlanNow(ref));
-  const loadPlanNow = async (ref: string): Promise<void> => {
+  /**
+   * `now`: read again for what was just done to it (a god's act cast on it, a stroke, one touched or lived as, what it was asked,
+   * the world's own blow on it): its drawing worked out whole at once, as it was before 13f777f6, not a few milliseconds a frame,
+   * which put what was done seconds behind the doing (a withheld rain's parching, a spring, a quake's shaking).
+   */
+  const loadPlan = (ref: string, now = false): Promise<void> => (lastLoad = loadPlanNow(ref, now));
+  const loadPlanNow = async (ref: string, urgent: boolean): Promise<void> => {
     // Asked once a year: the year is marked before the answer comes.
     planYear = Math.floor(clock.t / YEAR);
     planAsked = client.status?.t ?? clock.t;
@@ -6909,7 +6914,7 @@ async function runPlanetPage(): Promise<void> {
     // city's was seconds in one frame on a phone. A plan asked again meanwhile is the one drawn.)
     const at = now(),
       p0 = performance.now();
-    await village.prepare(next, at);
+    await village.prepare(next, at, urgent);
     performance.measure("village.prepare", { start: p0 });
     if (asked !== plansAsked) return lastLoad;
     const t0 = performance.now(),
@@ -7001,7 +7006,7 @@ async function runPlanetPage(): Promise<void> {
   let rulerNow: (() => { realm: string; ruler: string } | null) | null = null;
   askSheet.onPage = (ref) => void pageWindow.open(ref);
   askSheet.onAsked = (town) => {
-    if (plan?.ref === town && scale === "village") void loadPlan(town);
+    if (plan?.ref === town && scale === "village") void loadPlan(town, true);
   };
   const askTown = (town: string) => {
     pageWindow.close();
@@ -7034,7 +7039,7 @@ async function runPlanetPage(): Promise<void> {
         const was = askedKeyNow;
         askedKeyNow = `${here.ref}|${key}`;
         if (was && was !== askedKeyNow && plan?.ref === here.ref && scale === "village")
-          void loadPlan(here.ref);
+          void loadPlan(here.ref, true);
       })
       .catch(() => {});
   });
@@ -7571,7 +7576,7 @@ async function runPlanetPage(): Promise<void> {
   const castOnTown = palette.onCast;
   palette.onCast = (receipt) => {
     castOnTown(receipt);
-    if (scale === "village" && plan) void loadPlan(plan.ref);
+    if (scale === "village" && plan) void loadPlan(plan.ref, true);
   };
   exposed.blaze = () => (scale === "village" ? village.blazeShown() : null);
   exposed.raidersOnScreen = () =>
@@ -8025,7 +8030,7 @@ async function runPlanetPage(): Promise<void> {
       void pageWindow.open(agent);
       return;
     }
-    await loadPlan(plan.ref);
+    await loadPlan(plan.ref, true);
     const j = plan.people.findIndex((x) => x.ref === agent);
     if (j >= 0) selectPerson(j);
     else void pageWindow.open(agent);
@@ -8035,7 +8040,7 @@ async function runPlanetPage(): Promise<void> {
   // drawn again with them under the hand, then their life taken up.
   const liveAs = async (agent: number, town: string): Promise<string | null> => {
     pageWindow.close();
-    if (scale === "village" && plan?.ref === town) await loadPlan(town);
+    if (scale === "village" && plan?.ref === town) await loadPlan(town, true);
     else await goTo({ scale: "village", town });
     return lifeFlow.liveAgent(agent);
   };
@@ -9922,7 +9927,7 @@ async function runPlanetPage(): Promise<void> {
                     (a.kind === "fire" && a.town === here.ref)),
               )
             )
-              void loadPlan(here.ref);
+              void loadPlan(here.ref, true);
           })
           .catch(() => {});
       }

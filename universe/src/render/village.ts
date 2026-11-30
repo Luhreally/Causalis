@@ -1355,11 +1355,12 @@ export class VillageScene {
    * What drawing a plan works out on its own, worked out ahead over the frames that follow (PREP_SLICE ms each), the village
    * drawn as it was till then: its ground's reading, its people's ways and their day's legs, kept where build() and the frames
    * after it read them. Then build(plan, t) lays out the same as without, sooner (2026-11-23: a great city's build was 2.3 s
-   * in one frame on a phone, at four times the desk's time).
+   * in one frame on a phone, at four times the desk's time). `now`: all of it at once.
    */
-  prepare(plan: VillagePlan, t: number): Promise<void> {
+  prepare(plan: VillagePlan, t: number, now = false): Promise<void> {
     const run = this.prepareSteps(plan, t, this.lastFine),
-      budget = this.root.enabled ? SEEN_SLICE : PREP_SLICE;
+      // (`now`: read again for what was just done to it, worked out whole in this frame: app/main.ts loadPlan.)
+      budget = now ? Infinity : this.root.enabled ? SEEN_SLICE : PREP_SLICE;
     return new Promise((done) => {
       const slice = () => {
         const t0 = performance.now();
