@@ -881,6 +881,9 @@ const BUTT_FROM = 16,
 const HEARS = 260;
 /** How long after one bier the next is taken up and borne off (seconds): a procession, not a crowd. */
 const BIER_APART = 20;
+/** How far apart two of a bier's bearers stand at most under it (metres, at a folk's drawn size 1): its poles' ends, 4.8 along
+ * and 2.6 across, and a step more. */
+const BIER_REACH = 8;
 /** How long a bier's bearers take to step in and take it up (seconds). */
 const TAKE_UP = 6;
 
@@ -1614,6 +1617,9 @@ function* fightsSteps(
         from: gather + n * 20,
         until: sets,
         at,
+        // (Set out in time from wherever the day has them, as a litter's bearers do: kin at work across a great town were still
+        // on the road when the bier was taken up, on the final pop-fix's Bikriath, 10d336ac, 2026-11-30.)
+        inTime: true,
         task: "mourn",
         carry: null,
         face: Math.atan2(rests[b]!.x - at.x, rests[b]!.z - at.z),
@@ -1995,8 +2001,22 @@ export function burialNow(
         );
         return;
       }
-      const ms = four.map((i) => momentOf(plan, i, t));
-      biers.push({ ...bierBetween(ms), borne: true, bearers: four });
+      // (On the shoulders of those of its four who stand together, at its poles' reach of another of them: one still on their
+      // way to it, kin come from their work across a great town, takes it up when they reach it, though their day already says
+      // they bear it. Until 2026-11-30 it was drawn amid all four, between three under it and one far off on the road: on the
+      // final pop-fix, 10d336ac, a bier of first light's Bikriath at 300 hung 600 m from those bearing it, and gate 43 found it
+      // on no one's shoulders. Where none stand together it is amid all four, as before.)
+      const ms = four.map((i) => momentOf(plan, i, t)),
+        reach = BIER_REACH * folkOf(plan),
+        under = four.filter((_, k) =>
+          ms.some((o, j) => j !== k && Math.hypot(o.x - ms[k]!.x, o.z - ms[k]!.z) <= reach),
+        ),
+        on = under.length >= 2 ? under : four;
+      biers.push({
+        ...bierBetween(on.map((i) => ms[four.indexOf(i)]!)),
+        borne: true,
+        bearers: on,
+      });
     });
     if (t >= Math.max(...r.filled)) graves += r.f.dead;
   }
@@ -3760,9 +3780,10 @@ function dayBase(plan: VillagePlan, index: number, day: number, fine: boolean): 
       s1 = Math.max(part.from, part.until) - day * DAY;
     let s0 = part.from - day * DAY;
     if (part.inTime) {
-      // (By the streets and with a while in hand: the straight way's half as long again.)
+      // (By the streets they walk and with a while in hand. Until 2026-11-30 the straight way's half as long again: in a great
+      // town its streets wind further, and on the final pop-fix, 10d336ac, Bikriath's bearers at 300 still came late.)
       const w = whereAt(plain, s0),
-        walk = (Math.hypot(part.at.x - w.x, part.at.z - w.z) / pace) * 1.4 + 360;
+        walk = lengthOf(wayOf(w, part.at)) / pace + 360;
       s0 = Math.max(0, Math.min(s0, s1 - walk));
     }
     legs.push(...cutLegs(plain, 0, s0));
