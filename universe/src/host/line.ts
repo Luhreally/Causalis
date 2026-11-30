@@ -22,6 +22,7 @@ import {
   distance,
   fitness,
   inWater,
+  wayDiet,
   innovations,
   isProvinceWorld,
   kindOfBody,
@@ -257,12 +258,16 @@ function waysAt(tree: ReturnType<typeof treeOfLife>, my: number): Way[] {
   return my <= ashore ? [...sea, "walker", "land crawler", "grazer", "small hunter"] : sea;
 }
 
-/** The way a body suits best of those open to it (its body decides its way, not the other way about). */
+/**
+ * The way a body suits best of those open to it (its body decides its way, not the other way about). A body taking up
+ * another way comes to eat that way's food, as the tree's own lines do (gen/evolution.ts breedLine): a plankton-sieving
+ * burrower come onto land crops the low leaves there, so each way is weighed with its own food.
+ */
 function bestWay(g: Genome, ways: readonly Way[], env: Env, now: Way): Way {
   let best = now,
     bf = fitness(g, now, env) + 0.3;
   for (const w of ways) {
-    const f = fitness(g, w, env);
+    const f = fitness(w === now ? g : { ...g, diet: wayDiet(w) }, w, env);
     if (f > bf) [best, bf] = [w, f];
   }
   return best;
@@ -312,6 +317,48 @@ export function foundersOf(g: HomeWorld, digest: string, saga: number, gen: numb
   return out;
 }
 
+/**
+ * What the body lived under the hand did with its life (Live a Line's body stage): how well fed it was on the whole, and
+ * how long it ate at kills and reached up into bushes (s). A line is shaped by how it lives: its young are offered the
+ * ways its mother's deeds open (youngOf).
+ */
+export type LineDeeds = { fed: number; flesh: number; reach: number };
+/** Seconds of a deed that open its way to the young: a meal's worth (one press of eat, view/meadow.ts EATS). */
+const DEED_S = 4;
+/** A mother fed this well on the whole bears young the larger. */
+const FED_WELL = 0.6;
+
+/**
+ * The young a mother's deeds lead toward, first of the three (the rest each one keyed change from her, as ever): a body
+ * fed well bears larger young (more food, more body: its young a half to near three times her weight, drawn); one that
+ * ate at kills, a gut that takes flesh; one that reached up into bushes, a longer neck and a gut for leaves. Evolution's
+ * pace here is the mode's own clock: each generation played a step of the many off the screen between.
+ */
+type Lead = { why: string; to: (x: Genome) => Genome; diet?: Genome["diet"] };
+function leads(deeds: LineDeeds | undefined, mother: Genome, u: (k: number) => number): Lead[] {
+  if (!deeds) return [];
+  const out: Lead[] = [];
+  if (deeds.fed >= FED_WELL)
+    out.push({
+      why: "its mother fed well: it grew larger",
+      to: (x) => ({ ...x, mass: Math.round(x.mass * (1.5 + 1.2 * u(1)) * 1e4) / 1e4 }),
+    });
+  // (A change already had is no lead: a flesh gut once taken, a neck already long.)
+  if (deeds.flesh >= DEED_S && mother.diet !== "flesh")
+    out.unshift({
+      why: "its mother ate at kills: its gut came to take flesh",
+      to: (x) => ({ ...x, diet: "flesh" }),
+      diet: "flesh",
+    });
+  if (deeds.reach >= DEED_S && (mother.diet !== "leaves" || mother.neck < 0.5))
+    out.unshift({
+      why: "its mother reached up into the bushes: its neck grew longer, its gut took to leaves",
+      to: (x) => ({ ...x, diet: "leaves", neck: Math.min(1, x.neck + 0.3 + 0.2 * u(2)) }),
+      diet: "leaves",
+    });
+  return out;
+}
+
 /** The young a body of the line may go on in: three, each one change from it, through its world's physics. */
 export function youngOf(
   g: HomeWorld,
@@ -321,22 +368,64 @@ export function youngOf(
   digest: string,
   saga: number,
   gen: number,
+  deeds?: LineDeeds,
 ): LineBody[] {
   const tree = treeOfLife(g),
     lw = lifeWorld(g),
     env = lineEnv(g, my),
     ways = waysAt(tree, my),
+    // (On land only: the sea's ways keep their own food.)
+    led =
+      waysAt(tree, my).length > 4
+        ? leads(deeds, genome, (s) => bodyDraw(digest, saga, gen, 9, s))
+        : [],
     out: LineBody[] = [];
   for (let child = 0; child < 3; child++) {
     let made: LineBody | null = null;
+    const lead = led[child];
     for (let k = 0; k < 10 && !made; k++) {
-      const x = mutate(genome, (s) => bodyDraw(digest, saga, gen, child, k * 16 + s));
+      const x0 = mutate(genome, (s) => bodyDraw(digest, saga, gen, child, k * 16 + s)),
+        x = lead ? lead.to(k ? x0 : genome) : x0;
       if (distance(x, genome) === 0) continue;
-      const w = bestWay(x, ways, env, way);
-      made = told(wayWord(w), x, w, env, lw, genome, g);
-      if (made && out.some((o) => distance(o.genome, x) === 0)) made = null;
+      // (A young led to a food keeps it: its way the best of those that eat it, else its mother's.)
+      const w = bestWay(
+          x,
+          // (Its mother's world, water or land, kept by what she did there: and its food, where the lead is one.)
+          lead
+            ? ways.filter(
+                (v) => inWater(v) === inWater(way) && wayDiet(v) === (lead.diet ?? x.diet),
+              )
+            : ways,
+          env,
+          way,
+        ),
+        y = w === way || lead ? x : { ...x, diet: wayDiet(w) };
+      made = told(wayWord(w), y, w, env, lw, genome, g);
+      if (made && lead) made = { ...made, reasons: [lead.why, ...made.reasons] };
+      if (made && out.some((o) => distance(o.genome, y) === 0)) made = null;
     }
     if (made) out.push(made);
+  }
+  // (Once its world's lines come ashore, a line in the water has one young that crept out onto the land's edge, where
+  // any of its one-change young can live there: the land is open to it as it is to them, not left to a draw.)
+  const land = ways.filter((v) => !inWater(v));
+  if (inWater(way) && land.length && !out.some((o) => !inWater(o.way))) {
+    let edge: LineBody | null = null;
+    for (let k = 0; k < 12 && !edge; k++) {
+      const x = mutate(genome, (s) => bodyDraw(digest, saga, gen, 7, k * 16 + s)),
+        w = bestWay(x, land, env, land[0]!),
+        y = { ...x, diet: wayDiet(w) };
+      edge = told(wayWord(w), y, w, env, lw, genome, g);
+      if (edge)
+        edge = {
+          ...edge,
+          reasons: [
+            "it crept out onto the land's edge, as its world's lines were doing",
+            ...edge.reasons,
+          ],
+        };
+    }
+    if (edge) out.splice(Math.min(out.length, 2), 1, edge);
   }
   // (None changed passes: its young are much as it is.)
   if (!out.length) {
@@ -388,7 +477,9 @@ export function bredOn(
       if (f > bf + 0.02) [best, bf] = [y, f];
     }
     x = best;
+    const was = w;
     w = bestWay(x, ways, env, w);
+    if (w !== was) x = { ...x, diet: wayDiet(w) };
   }
   // Died out: plainly less fit for its way than every lineage of its world living that way then (outdone by them, as
   // its world's own lines were), on a draw: a line no fitter than they goes on as often as not.
@@ -653,6 +744,7 @@ type Asked = {
   genome: Genome;
   way: Way;
   my: number;
+  deeds?: LineDeeds;
   to: number;
 };
 
@@ -673,7 +765,7 @@ export function ask(type: string, world: World, args: unknown): unknown {
     case "line.founders":
       return foundersOf(fine(), a.digest, a.saga, a.gen);
     case "line.young":
-      return youngOf(fine(), a.genome, a.way, a.my, a.digest, a.saga, a.gen);
+      return youngOf(fine(), a.genome, a.way, a.my, a.digest, a.saga, a.gen, a.deeds);
     case "line.bred":
       return bredOn(fine(), a.genome, a.way, a.my, a.to, a.digest, a.saga, a.gen);
     case "saga.list":

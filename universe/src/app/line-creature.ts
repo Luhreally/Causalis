@@ -20,19 +20,27 @@ import {
   holdMeadow,
   meadowHeld,
   heldFood,
+  kinWalkIn,
   meadowOffers,
   newMeadow,
   stepMeadow,
   type Beast,
+  type Carcass,
+  type Feed,
   type MeadowKind,
   type MeadowState,
+  type Shrub,
 } from "../view/index.ts";
 
 /** A body of the line as the host tells it (host/line.ts LineBody). */
 export type LineBody = {
   readonly name: string;
   readonly way: string;
-  readonly genome: Record<string, unknown> & { readonly mass: number; readonly diet: string };
+  readonly genome: Record<string, unknown> & {
+    readonly mass: number;
+    readonly diet: string;
+    readonly neck?: number;
+  };
   readonly body: BeastPlan;
   readonly reasons: readonly string[];
   /** A founder's line in the tree of life (host/line.ts). */
@@ -42,7 +50,7 @@ export type LineBody = {
 };
 
 /** The meadow's way of feeding a line's way takes (its niche there). */
-export function nicheOf(way: string, diet: string): string {
+export function nicheOf(way: string, diet: string, neck = 0): string {
   if (["sea swimmer", "sea crawler", "burrower", "drifter", "swimmer"].includes(way))
     return "swimmer";
   if (
@@ -57,6 +65,20 @@ export function nicheOf(way: string, diet: string): string {
     ].includes(way)
   )
     return way;
+  // (A land crawler crops the low green underfoot, which the creature stage draws as its ground's grass: a body of grams
+  // reaches no bush's leaves. A line come out of the water eats on land what its way there eats, not the plankton its
+  // sea mothers sieved: a walker the leaves of the bushes (gen/evolution.ts WAYS), anything else the low green.)
+  // (A land crawler whose gut took flesh hunts the small things underfoot; one whose neck grew long, reaching up, browses.)
+  if (way === "land crawler")
+    return diet === "flesh"
+      ? "small hunter"
+      : diet === "carrion"
+        ? "scavenger"
+        : diet === "leaves" && neck >= REACH_NECK
+          ? "browser"
+          : "grazer";
+  if (diet === "plankton") return way === "walker" ? "browser" : "grazer";
+  if (diet === "carrion") return "scavenger";
   return diet === "flesh"
     ? "small hunter"
     : diet === "seeds"
@@ -73,21 +95,41 @@ export function nicheOf(way: string, diet: string): string {
  */
 function youngest(m: MeadowState, k: number, not: number | null): Beast | undefined {
   const of = m.beasts.filter((x) => x.kind === k && x.doing !== "coming" && x.id !== not),
-    grown = m.kinds[k]!.grown,
-    up = of.filter((x) => x.age > grown);
-  return (up.length ? up : of).sort((a, b) => a.age - b.age || a.id - b.id)[0];
+    kind = m.kinds[k]!,
+    up = of.filter((x) => x.age > kind.grown),
+    // (Of those, one able to live on: not starving. The hand put into a kinswoman at a few in a hundred fed starved
+    // seconds after, again and again, its line's play a string of deaths it could do nothing about.)
+    able = up.filter((x) => x.energy >= ABLE),
+    pool = able.length ? able : up.length ? up : of,
+    // (A browser lives by its bushes: of those, one within a short walk of a leafy one (FED_NEAR), where any is. One born
+    // a full store's walk from the nearest leaf starved on its way to it.)
+    leafy = m.shrubs.filter((s) => s.leaf > 0.15),
+    nearLeaf = (b: Beast) => Math.min(...leafy.map((s) => Math.hypot(s.x - b.x, s.z - b.z) - s.r)),
+    fed =
+      (kind.feed === "browse" || kind.feed === "great") && leafy.length
+        ? pool.filter((b) => nearLeaf(b) < FED_NEAR)
+        : pool;
+  return (fed.length ? fed : pool).sort((a, b) => a.age - b.age || a.id - b.id)[0];
 }
+/** How often one of its kind may walk in where none grown is left about the one held (s). */
+const KIN_EVERY = 8;
+/** As fed as one taken up is, where any of its kind is (of 1): able to walk to a meal. */
+const ABLE = 0.4;
+/** How near its food the beast taken up is, where any is (m): a short walk at any pace. */
+const FED_NEAR = 15;
 
 /**
  * What a body eats as it lives its way, in words: its plan's food while it lives in the water, and on land what its way
  * there takes (a land crawler bred of plankton-eaters grazes: there is no plankton on land). As the creature stage feeds
  * it (nicheOf, view/meadow.ts's feeds), so that its card and its welcome say the same.
  */
-export function eatsWords(way: string, diet: string, eats: string): string {
-  const niche = nicheOf(way, diet);
+export function eatsWords(way: string, diet: string, eats: string, neck = 0): string {
+  const niche = nicheOf(way, diet, neck);
   if (niche === "swimmer") return eats;
   return niche === "grazer"
-    ? "grass"
+    ? way === "land crawler"
+      ? "the low green underfoot"
+      : "grass"
     : niche === "seed-eater"
       ? "seeds"
       : niche === "browser"
@@ -106,6 +148,15 @@ export function ageOfMy(my: number): number {
 
 /** The most beasts in the shallows (the meadow's own bound is 130). */
 const SHALLOWS_MOST = 60;
+/** The plant-eaters that may take a side meal (a kill, a bush's low leaves), and how far off theirs are marked (m). */
+const SIDE_FEEDS: readonly Feed[] = ["graze", "peck", "browse", "great"];
+const SIDE_SEEN = 40;
+/** A side meal's seconds (as one press of eat, view/meadow.ts EATS), and what it gives a second: meat to a plant gut half a hunter's (0.12), leaves to a grazer's reach as grass (0.075). */
+const SIDE_S = 4,
+  SIDE_MEAT = 0.06,
+  SIDE_LEAF = 0.075;
+/** A neck this long reaches up into the bushes: a land crawler with it and a gut for leaves browses. */
+const REACH_NECK = 0.5;
 /** How long the shallows' hunter chases one it has not gripped before it gives up (s), and rests after (s). */
 const GIVE_UP = 8,
   REST = 15;
@@ -168,7 +219,7 @@ export class LineCreature {
   /** Young had under the hand when it was taken (a new one born calls for the choice). */
   private young = 0;
   /** The stick's push, and the act pressed (its place among the four), set before each step. */
-  stick = { x: 0, y: 0 };
+  stick: { x: number; y: number; run?: boolean } = { x: 0, y: 0 };
   pressed: number | null = null;
   /** What the step cost (ms) and how many, for the look tools. */
   stepMs = 0;
@@ -222,7 +273,7 @@ export class LineCreature {
       lineage = {
         ref: LINE_REF,
         name: "your line",
-        niche: nicheOf(line.way, line.genome.diet),
+        niche: nicheOf(line.way, line.genome.diet, line.genome.neck),
         arose: age,
         died: null,
         size: line.genome.mass,
@@ -292,6 +343,8 @@ export class LineCreature {
     if (k < 0 || !b) return "your line's beast is not to be had in this age's land";
     const h = holdMeadow(m, b.id);
     if (!h) return "your line's beast is not to be had";
+    this.deeds = { fed: 0, flesh: 0, reach: 0, n: 0 };
+    this.side = null;
     this.young = 0;
     this.owed = 0;
     this.court = null;
@@ -331,6 +384,21 @@ export class LineCreature {
           if (this.pressed !== null) {
             const o = meadowOffers(m)[this.pressed];
             h.act = o?.act ?? null;
+            // (Eat pressed by a plant-eater at a kill or under a bush: that side meal, not the grass.)
+            const side = o?.act === "eat" ? this.sideFood() : null;
+            if (side) {
+              h.act = null;
+              h.eat = 0;
+              this.side = { kind: side.kind, t: SIDE_S };
+              h.told = {
+                words:
+                  side.kind === "kill"
+                    ? "It eats at the kill: a plant-eater's gut takes little of it, but its young may take to it"
+                    : "It reaches up for the bush's low leaves: its young may take to them",
+                t: m.t,
+                good: true,
+              };
+            }
             // (Court: a mate called to it, not a young one at once.)
             if (o?.act === "court" && o.can) {
               h.act = null;
@@ -344,9 +412,12 @@ export class LineCreature {
             right = this.stick.x;
           h.mx = ahead * Math.sin(yaw) - right * Math.cos(yaw);
           h.mz = ahead * Math.cos(yaw) + right * Math.sin(yaw);
-          h.run = Math.hypot(this.stick.x, this.stick.y) > 0.92;
+          // (It runs only when told to (the thumb far past the rim, or Shift): walking is how it gets about.)
+          h.run = !!this.stick.run;
         }
         const had = h?.young ?? 0;
+        if (h) this.sideStep(h, MEADOW_STEP);
+        this.kinStep(MEADOW_STEP);
         stepMeadow(m);
         this.hunt(MEADOW_STEP);
         this.woo(MEADOW_STEP, had);
@@ -439,7 +510,138 @@ export class LineCreature {
    * food is the water's, all about it.
    */
   foodSpots(): { x: number; z: number; prey: boolean; d: number }[] {
-    return this.meadow ? heldFood(this.meadow) : [];
+    const m = this.meadow;
+    if (!m) return [];
+    const own = heldFood(m),
+      held = meadowHeld(m);
+    if (!held || !SIDE_FEEDS.includes(held.k.feed)) return own;
+    // (A plant-eater's other meals, marked too: the kills about it, and the bushes nearest if it is no browser.)
+    const at = (x: number, z: number) => Math.hypot(x - held.b.x, z - held.b.z),
+      kills = m.carcasses
+        .filter((c) => c.meat > 0.02 && at(c.x, c.z) < SIDE_SEEN)
+        .map((c) => ({ x: c.x, z: c.z, prey: false, d: at(c.x, c.z) })),
+      bushes =
+        held.k.feed === "browse" || held.k.feed === "great"
+          ? []
+          : m.shrubs
+              .filter((s) => s.leaf > 0.15 && at(s.x, s.z) < SIDE_SEEN)
+              .map((s) => ({ x: s.x, z: s.z, prey: false, d: at(s.x, s.z) }))
+              .sort((a, b) => a.d - b.d)
+              .slice(0, 2);
+    return [...own, ...kills, ...bushes].sort((a, b) => a.d - b.d);
+  }
+
+  /**
+   * What the body did with its life under the hand, for its young (host/line.ts LineDeeds): how fed on the whole, and the
+   * seconds it ate at kills and reached up into bushes beside its own food.
+   */
+  deeds = { fed: 0, flesh: 0, reach: 0, n: 0 };
+  /** The nearest kill and bush its side meals are at, from it (m; null: none marked), for the play tools. */
+  sideSpots(): {
+    kill: { dx: number; dz: number; d: number } | null;
+    bush: { dx: number; dz: number; d: number } | null;
+  } {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null;
+    const none = { kill: null, bush: null };
+    if (!m || !held || !SIDE_FEEDS.includes(held.k.feed)) return none;
+    const rel = (x: number, z: number) => ({
+        dx: x - held.b.x,
+        dz: z - held.b.z,
+        d: Math.hypot(x - held.b.x, z - held.b.z),
+      }),
+      near = <T extends { x: number; z: number }>(xs: T[]) =>
+        xs.map((o) => rel(o.x, o.z)).sort((a, b) => a.d - b.d)[0] ?? null;
+    return {
+      kill: near(m.carcasses.filter((c) => c.meat > 0.02)),
+      bush:
+        held.k.feed === "browse" || held.k.feed === "great"
+          ? null
+          : near(m.shrubs.filter((s) => s.leaf > 0.15)),
+    };
+  }
+
+  /** The side meal it stands at, if any (a kill or a bush within its reach), for the play tools. */
+  sideAt(): "kill" | "leaf" | null {
+    return this.sideFood()?.kind ?? null;
+  }
+
+  /** Its deeds as its young are drawn from them (host/line.ts LineDeeds). */
+  lineDeeds(): { fed: number; flesh: number; reach: number } {
+    const d = this.deeds;
+    return { fed: d.n ? d.fed / d.n : 0, flesh: d.flesh, reach: d.reach };
+  }
+  /** A side meal under way: at a kill or up in a bush, its seconds left. */
+  private side: { kind: "kill" | "leaf"; t: number } | null = null;
+
+  /**
+   * The side meal a plant-eater held may take where it stands, if any: a kill within its reach first, else a bush's low
+   * leaves (a browser's own). A plant gut gets the half of what a hunter's does of meat (SIDE_RATE), and a grazer's
+   * reach takes leaves as its grass.
+   */
+  private sideFood(): { kind: "kill" | "leaf"; c?: Carcass; s?: Shrub } | null {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null;
+    if (!m || !held || !SIDE_FEEDS.includes(held.k.feed)) return null;
+    const { b, k } = held;
+    const c = m.carcasses.find(
+      (c) =>
+        c.meat > 0.02 && Math.hypot(c.x - b.x, c.z - b.z) - c.size * 0.6 - k.length * 0.5 < 1.5,
+    );
+    if (c) return { kind: "kill", c };
+    if (k.feed === "browse" || k.feed === "great") return null;
+    const s = m.shrubs.find(
+      (s) => s.leaf > 0.1 && Math.hypot(s.x - b.x, s.z - b.z) - s.r - k.length * 0.5 < 1.5,
+    );
+    return s ? { kind: "leaf", s } : null;
+  }
+
+  /**
+   * Its kind kept to the land about it: where none grown of its kind is left in the meadow but the one held (a line of
+   * few, the rest dead of age), one walks in from beyond the edge nearest it every KIN_EVERY seconds; the meadow is a
+   * window on a wider land its kind lives on in. (The sea's shallows are its whole water: none come there.)
+   */
+  private kinAt = 0;
+  private kinStep(dt: number): void {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null;
+    if (!m || !held || this.shallows || held.k.gone) return;
+    if ((this.kinAt += dt) < KIN_EVERY) return;
+    this.kinAt = 0;
+    const kin = m.beasts.some(
+      (o) =>
+        o !== held.b && o.kind === held.b.kind && (o.doing === "coming" || o.age > held.k.grown),
+    );
+    if (!kin) kinWalkIn(m, held.b.kind, held.b.x, held.b.z);
+  }
+
+  /** A step of the side meal under way (stopped as it moves), and of its deeds: how fed, how long at kills and bushes. */
+  private sideStep(h: { mx: number; mz: number; ate: number }, dt: number): void {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null;
+    if (!m || !held) return;
+    this.deeds.fed += held.b.energy;
+    this.deeds.n++;
+    const sd = this.side;
+    if (!sd) return;
+    const food = this.sideFood();
+    if (Math.hypot(h.mx, h.mz) > 0.05 || !food || food.kind !== sd.kind || (sd.t -= dt) <= 0) {
+      this.side = null;
+      return;
+    }
+    const b = held.b;
+    if (food.c) {
+      b.energy = Math.min(1, b.energy + SIDE_MEAT * dt);
+      food.c.meat = Math.max(0, food.c.meat - 0.03 * dt);
+      this.deeds.flesh += dt;
+      b.doing = "eating";
+    } else if (food.s) {
+      b.energy = Math.min(1, b.energy + SIDE_LEAF * food.s.leaf * dt);
+      food.s.leaf = Math.max(0, food.s.leaf - 0.02 * (held.k.length / 4) * dt);
+      this.deeds.reach += dt;
+      b.doing = "browsing";
+    }
+    h.ate += dt;
   }
 
   /**
@@ -481,6 +683,8 @@ export class LineCreature {
   foodPointer(
     w: number,
     h: number,
+    /** The screen's band the HUD leaves clear, top to foot (px): a light under a panel is not seen. */
+    clear: { top: number; foot: number } = { top: 0, foot: h },
   ): {
     d: number;
     prey: boolean;
@@ -489,7 +693,39 @@ export class LineCreature {
     on: boolean;
   } | null {
     const spot = this.foodSpots().find((s) => s.d > 1.5);
-    if (!spot) return null;
+    return spot ? this.pointAt(spot, w, h, clear) : null;
+  }
+
+  /**
+   * The nearest grown one of its kind (a mate to court), as the food is pointed to: where none is near enough to hear its
+   * call, the player is shown where its kind is (a hunter's kind is few and far between).
+   */
+  kinPointer(
+    w: number,
+    h: number,
+    clear: { top: number; foot: number } = { top: 0, foot: h },
+  ): { d: number; prey: boolean; sx: number; sy: number; on: boolean } | null {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null;
+    if (!m || !held) return null;
+    let best: Beast | null = null,
+      bd = Infinity;
+    for (const o of m.beasts) {
+      if (o === held.b || o.kind !== held.b.kind || o.doing === "coming" || o.age <= held.k.grown)
+        continue;
+      const d = Math.hypot(o.x - held.b.x, o.z - held.b.z);
+      if (d < bd) [best, bd] = [o, d];
+    }
+    return best ? this.pointAt({ x: best.x, z: best.z, d: bd, prey: false }, w, h, clear) : null;
+  }
+
+  /** A spot of the meadow on the screen: where (CSS px), whether in the band the HUD leaves clear, how far. */
+  private pointAt(
+    spot: { x: number; z: number; d: number; prey: boolean },
+    w: number,
+    h: number,
+    clear: { top: number; foot: number },
+  ): { d: number; prey: boolean; sx: number; sy: number; on: boolean } {
     const at = this.scene.root
         .getWorldTransform()
         .transformPoint(new pc.Vec3(spot.x * 0.1, 0.02, spot.z * 0.1)),
@@ -505,7 +741,7 @@ export class LineCreature {
       prey: spot.prey,
       sx,
       sy,
-      on: ahead && out.x > 0 && out.x < w && out.y > 0 && out.y < h,
+      on: ahead && out.x > 0 && out.x < w && out.y > clear.top && out.y < clear.foot,
     };
   }
 
@@ -528,7 +764,11 @@ export class LineCreature {
     if (!best) return;
     this.court = { mate: best.id, t: 0, from: bd, fed: held.b.energy, owed: 0 };
     this.courting = "coming";
-    held.h.told = { words: "It courts: one of its kind comes to it. Keep still", t: m.t, good: true };
+    held.h.told = {
+      words: "It courts: one of its kind comes to it. Keep still",
+      t: m.t,
+      good: true,
+    };
   }
 
   /** The courting's step: the mate comes, they court, the nest is made, the young one comes out of it. */
@@ -853,8 +1093,12 @@ export class LineCreature {
     if (!h || h.young <= this.young || (this.nest && this.nest.eggs < 3 && this.nest.t < LAY))
       return false;
     this.young = h.young;
+    this.borne++;
     return true;
   }
+
+  /** The young borne under the hand in all, across the bodies held (for the play tools). */
+  borne = 0;
 
   /** How its life under the hand ended ("": it lives), and by what. */
   get ended(): { how: string; by: string | null } | null {
@@ -865,7 +1109,19 @@ export class LineCreature {
   offers(): HudOffer[] {
     const m = this.meadow;
     return m
-      ? meadowOffers(m).map((o) => ({ icon: o.icon, label: o.label, can: o.can, words: o.words }))
+      ? meadowOffers(m).map((o) => {
+          // (At a kill or under a bush, a plant-eater's eat key eats that side meal, lit though no grass is under it.)
+          const side = o.act === "eat" ? this.sideFood() : null;
+          return side
+            ? {
+                icon: o.icon,
+                label: o.label,
+                can: true,
+                words:
+                  side.kind === "kill" ? "Eat at the kill" : "Reach up for the bush's low leaves",
+              }
+            : { icon: o.icon, label: o.label, can: o.can, words: o.words };
+        })
       : [];
   }
 

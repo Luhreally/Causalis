@@ -33,7 +33,13 @@ const argv = process.argv.slice(2),
   // eater will reach first, as a player who does.)
   simple = argv.includes("--simple"),
   start = arg("--start") ?? "cell",
-  ashore = argv.includes("--ashore");
+  ashore = argv.includes("--ashore"),
+  // (--diet leaves|meat|grass: a young one that eats it preferred, where any is offered.)
+  dietWant = argv.includes("--diet") ? argv[argv.indexOf("--diet") + 1] : null,
+  // (--as way:diet:kg: the first body ashore remade as one of that way, by the play hook: a way no line reaches in play.)
+  // (--grow meat|leaves|size: played toward that way: its side meals sought, and the young that take to it chosen.)
+  grow = argv.includes("--grow") ? argv[argv.indexOf("--grow") + 1] : null,
+  asWay = argv.includes("--as") ? argv[argv.indexOf("--as") + 1]!.split(":") : null;
 if (shots) mkdirSync(shots, { recursive: true });
 const say = (s: string) => console.log(`  ${s}`);
 
@@ -238,6 +244,14 @@ for (const view of [
     landSpots = 0,
     landArrow = "",
     landDone = false,
+    boltAt = -10,
+    pressed: Record<string, number> = {},
+    asDone = false,
+    genKey = "",
+    genAt = 0,
+    fedSum = 0,
+    fedN = 0,
+    youngHad = 0,
     landOn = false,
     bandLog = 0;
   const steps: { at: number; what: string }[] = [],
@@ -247,7 +261,10 @@ for (const view of [
       k<Act[]>(
         `[...document.querySelectorAll(".line-acts .line-act")].filter((b) => b.offsetParent).map((b, i) => ({ i, label: (b.lastElementChild?.textContent ?? "").trim(), words: b.title, can: !b.classList.contains("cannot") }))`,
       ),
-    pressAct = async (a: Act | undefined) => (a ? !!(await tapText(`.line-act-${a.i}`)) : false),
+    pressAct = async (a: Act | undefined) => {
+      if (a) pressed[a.label] = (pressed[a.label] ?? 0) + 1;
+      return a ? !!(await tapText(`.line-act-${a.i}`)) : false;
+    },
     /** The keys that push the beast toward a spot, by the eye's yaw: its ahead is where the eye looks. */
     steerTo = (yaw: number, dx: number, dz: number): string[] => {
       const want: string[] = [],
@@ -301,6 +318,22 @@ for (const view of [
       call = act(/Call/),
       bolt = act(/Bolt|Fly/),
       spring = act(/Spring/);
+    // (Young had: how long after this body began (a new generation, or the last young had), and how fed it was meanwhile.)
+    const gk = `${g?.step} ${g?.gen ? JSON.stringify(g.gen.dare) : ""}`;
+    const yt = (await k<number | null>("globalThis.causalis.lineMode.beastYoung?.() ?? null")) ?? 0;
+    if (yt > youngHad)
+      say(
+        `${secs().toFixed(0)} s: YOUNG had, ${(secs() - genAt).toFixed(0)} s after this body began or last had young (fed ${Math.round((100 * fedSum) / Math.max(1, fedN))}% on average meanwhile, ${e.feed})`,
+      );
+    if (yt > youngHad || gk !== genKey) {
+      genKey = gk;
+      genAt = secs();
+      fedSum = 0;
+      fedN = 0;
+    }
+    youngHad = yt;
+    fedSum += e.fed;
+    fedN++;
     // (Its food aimed at: reached, or gone to another before it got there.)
     if (e.food && e.feed !== "swim") {
       const fx = e.food.dx,
@@ -315,7 +348,7 @@ for (const view of [
     // (Every half minute: how fed, the food about it and the water's.)
     if (secs() - winAt >= 30) {
       say(
-        `${secs().toFixed(0)} s: body ${e.feed}, ${Math.round(e.fed * 100)}% fed${e.grown ? "" : ", young"}; food ${e.food ? `${e.food.d.toFixed(0)} m off, ${e.food.rich.toFixed(2)}, ${e.food.rivals} others at it` : "none seen"}${e.pond !== null ? `; the water's food ${e.pond.toFixed(2)}` : ""}; threat ${e.threat ? `${e.threat.d.toFixed(0)} m` : "none"}; reached ${bodyReached}, gone first ${bodyLost}; court: ${court ? `${court.can ? "can" : court.words}` : "none"}; step ${g?.step} tally ${JSON.stringify(g?.tally ?? {}, (_, v) => (typeof v === "number" ? Math.round(v * 10) / 10 : v))}`,
+        `${secs().toFixed(0)} s: body ${e.feed}, ${Math.round(e.fed * 100)}% fed${e.grown ? "" : ", young"}; food ${e.food ? `${e.food.d.toFixed(0)} m off, ${e.food.rich.toFixed(2)}, ${e.food.rivals} others at it` : "none seen"}${e.pond !== null ? `; the water's food ${e.pond.toFixed(2)}` : ""}; threat ${e.threat ? `${e.threat.d.toFixed(0)} m` : "none"}; reached ${bodyReached}, gone first ${bodyLost}; court: ${court ? `${court.can ? "can" : court.words}` : "none"}; pressed ${JSON.stringify(pressed)}; step ${g?.step} tally ${JSON.stringify(g?.tally ?? {}, (_, v) => (typeof v === "number" ? Math.round(v * 10) / 10 : v))}`,
       );
       winAt = secs();
     }
@@ -327,8 +360,37 @@ for (const view of [
       await page.waitForTimeout(300);
       return;
     }
+    // (--grow: the side meal its young would take to sought first, a meal's worth and a half of it each body.)
+    const side =
+        grow === "meat" || grow === "leaves"
+          ? await k<{
+              kill: { dx: number; dz: number; d: number } | null;
+              bush: { dx: number; dz: number; d: number } | null;
+              deeds: { fed: number; flesh: number; reach: number };
+              at: "kill" | "leaf" | null;
+            } | null>("globalThis.causalis.lineMode.beastSide()")
+          : null,
+      sought = side ? (grow === "meat" ? side.kill : side.bush) : null,
+      // (Its way already taken: a hunter's gut, a browser's neck: nothing more to seek.)
+      taken = grow === "meat" ? /small|hunt|scavenge/.test(e.feed) : e.feed === "browse",
+      done = taken ? 99 : side ? (grow === "meat" ? side.deeds.flesh : side.deeds.reach) : 0;
+    if (!(e.threat && e.threat.d < 12) && sought && sought.d < 45 && done < 6) {
+      if (side!.at === (grow === "meat" ? "kill" : "leaf") && eat) {
+        await hold([]);
+        await pressAct(eat);
+        await page.waitForTimeout(1200);
+        return;
+      }
+      await hold(steerTo(e.yaw, sought.dx, sought.dz));
+      await page.waitForTimeout(150);
+      return;
+    }
     if (e.threat && e.threat.d < 12) {
-      if (bolt?.can && e.threat.d < 8) await pressAct(bolt);
+      // (Bolted once as it closes, then walked away: a bolt lasts its while, pressing it again only spends.)
+      if (bolt?.can && e.threat.d < 6 && secs() - boltAt > 3) {
+        boltAt = secs();
+        await pressAct(bolt);
+      }
       want = steerTo(e.yaw, -e.threat.dx, -e.threat.dz);
     } else if (
       e.prey &&
@@ -353,7 +415,11 @@ for (const view of [
       want = await byScreen();
       if (!want.length) want = steerTo(e.yaw, Math.sin(range), Math.cos(range));
     } else if (
-      (open("young") || !g || g.goals.every((x) => (g.tally[x.id] ?? 0) >= x.need - 1e-9)) &&
+      (open("young") ||
+        !g ||
+        // (--grow: young as often as it can have them, each generation a step toward the way chosen.)
+        (grow && e.feed !== "swim" && (done >= 6 || grow === "size")) ||
+        g.goals.every((x) => (g.tally[x.id] ?? 0) >= x.need - 1e-9)) &&
       court?.can
     ) {
       await hold([]);
@@ -363,7 +429,9 @@ for (const view of [
     } else if ((open("call") || dare === "call") && call?.can) {
       await pressAct(call);
     } else if (
-      (open("young") || (!!g && g.goals.every((x) => (g.tally[x.id] ?? 0) >= x.need - 1e-9))) &&
+      (open("young") ||
+        (grow && e.feed !== "swim" && (done >= 6 || grow === "size")) ||
+        (!!g && g.goals.every((x) => (g.tally[x.id] ?? 0) >= x.need - 1e-9))) &&
       court &&
       /None of its kind/.test(court.words)
     ) {
@@ -547,14 +615,46 @@ for (const view of [
     ) {
       await hold([]);
       await shot(`play-${String(++cards).padStart(2, "0")}-bodies`);
-      // (--ashore: one that walks on land first, where any is offered.)
+      say(
+        `${secs().toFixed(0)} s: offered ${(
+          await k<string[]>(
+            `[...document.querySelectorAll(".line-body")].map((e) => (e.querySelector("strong")?.textContent ?? "") + " · " + (e.querySelector(".line-daughter-nums")?.textContent ?? ""))`,
+          )
+        ).join(" | ")}`,
+      );
+      // (--diet: one that eats that first; --ashore: one that walks on land, where any is offered.)
+      // (--ashore: while it lives in the water, the young that comes onto the land first.)
+      const wet =
+        (await k<{ feed: string } | null>("globalThis.causalis.lineMode.beastEyes()"))?.feed ===
+        "swim";
       const t =
+        (ashore && wet
+          ? await tapText(
+              ".line-body",
+              /crept out onto the land|crawler of the land|walker|grazer|small hunter/i,
+            )
+          : null) ??
+        (grow === "meat"
+          ? ((await tapText(".line-body", /gut came to take flesh|eats meat/)) ??
+            (await tapText(".line-body", /grew larger/)))
+          : grow === "leaves"
+            ? ((await tapText(".line-body", /reached up|eats leaves/)) ??
+              (await tapText(".line-body", /grew larger/)))
+            : grow === "size"
+              ? await tapText(".line-body", /grew larger/)
+              : null) ??
+        (dietWant ? await tapText(".line-body", new RegExp(`eats [^·]*${dietWant}`)) : null) ??
         (ashore
-          ? await tapText(".line-body", /walker|crawler of the land|land crawler|grazer|small hunter|on land|ashore/i)
+          ? await tapText(
+              ".line-body",
+              /walker|crawler of the land|land crawler|grazer|small hunter|on land|ashore/i,
+            )
           : null) ??
         (await tapText(".line-body", /very well/)) ??
         (await tapText('.line-body[data-body="0"]'));
       say(`${secs().toFixed(0)} s: chose ${t?.replace(/\s+/g, " ").slice(0, 80)}`);
+      // (--as: each new body remade again till its land checks are done.)
+      if (!landDone) asDone = false;
       aimed = null;
       range = Math.random() * Math.PI * 2;
       await page.waitForTimeout(1500);
@@ -597,10 +697,31 @@ for (const view of [
       await page.waitForTimeout(400);
       continue;
     }
+    // (--as: the body remade once its line's ages reach the land (Life comes ashore, the body's third step), swimmer or not.)
+    if (stage === "body" && asWay && !asDone && (g?.step ?? 0) >= 2 && !s.layer) {
+      asDone = true;
+      await k(
+        `globalThis.causalis.lineMode.bodyAs(${JSON.stringify(asWay[0])}, ${JSON.stringify(asWay[1])}, ${Number(asWay[2])})`,
+      );
+      say(`${secs().toFixed(0)} s: the body remade as a ${asWay.join(" ")} (the play hook)`);
+      await page.waitForTimeout(500);
+      continue;
+    }
     if (stage === "body" && (!landDone || !landOn || !landArrow)) {
       const e = await k<Eyes>("globalThis.causalis.lineMode.beastEyes()");
       if (e && e.feed !== "swim" && !s.layer) {
         const bs = (s as unknown as { beast: { ate: number } | null }).beast;
+        if (landAt < 0 && asWay && !asDone) {
+          asDone = true;
+          await k(
+            `globalThis.causalis.lineMode.bodyAs(${JSON.stringify(asWay[0])}, ${JSON.stringify(asWay[1])}, ${Number(asWay[2])})`,
+          );
+          say(
+            `${secs().toFixed(0)} s: the body ashore remade as a ${asWay.join(" ")} (the play hook)`,
+          );
+          await page.waitForTimeout(500);
+          continue;
+        }
         if (landAt < 0) {
           landAt = secs();
           say(`${secs().toFixed(0)} s: ON LAND: a body that eats by ${e.feed}`);

@@ -1100,6 +1100,7 @@ export {
   meadowCellAt,
   meadowCounts,
   heldFood,
+  kinWalkIn,
   meadowHeld,
   meadowLineages,
   meadowOffers,

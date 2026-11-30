@@ -226,6 +226,7 @@ export {
   fitness,
   innovations,
   inWater,
+  wayDiet,
   kindOfBody,
   lineOf,
   lineRef,

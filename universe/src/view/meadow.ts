@@ -1291,6 +1291,27 @@ export function heldFood(m: MeadowState): { x: number; z: number; prey: boolean;
   return out.sort((a, c) => a.d - c.d);
 }
 
+/**
+ * One grown of a kind walking in from beyond the meadow's edge nearest (x, z): the meadow is a window on a wider land,
+ * where its kind lives on. For a held beast whose kind has none grown left in the window (Live a Line: a line of few, its
+ * kin dead of age, could never court again). Returns the one come.
+ */
+export function kinWalkIn(s: MeadowState, kind: number, x: number, z: number): Beast {
+  const hw = MEADOW_W / 2 + 1.5,
+    hh = MEADOW_H / 2 + 1.5,
+    toSide = hw - Math.abs(x) < hh - Math.abs(z),
+    b = born(
+      s,
+      kind,
+      null,
+      toSide ? Math.sign(x || 1) * hw : Math.max(-hw, Math.min(hw, x)),
+      toSide ? Math.max(-hh, Math.min(hh, z)) : Math.sign(z || 1) * hh,
+      true,
+    );
+  s.beasts.push(b);
+  return b;
+}
+
 /** The god's hand taken into a beast of the meadow (Phase 61; null: none such to be had): it and its line followed. */
 export function holdMeadow(s: MeadowState, id: number): MeadowHand | null {
   const b = s.beasts.find((x) => x.id === id);

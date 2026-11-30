@@ -1948,7 +1948,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         el(
           "span",
           "line-daughter-nums",
-          `${massText(b.genome.mass)} · eats ${eatsWords(b.way, b.genome.diet, b.body.eats)} · ${b.better === null ? `suits its way ${fitWords(b.fit)}` : fitter ? "fitter than its mother" : b.better < 0 ? "less fit than its mother" : "as fit as its mother"}`,
+          `${massText(b.genome.mass)} · eats ${eatsWords(b.way, b.genome.diet, b.body.eats, b.genome.neck)} · ${b.better === null ? `suits its way ${fitWords(b.fit)}` : fitter ? "fitter than its mother" : b.better < 0 ? "less fit than its mother" : "as fit as its mother"}`,
         ),
         ...b.reasons.slice(0, 4).map((r) => el("span", "line-daughter-why", r)),
       );
@@ -2044,8 +2044,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               `You eat ${diet.what}.`,
               `How: ${diet.how}${diet.key ? ` (${diet.key}, at the right)` : ""}.`,
               diet.what.startsWith("plankton")
-                ? "The pale specks in the water are it. The bar under your name fills as you are fed: full, find one of your kind and 💞 Court."
-                : "Soft lights mark it about you; where none is in sight, the arrow at the screen's edge points to the nearest, and 💡 What now? says how far. The bar under your name fills as you eat: full, find one of your kind and 💞 Court.",
+                ? "The pale specks in the water are it. The bar under your name fills as you are fed: full, find one of your kind and 💞 Court. It swims as you push the stick; drag far past its ring to dash, at three times the food."
+                : "Soft lights mark it about you; where none is in sight, the arrow at the screen's edge points to the nearest, and 💡 What now? says how far. The bar under your name fills as you eat: full, find one of your kind and 💞 Court. It walks as you push the stick; drag far past its ring to run, at three times the food.",
             ],
             [key("Go", () => layer(null))],
             "help:body",
@@ -2083,6 +2083,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         digest: saga.digest,
         saga: sagaId,
         gen: 1000 + (saga.bodies?.length ?? 0),
+        // (What its mother did with her life: her young are offered the ways it opens.)
+        deeds: beast?.lineDeeds(),
       },
     });
     offered = list;
@@ -2321,12 +2323,44 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
    * Toward its food where none is on the screen: the nearest the lights mark, by the screen's edge it lies past, with how
    * far (asked 2026-11-29: "idk what to eat"). None while it is fed, eating, or its food is the water about it.
    */
+  /**
+   * The screen's band the HUD leaves clear (px), from the foot of the top's column (its bar, clock, strip, told line and
+   * lesson) to the top of the acts and What now?: a food light under a panel is not on the screen for the player, and the
+   * arrow points to it. Read again at most twice a second (no layout read a frame).
+   */
+  let clearAt = -1,
+    clearWas = { top: 0, foot: 0 };
+  const clearBand = (): { top: number; foot: number } => {
+    const now = performance.now();
+    if (now - clearAt < 500 && clearWas.foot > 0) return clearWas;
+    clearAt = now;
+    const shown = (s: string) =>
+      [...document.querySelectorAll<HTMLElement>(s)]
+        .filter((e) => e.offsetParent && !e.hidden)
+        .map((e) => e.getBoundingClientRect());
+    clearWas = {
+      top: Math.max(0, ...shown(".line-top > *").map((r) => r.bottom)),
+      foot: Math.min(
+        window.innerHeight,
+        ...shown(".line-acts .line-act, .line-now").map((r) => r.top),
+      ),
+    };
+    return clearWas;
+  };
   const bodyToward = (): { words: string; dx: number; dy: number } | null => {
     if (!beast || hud.modal || ended) return null;
     const st = beast.strip(),
       w = window.innerWidth,
       h = window.innerHeight,
-      p = beast.foodPointer(w, h);
+      p = beast.foodPointer(w, h, clearBand());
+    // (Fed enough to court and none of its kind near to hear it: toward the nearest of its kind instead.)
+    const court = beast.offers().find((o) => /Court/.test(o.label));
+    if (st && court && !court.can && /None of its kind/.test(court.words)) {
+      const k = beast.kinPointer(w, h, clearBand());
+      if (k && !k.on)
+        return { words: `Kin ${Math.round(k.d)} m`, dx: k.sx - w / 2, dy: k.sy - h / 2 };
+      if (k) return null;
+    }
     // (None where it stands on food already: its eat key lit.)
     const here = beast.offers().find((o) => /Eat|Graze|Browse|Peck|Feed/.test(o.label))?.can;
     if (!st || !p || p.on || here || st.fed >= 0.9 || /grazing|browsing|eating/.test(st.words))
@@ -2340,13 +2374,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   /** Where its nearest food is from it, in words: how far, and on the screen or where the arrow points. */
   const foodWords = (): string => {
     const diet = beast?.diet(),
-      p = beast?.foodPointer(window.innerWidth, window.innerHeight);
+      p = beast?.foodPointer(window.innerWidth, window.innerHeight, clearBand());
     if (!diet) return "";
     if (diet.what.startsWith("plankton"))
       return `You eat ${diet.what}: ${diet.how}${diet.key ? ` (${diet.key})` : ""}.`;
     if (!p)
       return `You eat ${diet.what}, and none is in sight: go out and look (the meadow is wide).`;
-    return `You eat ${diet.what}. The nearest ${p.prey ? "prey" : "food"} is ${Math.round(p.d)} m away, ${p.on ? "marked by a soft light on the screen" : "where the arrow at the screen's edge points"}: ${diet.how}${diet.key ? ` (${diet.key})` : ""}.`;
+    return `You eat ${diet.what}. The nearest ${p.prey ? "prey" : "food"} is ${Math.round(p.d)} m away, ${p.on ? "marked by a soft light on the screen" : "where the arrow at the screen's edge points"}: ${diet.how}${diet.key ? ` (${diet.key})` : ""}.${/^(grass|seeds)/.test(diet.what) ? " A kill or a bush's low leaves, lit too, feed you as well: eat at them, and your young may take to them." : ""}`;
   };
   const bodyNow = (): string => {
     const st = beast?.strip(),
@@ -2358,10 +2392,16 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       return eat?.can
         ? `Eat: press ${eat.icon} ${eat.label}. You need to be well fed to have young.`
         : `${foodWords() || eat?.words || "Find food"} You need to be well fed to have young.`;
-    if (court)
+    if (court) {
+      const kin = /None of its kind/.test(court.words)
+        ? beast?.kinPointer(window.innerWidth, window.innerHeight, clearBand())
+        : null;
       return court.can
         ? `You are well fed: press ${court.icon} ${court.label} to have young, and choose which one your line goes on in.`
-        : `${court.words}.`;
+        : kin
+          ? `${court.words}. The nearest of your kind is ${Math.round(kin.d)} m away, ${kin.on ? "on the screen" : "where the arrow at the screen's edge points"}: go to it, then 💞 Court.`
+          : `${court.words}.`;
+    }
     return "Keep fed and keep clear of hunters; when you can, have young.";
   };
 
@@ -2596,7 +2636,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           })(),
           fact(
             "Body",
-            `${b.body.legs ? `${b.body.legs} pairs of legs` : "no legs"}, ${b.body.fins ? `${b.body.fins} pairs of fins` : "no fins"}, ${b.body.covering} skin, eats ${eatsWords(b.way, b.genome.diet, b.body.eats)}`,
+            `${b.body.legs ? `${b.body.legs} pairs of legs` : "no legs"}, ${b.body.fins ? `${b.body.fins} pairs of fins` : "no fins"}, ${b.body.covering} skin, eats ${eatsWords(b.way, b.genome.diet, b.body.eats, b.genome.neck)}`,
           ),
           ...b.reasons.map((r) => para(r, "line-para small")),
           fact(
@@ -3512,13 +3552,18 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       beastFood: () =>
         beast
           ? {
-              pointer: beast.foodPointer(window.innerWidth, window.innerHeight),
+              pointer: beast.foodPointer(window.innerWidth, window.innerHeight, clearBand()),
               spots: beast.foodSpots().length,
               diet: beast.diet(),
             }
           : null,
       /** This frame's beasts and those drawn (solid or seen through): none may go missing (the dolly's check). */
       beastShown: () => (beast ? { ...beast.scene.shown } : null),
+      /** The young borne under the hand in all (the play tool's clock to young). */
+      beastYoung: () => beast?.borne ?? 0,
+      /** Its side meals' nearest (a kill, a bush) and its deeds so far (the play tool's seeking of a way for its young). */
+      beastSide: () =>
+        beast ? { ...beast.sideSpots(), at: beast.sideAt(), deeds: beast.lineDeeds() } : null,
       /** How each body's life under the hand ended, in order (a play tool's count of its deaths). */
       deaths: () => [...bodyDeaths],
       /** Whether a speck lies within `r` µm of a point of the drop. */
@@ -3542,6 +3587,21 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       nest: () => beast?.nestNow ?? null,
       /** Past the cells: the founders offered, a body founded, young had (a look tool's shortcut past the courting). */
       founders: () => openFounders(),
+      /**
+       * The body lived now remade as one of another way, its food and weight (a play tool's shortcut to a way no line
+       * reaches in an hour's play, a hunter ashore: each way's food shown and eaten checked by playing it).
+       */
+      bodyAs: (way: string, diet: string, mass: number) => {
+        if (!saga?.body || !beast) return false;
+        saga.body = {
+          ...saga.body,
+          name: way,
+          way: way as LineBody["way"],
+          genome: { ...saga.body.genome, diet: diet as LineBody["genome"]["diet"], mass },
+        };
+        startBody();
+        return true;
+      },
       found: (i: number) => found(i),
       young: () => openYoung(),
       goOnIn: (i: number) => goOnIn(i),
@@ -3815,6 +3875,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     [
       "Past its cells, your line lives as a body: grown from its instructions as every body of your world is, and made of what your world's physics allow. A frame of its own pressure, a shell or bones bears only so much weight under its world's pull (far more in the water); breathing through its skin, gills or lungs feeds only so large a body at its world's oxygen.",
       "Steer it with the stick; its buttons are what its way of life can do: eat, bolt, court, call, spring on prey. Each is greyed out until it can, and says why.",
+      "It walks as you push the stick. Drag your thumb far past the stick's ring (or hold Shift with the keys) and it runs: as fast as it can go, at three times the food walking costs. Run to chase or flee, and walk to get about.",
       "Eat until you are well fed, then court one of your kind near you: young are born, and you choose which your line goes on in.",
     ],
   ],

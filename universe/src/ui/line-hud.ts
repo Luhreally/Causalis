@@ -8,6 +8,8 @@
 import { el } from "./why.ts";
 
 const STICK_R = 52;
+/** How far past the stick's rim a thumb drags to run (of its radius). */
+const RUN_PAST = 1.6;
 const AHEAD: Readonly<Record<string, readonly [number, number]>> = {
   KeyW: [0, -1],
   ArrowUp: [0, -1],
@@ -83,6 +85,13 @@ export class LineHud {
   /** Whatever opens over the drop: a page, the daughters, a card, the guide's list. */
   readonly layer = el("div", "line-layer");
   private push = { x: 0, y: 0 };
+  /**
+   * Whether the hand runs: the thumb dragged well past the stick's rim (RUN_PAST of its radius), or Shift held with the
+   * keys. A beast walks to get about and runs to chase or flee, at three times the food (view/meadow.ts): a stick that
+   * ran at any full push, and keys that always did, starved the bodies played (2026-11-29).
+   */
+  private dash = false;
+  private shift = false;
   private held: { id: number; x0: number; y0: number } | null = null;
   private readonly keys = new Set<string>();
   private pressed: number[] = [];
@@ -105,6 +114,7 @@ export class LineHud {
     const at = e.target as HTMLElement | null;
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA")) return;
     const down = e.type === "keydown";
+    this.shift = e.shiftKey;
     if (AHEAD[e.code]) {
       e.preventDefault();
       if (down) this.keys.add(e.code);
@@ -122,6 +132,7 @@ export class LineHud {
   };
   private readonly blur = () => {
     this.keys.clear();
+    this.shift = false;
     this.release();
   };
 
@@ -207,6 +218,8 @@ export class LineHud {
         l = Math.hypot(dx, dy),
         k = l > STICK_R ? STICK_R / l : 1;
       this.push = { x: (dx * k) / STICK_R, y: (dy * k) / STICK_R };
+      this.dash = l > STICK_R * RUN_PAST;
+      this.knob.classList.toggle("run", this.dash);
       this.knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
     };
     const up = (e: PointerEvent) => {
@@ -251,6 +264,8 @@ export class LineHud {
   private release(): void {
     this.held = null;
     this.push = { x: 0, y: 0 };
+    this.dash = false;
+    this.knob.classList.remove("run");
     this.base.hidden = true;
   }
 
@@ -278,16 +293,19 @@ export class LineHud {
   }
 
   /** The stick's push now (x to the right, y down the screen, each -1 … 1): the thumb's, else the keys'. */
-  stick(): { x: number; y: number } {
-    let { x, y } = this.push;
-    if (!x && !y)
+  stick(): { x: number; y: number; run: boolean } {
+    let { x, y } = this.push,
+      run = this.dash;
+    if (!x && !y) {
       for (const k of this.keys) {
         const a = AHEAD[k]!;
         x += a[0];
         y += a[1];
       }
+      run = this.shift && this.keys.size > 0;
+    }
     const l = Math.hypot(x, y);
-    return l > 1 ? { x: x / l, y: y / l } : { x, y };
+    return l > 1 ? { x: x / l, y: y / l, run } : { x, y, run };
   }
 
   /** The acts pressed since last asked (their places), the first first. */
