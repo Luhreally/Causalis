@@ -658,6 +658,10 @@ type Exposed = {
     world: boolean;
     /** Beams in the air, pools of blood, puffs of smoke now (Phase 66). */
     bolts: number;
+    /** Muzzle flashes up now (each a tenth of a second after its shot). */
+    flashes: number;
+    /** Their middle, in the scene's units (null: none up). */
+    flashMiddle: { x: number; z: number } | null;
     blood: number;
     smoke: number;
     /** The armoured cars, those knocked out, those prone, the machine guns' teams, a trench, the weapon button. */
@@ -1244,6 +1248,8 @@ type Exposed = {
   faceLandArc?: () => boolean;
   /** How many trees a land's woods were planted with (E1). */
   landTrees?: () => number;
+  /** How much of the land drawn its woods' crowns cover, its land tiles' mean canopy (0 … 1; null: no land drawn). */
+  landCanopy?: () => number | null;
   landFlora?: () => unknown;
   /** The land's relief and waters as built (render/region.ts relief). */
   landRelief?: () => unknown;
@@ -9023,6 +9029,16 @@ async function runPlanetPage(): Promise<void> {
                 : null;
             }) ?? null,
           bolts: fight.now.bolts?.length ?? 0,
+          flashes: fight.now.flashes.length,
+          // (Where they are, in the scene's units: the look tools bring the eye to them.)
+          flashMiddle: fight.now.flashes.length
+            ? {
+                x:
+                  (fight.now.flashes.reduce((n, f) => n + f.x, 0) / fight.now.flashes.length) * 0.1,
+                z:
+                  (fight.now.flashes.reduce((n, f) => n + f.z, 0) / fight.now.flashes.length) * 0.1,
+              }
+            : null,
           blood: fight.now.blood.length,
           smoke: fight.now.smoke.length,
           arrows: fight.now.flying.length,
@@ -11108,6 +11124,19 @@ async function runPlanetPage(): Promise<void> {
   exposed.townChoose = (x: number, z: number) => village.townChooseNow(x, z);
   exposed.landFire = () => region.fire.shown;
   exposed.landTrees = () => region.treesPlanted;
+  exposed.landCanopy = () => {
+    const frame = scale === "region" ? client.latestFrame("region") : null,
+      land = frame ? landFloraOf(frame)[0] : null;
+    if (!land) return null;
+    let sum = 0,
+      n = 0;
+    for (let t = 0; t < land.water.length; t++)
+      if (land.water[t] === 0) {
+        sum += land.read.canopy[t]! / 255;
+        n++;
+      }
+    return n ? sum / n : null;
+  };
   // What grows on the land as drawn, and how many of the near things stand on ground its towns, roads, fields, camps or water
   // hold, by what holds it (must be none: render/flora.ts).
   exposed.landFlora = () => {

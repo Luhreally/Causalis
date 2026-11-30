@@ -18,7 +18,8 @@ import {
   seedFromText,
   type World,
 } from "../src/kernel/index.ts";
-import { ALIEN, EARTH } from "../src/host/planet.ts";
+import { ALIEN, EARTH, region } from "../src/host/planet.ts";
+import { landFlora } from "../src/host/flora.ts";
 import {
   digMeans,
   homePlanet,
@@ -120,10 +121,40 @@ const ours = moved
     )
     .sort((a, b) => Math.abs(b.d) - Math.abs(a.d) || a.c - b.c),
   peopled = ours,
-  empty = ours.filter((m) => !ctx.provinces.get(m.c)?.total() && Math.abs(m.d) >= 0.15),
-  watched = empty[0] ?? ours[0],
+  empty = ours.filter((m) => !ctx.provinces.get(m.c)?.total() && Math.abs(m.d) >= 0.15);
+// (Of the dozen that moved most, the one whose crowns as drawn moved most: the woods' share counts the tiles a wood holds,
+// and where the woods spread along the rivers of a savanna whose banks are drawn with gallery woods already, a land's share
+// went from 2 to 46 in a hundred and its crowns drawn from 24 to 27 (first light's 2285 at 120: the 5,864 tiles turned from
+// 24 to 31). A turn the drawing tells is what is watched.)
+const canopyOf = (w: World, c: number) => {
+  const r = region(w, c),
+    f = landFlora(w, c, r);
+  let sum = 0,
+    n = 0;
+  for (let t = 0; t < r.water.length; t++)
+    if (!r.water[t]) {
+      sum += f.canopy[t]! / 255;
+      n++;
+    }
+  return n ? sum / n : 0;
+};
+const firstWorld = loadWorld(
+    JSON.parse(gunzipSync(firstForge.bytes).toString("utf8")),
+    (s) => U.build(s),
+    rulesetId(world, U.version),
+    { allowRulesetChange: true },
+  ).world,
+  drawnMoved = (empty.length ? empty : ours).slice(0, 12).map((m) => {
+    const was = canopyOf(firstWorld, m.c),
+      is = canopyOf(world, m.c);
+    return { ...m, was, is, seen: (is - was) * Math.sign(m.d) };
+  }),
+  watched = [...drawnMoved].sort((a, b) => b.seen - a.seen || a.c - b.c)[0],
   land = watched?.c ?? 0,
   moves = watched?.d ?? 0;
+say(
+  `the lands that moved most, their crowns as drawn: ${drawnMoved.map((m) => `${m.c} ${Math.round(m.d * 100)}: ${Math.round(m.was * 100)} to ${Math.round(m.is * 100)}`).join(", ")}`,
+);
 say(
   `the land to watch: ${land}, moved ${(moves * 100).toFixed(0)} in a hundred; ${peopled.length} peopled, ${peopled.filter((m) => woodsRead(ctx, m.c).first > 0.02).length} with woods at first; ${lodesOf(world)!.all().length} lodes dug`,
 );
@@ -465,8 +496,9 @@ const standOn = async (name: string) => {
   else problems.push("the land's Land button is not on the screen");
   await page.waitForTimeout(slow(1500));
   const trees = await k<number>("globalThis.causalis.landTrees?.() ?? -1"),
+    canopy = await k<number | null>("globalThis.causalis.landCanopy?.() ?? null"),
     png = (await shot(name)) as Buffer;
-  return { trees, png };
+  return { trees, canopy, png };
 };
 // Before.
 await loadSave(firstForge);
@@ -479,13 +511,17 @@ const landAfter = await standOn("land-after");
 {
   const share = differing(landBefore.png, landAfter.png);
   say(
-    `the land itself: ${landBefore.trees} trees then ${landAfter.trees}; ${(share * 100).toFixed(1)}% of its pixels differ; its woods moved ${Math.round(moves * 100)} in a hundred`,
+    `the land itself: ${landBefore.trees} trees then ${landAfter.trees}; its crowns cover ${((landBefore.canopy ?? NaN) * 100).toFixed(1)} then ${((landAfter.canopy ?? NaN) * 100).toFixed(1)} in a hundred; ${(share * 100).toFixed(1)}% of its pixels differ; its woods moved ${Math.round(moves * 100)} in a hundred`,
   );
   if (Math.abs(moves) >= 0.15 && ctx.medium !== "water") {
     check(landBefore.trees >= 0 && landAfter.trees >= 0, "a land's trees can't be read");
+    // (Its crowns as drawn, not its trees' count: the land close draws as many trees as its setting holds, thinned to that
+    // many whatever its woods (view/flora.ts floraClumps), so a land's count stood at 9,186 then 9,112 as its woods rose.)
+    const was = landBefore.canopy ?? NaN,
+      is = landAfter.canopy ?? NaN;
     check(
-      moves > 0 ? landAfter.trees > landBefore.trees : landAfter.trees < landBefore.trees,
-      `the land's woods moved ${Math.round(moves * 100)} in a hundred, and its trees went ${landBefore.trees} to ${landAfter.trees}`,
+      (moves > 0 ? is - was : was - is) >= 0.03,
+      `the land's woods moved ${Math.round(moves * 100)} in a hundred, and its crowns as drawn went ${Math.round(was * 100)} to ${Math.round(is * 100)} in a hundred`,
     );
     check(
       share >= 0.03,
