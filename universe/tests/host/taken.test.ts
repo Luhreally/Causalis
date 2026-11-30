@@ -1,9 +1,10 @@
 // Those of a group the realm's soldiers took, and the collector killed as a land is taken over (host/inspect/grave.ts,
-// host/roster.ts's killing step, host/killings.ts). First light 324 years on, spread: a realm's soldiers were sent against groups
+// host/roster.ts's killing step, host/killings.ts). First light 416 years on, spread: a realm's soldiers were sent against groups
 // there, and one of those the court holds for it is still held, where the town's lines would have them at what the group is at
 // now. (Which years those are is history's: under earth-26 kestrel's sendings from 380 to 520 took no one of a group still
-// standing, most withdrawn for a war abroad or a treasury spent before they fought, and first light's from 300 to 440 hold one
-// still held who has a part now at 324.)
+// standing, most withdrawn for a war abroad or a treasury spent before they fought, and first light's from 300 to 440 held one
+// still held who had a part now at 324. On pop-fix's rules, dc6dce93, the sendings that took anyone of a group still standing
+// are those of 205, 244 and 410 to 415, which took 933: at 416, 7 of the town's lines named, 4 held now, 4 of a part now.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deathNotesOf, politiesOf, populationContext, underworldOf } from "../../src/sim/index.ts";
@@ -12,12 +13,12 @@ import { casesOf, forgetDockets, heldCaseOf, heldWords } from "../../src/host/in
 import { cameOfGrave, type CourtRead, type Draft } from "../../src/host/inspect/grave.ts";
 import { forgetTownLife, townLifeOf, townRolesOf } from "../../src/host/inspect/townlife.ts";
 import { pageOf } from "../../src/host/inspect/index.ts";
-import { clearRosters, townRoster } from "../../src/host/roster.ts";
+import { ROSTER_YEARS, clearRosters, townRoster } from "../../src/host/roster.ts";
 import { takeoverOf } from "../../src/host/killings.ts";
 import { yearNow } from "../../src/host/inspect/words.ts";
 import { peopledWorld } from "../worlds.ts";
 
-const world = peopledWorld("first light", 324, { start: "spread" }),
+const world = peopledWorld("first light", 416, { start: "spread" }),
   ctx = populationContext(world),
   year = yearNow(world),
   towns = ctx.settlements.all().filter((t) => t.population > 0),
@@ -160,11 +161,12 @@ test("what is laid on one taken is as given, whatever the court's draws", () => 
 
 test("a land taken over: the one who collected for the group that lost it is the first killed of that year", () => {
   const notes = deathNotesOf(world)!;
-  // A land whose reckonings name one holder and then another, and its greatest town.
+  // A land whose reckonings name one holder and then another, and its greatest town: in the years its roster keeps (from
+  // ROSTER_YEARS back; it looked from forty back until 2026-11-30, and at 416 first found a takeover of 376, before the roster).
   let found: { cell: number; y: number; realm: string } | null = null;
   for (const cell of new Set(towns.map((t) => t.cell))) {
     const realm = politiesOf(world).of(cell)?.ref;
-    for (let y = year - 40; realm && y < year && !found; y++) {
+    for (let y = year - ROSTER_YEARS; realm && y < year && !found; y++) {
       const k = notes.killingAt(cell, y);
       if (k && takeoverOf(k, notes.killingAt(cell, y - 1), y, realm)) found = { cell, y, realm };
     }
