@@ -169,10 +169,12 @@ await page.waitForTimeout(1500);
 }
 
 // 2. The peoples among the stars (M133–M135), on a world whose neighbours are old at the stars:
-// one came down by its greatest seat in the year 259, and looked, and went. (126 until round F read the far peoples' lives off
-// their own worlds: since, tide's first people to come down does so in 259.)
+// one came down by its greatest seat in the year 255, and looked, and went. (Tide until 2026-11-29: there one came down in 126
+// until round F read the far peoples' lives off their own worlds, in 259 after, and under the release's rules none by 700,
+// with no two of its peoples holding stars until 380. About alien 41 two hold stars from the first and three from 180,
+// two meetings stand by 256, and one comes down in 255 by a town. About lumen 285 one comes down in 170 where no town stands.)
 {
-  await page.goto(`${base}?universe=alien&seed=tide&year=260`);
+  await page.goto(`${base}?universe=alien&seed=alien%2041&year=256`);
   await page.waitForFunction(
     () => ((globalThis as any).causalis?.drawn?.() as number) > 0,
     undefined,
