@@ -80,8 +80,14 @@ test("a town that digs its own ore smelts it at the furnace by its diggings, its
       );
     // (And a digger who spent the working day watching the court, whose sittings the town's people watch: on pop-fix's rules,
     // dc6dce93, one of its diggers spent day 109623 watching the ruler's court of Wogockar, from 8:30 to 14:00.)
+    // (Nor one the town's justice holds, locked in its cell, shut in the pit or in the stocks: on the final pop-fix, 10d336ac,
+    // one of its diggers was locked in the town's cell until 302 on one of the eight days.)
     const atCourt = (i: number) =>
-      dayTold(smelting, i, day).some((l) => /^Watching .*court/.test(l.words));
+      dayTold(smelting, i, day).some((l) =>
+        /^Watching .*court|^Locked in the town's cell|^Shut in the pit|^In the stocks/.test(
+          l.words,
+        ),
+      );
     // Its diggers heap the ore by the furnace, for it.
     for (const i of miners.filter((i) => !goneOff(i) && !atCourt(i)).slice(0, 2))
       assert.match(
