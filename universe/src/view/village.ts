@@ -287,6 +287,8 @@ type Leg = {
   effect: Effect | null;
   /** The larger thing it belongs to (view/townlife.ts). */
   of?: { readonly ref: string; readonly name: string };
+  /** Kept to in a downpour as on a dry day: the one brought before a court, and those who judge them, as it sits (J1). */
+  rainOrShine?: true;
 };
 
 /**
@@ -2935,7 +2937,13 @@ function ofCase(plan: VillagePlan, day: number, c: CourtRole, legs: Leg[]): Leg[
   }
   if (!sit || (c.kind !== "accused" && c.kind !== "judge" && c.kind !== "watch")) return legs;
   const of = { ref: sit.ref, name: `the case of ${sit.who}` };
-  for (const l of legs) if (l.why === c.why) l.of = of;
+  for (const l of legs)
+    if (l.why === c.why) {
+      l.of = of;
+      // (A court sits in the rain as a drill or a funeral goes on in it: the one brought and those who judge stand to it, and
+      // only those come to watch go in. A ring of elders sat empty in a downpour, its sitting told, its accused at home.)
+      if (c.kind !== "watch" && l.activity === ACTIVITY.gathering) l.rainOrShine = true;
+    }
   return legs;
 }
 
@@ -5413,8 +5421,9 @@ function atEase(leg: Leg): boolean {
     leg.activity === ACTIVITY.playing ||
     leg.activity === ACTIVITY.resting ||
     leg.activity === ACTIVITY.feasting ||
-    // (A drill goes on in the rain; and a funeral, and prayer: Phase 48 M210.)
+    // (A drill goes on in the rain; and a funeral, and prayer: Phase 48 M210; and a court's sitting, J1.)
     (leg.activity === ACTIVITY.gathering &&
+      !leg.rainOrShine &&
       leg.task !== "drill" &&
       leg.task !== "mourn" &&
       leg.task !== "pray")
