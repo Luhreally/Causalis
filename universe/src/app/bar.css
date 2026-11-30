@@ -119,10 +119,10 @@ body.palette-off #hud > .people-bar {
 }
 /* (A card narrower than its three readings, as a phone's two cards a row are since b502672e: they go on to a second line, its
    why given one, so none is cut off. At 430px a card is 153px and its words some 110: gate 96 found "⚖️42 👑rules 💚whole"
-   cut off. The card is the container only where its width is set, on a phone: a container's width is not its content's, and
-   on a desk, where a card is as wide as what it holds, the column of cards fell to 8px under its strips, gate 106.) */
+   cut off. Its button is the container only where its width is set, on a phone: a container's width is not its content's,
+   and on a desk, where a card is as wide as what it holds, the column of cards fell to 8px under its strips, gate 106.) */
 @media (max-width: 640px), (max-height: 520px) {
-  .people-chip {
+  .people-open {
     container-type: inline-size;
   }
 }
