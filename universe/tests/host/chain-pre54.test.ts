@@ -100,20 +100,23 @@ const BEFORE: Record<string, string> = {
   // lands, towns and realms moved. Its twelve greatest towns hold 1.3 to 1.6 million where they held 0.47 to 0.67, and grew
   // past the 8000 lots a plan draws before their smiths came (Drashaien's smithy in 490 at lot 24952; the old greatest
   // towns' in 311 and 312, within them): their works stand past what is drawn, so the workshops read are their kilns and a
-  // few workshops, 39801 letters where 562681 were. Substances, reactions and principles say who knows them.)
-  tools: "27e25a8:14726",
-  stuff: "3c206e0a:13030",
-  ground: "bdf929aa:85846",
-  deposits: "c1d8c1ff:97865",
-  arms: "14983405:25948",
-  designs: "ddb4ad06:33428",
-  workshops: "c737e8b5:39801",
-  substances: "692f2821:139193",
-  reactions: "346e7723:72002",
+  // few workshops, 39801 letters where 562681 were. Substances, reactions and principles say who knows them.
+  // Re-recorded on the final pop-fix, 10d336ac (2026-11-30): its war retune (557425cb, hatred and covetousness lower in a war's
+  // will) and a river watering its valley's fields at any rain move Earth's wars and harvests from the first realms on, and with
+  // them every page but the guide; its workshops read 55960 letters.)
+  tools: "40e5472d:14965",
+  stuff: "ebae40a0:13233",
+  ground: "b02272f9:84962",
+  deposits: "f429c739:97868",
+  arms: "cbb9c0bc:23941",
+  designs: "965ff0f8:31948",
+  workshops: "77991951:55960",
+  substances: "9f04d9d3:139194",
+  reactions: "e4b06555:72037",
   // (Its pages no longer list what only a people of the water could find: F1, canBeFoundHere.)
-  principles: "7adf61ef:178677",
+  principles: "fb24d767:176504",
   guide: "ced49326:17137",
-  camps: "9bbd42da:491685",
+  camps: "d1107960:491685",
 };
 
 /**
