@@ -1075,6 +1075,10 @@ async function phone(f: Forged): Promise<void> {
   await settle(300);
   await shot("9-vassal");
   if (await seen(".reign-rise")) {
+    // (The wars it was in before it rose: one may be another's upon it, and the rising's is told among them.)
+    const was = new Set(
+      (await ask<ReignWars>("reign.wars", { realm: f.vassal })).wars.map((w) => w.ref),
+    );
     await tap(".reign-rise", "Rise");
     await until(
       "the oath thrown off",
@@ -1084,11 +1088,15 @@ async function phone(f: Forged): Promise<void> {
       },
       slow(30000),
     );
-    const told = await ask<ReignWars>("reign.wars", { realm: f.vassal });
-    say(`risen: ${told.wars[0]?.words ?? "no land between them"}`);
+    // (Its rising's war, the one it is in now that it was not before: on pop-fix's world, b7ae994d, the vassal was already
+    // fought by another, "They came for Staistaelaeck's land", and that war was told first.)
+    const told = await ask<ReignWars>("reign.wars", { realm: f.vassal }),
+      fresh = told.wars.filter((w) => !was.has(w.ref)),
+      rose = fresh.find((w) => /throw off the oath/.test(w.words)) ?? fresh[0];
+    say(`risen: ${rose?.words ?? "no land between them"}`);
     check(
-      !told.wars.length || /throw off the oath/.test(told.wars[0]!.words),
-      `a rising does not say its aim: ${told.wars[0]?.words}`,
+      !fresh.length || fresh.some((w) => /throw off the oath/.test(w.words)),
+      `a rising does not say its aim: ${fresh.map((w) => w.words).join(" | ")}`,
     );
     await settle(300);
     await shot("10-risen");
