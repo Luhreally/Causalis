@@ -403,7 +403,9 @@ test("a battle's tally of a town's men names who fell and who came home wounded"
 test("a lean year is told on those it takes: the long in want starve, by the world's own count", () => {
   const w = copy(base()),
     ctx = populationContext(w);
-  // (The first land of some hundreds whose food falls short within twelve years, found on an unwatched copy.)
+  // (The first land with a town of some tens whose food falls short within twelve years, found on an unwatched copy. Of
+  // some hundreds until pop-fix's rules, dc6dce93: first light eats as the farming ages' peasantries ate, and from 151 to 162
+  // its lean years fall only on lands of a few hundred at its rim, the greatest of their towns of 24.)
   const ahead = copy(base());
   let pick: { town: string; year: number } | null = null;
   for (let y = 151; y <= 162 && !pick; y++) {
@@ -413,7 +415,7 @@ test("a lean year is told on those it takes: the long in want starve, by the wor
       const rec = c.history.yearsOf(p.cell).at(-1),
         s = c.settlements
           .inProvince(p.cell)
-          .filter((x) => c.settlements.held(x.ref) && x.population > 300)
+          .filter((x) => c.settlements.held(x.ref) && x.population > 20)
           .sort((a, b) => b.population - a.population)[0];
       if (!pick && rec && rec.year === y - 1 && rec.fed < 800 && s) pick = { town: s.ref, year: y };
     }
