@@ -223,8 +223,11 @@ test("a city's lots past those drawn stand on its own blocks grown on, as its ru
       if (far.level[k]! >= 0) homes++;
     }
     // What stands on each is what its runs past the drawn say: a home where they built one, at their level, once done by
-    // the moment its plan came (one raised higher a level lower till then; one not yet built, none).
+    // the moment its plan came (one raised higher a level lower till then; one not yet built, none). A building standing
+    // there has its lots, as a drawn one has (bridge/town.ts lotStates): no home on them.
     let undone = 0;
+    const works = new Set<number>();
+    for (const w of far.works) for (let p = w.c.at; p < w.c.at + w.c.lots; p++) works.add(p);
     for (const run of plan.beyond ?? []) {
       const [kind, lo, hi, , , lv] = run as number[];
       if (kind !== 0 && kind !== 1) continue;
@@ -236,7 +239,7 @@ test("a city's lots past those drawn stand on its own blocks grown on, as its ru
         if (far.laid[b] && p >= (plan.ash ?? 0))
           assert.equal(
             far.level[k],
-            done ? lv : kind === 1 ? Math.max(0, lv! - 1) : -1,
+            works.has(p) ? -1 : done ? lv : kind === 1 ? Math.max(0, lv! - 1) : -1,
             `${s.name}: lot ${p}`,
           );
       }

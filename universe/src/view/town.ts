@@ -1353,7 +1353,15 @@ export type TownFar = {
   readonly outline: Float32Array;
   /** The turn of the farthest of its blocks toward each of OUTLINE bearings (its haze past them is laid the same way). */
   readonly turn: Float32Array;
+  /**
+   * Its buildings standing among them (TownPlan.farCivics) on laid blocks, each with its footprint on its own lots: those lots
+   * are the building's, no home drawn on them (as lotStates gives a drawn one's).
+   */
+  readonly works: readonly { readonly c: TownCivic; readonly f: Footprint }[];
 };
+type Footprint = { x: number; z: number; yaw: number; w: number; d: number };
+/** About how many parts one of a town's buildings past its lots drawn takes (its footing and civicShape's): for FAR_PARTS. */
+export const WORK_PARTS = 6;
 
 /**
  * The last town's lots laid out past its far lots (any first so many of them are the same, however many are laid): laying
@@ -1489,6 +1497,21 @@ export function farOf(scene: TownScene): TownFar | null {
       turn[o] = lots.blocks.yaw[b + first]!;
     }
   }
+  // (Its buildings on their own lots, wholly among those laid: their lots theirs, as a drawn building's are.)
+  const works: { c: TownCivic; f: Footprint }[] = [];
+  for (const c of plan.farCivics ?? []) {
+    const lo = Math.max(c.at, from),
+      hi = c.at + c.lots;
+    if (c.at < ash || hi > from + count) continue;
+    let ok = true;
+    for (let p = lo; p < hi && ok; p++) ok = !!laid[Math.floor(p / BLOCK_LOTS) - first];
+    if (!ok) continue;
+    for (let p = lo; p < hi; p++) {
+      level[p - from] = -1;
+      ruin[p - from] = 0;
+    }
+    works.push({ c, f: footprint(lots, c.at, c.lots) });
+  }
   return (scene.far = {
     from,
     count,
@@ -1513,6 +1536,7 @@ export function farOf(scene: TownScene): TownFar | null {
     reach,
     outline: outlineOf(lots, from + count),
     turn,
+    works,
   });
 }
 
@@ -1559,6 +1583,11 @@ function farGround(scene: TownScene, out: TownParts, street: Rgb, yard: Rgb): vo
     const b = Math.floor((far.from + k) / BLOCK_LOTS) - far.first;
     held.add(cellOf(far.blocks.x[b]!, far.blocks.z[b]!));
     k = (b + far.first + 1) * BLOCK_LOTS - far.from - 1;
+  }
+  // (And its buildings' blocks: paved about as its homes' are.)
+  for (const w of far.works) {
+    const b = Math.floor(Math.max(w.c.at, far.from) / BLOCK_LOTS) - far.first;
+    held.add(cellOf(far.blocks.x[b]!, far.blocks.z[b]!));
   }
   const near = (x: number, z: number) => {
     for (let u = -1; u <= 1; u++)
@@ -1667,6 +1696,8 @@ export function* townDetailSteps(
   if (!far) return { focus: { x: focus.x, z: focus.z }, drawn };
   // (Nearest first, by the metre: counted out, not sorted, so a great city's choosing takes a few milliseconds. Its homes
   // and its ruins.)
+  // (Its buildings out there are drawn whole, each; their parts are of the same budget, so the city takes no more.)
+  budget = { ...budget, rows: Math.max(0, budget.rows - WORK_PARTS * far.works.length) };
   const d = new Float64Array(far.count),
     counted = (k: number) => far.level[k]! >= 0 || far.ruin[k]! > 0;
   let most = 0,
@@ -3847,6 +3878,25 @@ export function townCivics(scene: TownScene, t: number, out: TownParts, still = 
 
 function civicsPut(scene: TownScene, t: number, out: TownParts, still: boolean): void {
   const { plan, lots, states } = scene;
+  // (Those standing on its lots past the drawn, on its sprawl's blocks, as a drawn one stands or rises: farOf, where the
+  // scene has laid its sprawl. A view that has not laid it, the land's, draws none past what it draws.)
+  for (const { c, f } of scene.far?.works ?? []) {
+    const m = civicMoments(c);
+    if (t < m.began - (c.asked ? ASKED_AHEAD : 0)) continue;
+    const g = c.asked
+      ? askedGrown(c.asked, t)
+      : Math.min(1, (t - m.began) / Math.max(1, m.done - m.began));
+    out.put("box", FOOTING, f.x, 0.1, f.z, f.w - 0.6, 0.2, f.d - 0.6, f.yaw);
+    civicShape(
+      out,
+      c.kind,
+      f,
+      g < 1 ? Math.max(0.05, g) : 1,
+      c.shut ? (k) => darker(k, 0.72) : undefined,
+      still,
+    );
+    if (c.shut && g >= 1) boardedOver(out, f);
+  }
   for (const c of plan.civics) {
     if (c.at + c.lots > lots.x.length) continue;
     const m = civicMoments(c),
