@@ -175,15 +175,22 @@ function worldAtBrink(
     started = performance.now(),
     base = file ? loaded(u, file) : u.build(seedFromText(seed));
   if (!file) base.runTo(year * YEAR);
-  // (Each try on a copy of the one world, some years on: what one try does to it does not spoil the next.)
+  // (Each try on a copy of the one world, some years on: what one try does to it does not spoil the next. And in each year the
+  // first few pairs of realms, not the first alone: on the final pop-fix, 10d336ac, first light's first pair at each of 450 to
+  // 462 made peace at the next year's turn, the holder yielding before its ruler's word was carried out, by the war's own
+  // reckoning; its fourth at 450 stood at the brink and fell.)
   for (let tries = 0; tries < 6; tries++) {
     if (tries) base.runTo(base.now + 3 * YEAR);
-    const made = forgeBrink(u, universe, seed, copyOf(u, base), started);
-    if (made) return made;
+    for (let pair = 0; pair < PAIRS; pair++) {
+      const made = forgeBrink(u, universe, seed, copyOf(u, base), started, pair);
+      if (made) return made;
+    }
   }
   throw new Error(`no fall could come of it on ${seed}, to year ${Math.floor(base.now / YEAR)}`);
 }
 
+/** How many pairs of realms a year is tried with (forgeBrink's `which`). */
+const PAIRS = 4;
 const copyOf = (u: typeof EARTH, world: World): World =>
   loadWorld(
     JSON.parse(JSON.stringify(saveWorld(world, rulesetId(world, u.version), { universe: u.name }))),
@@ -199,6 +206,8 @@ function forgeBrink(
   seed: string,
   world: World,
   started: number,
+  /** Which of the pairs of realms that would do, in their order (0: the first). */
+  which = 0,
 ): Forged | null {
   const ctx = populationContext(world),
     wars = warsOf(world),
@@ -208,18 +217,20 @@ function forgeBrink(
     now = () => Math.floor((world.now - 1) / YEAR),
     living = [...realms.living()].sort((a, b) => b.members.length - a.members.length);
   // (The holder a realm of some size beside a far greater one: a great attacker's people are not soon weary, so its war lasts its year.)
-  let pair: [Polity, Polity] | null = null;
+  let pair: [Polity, Polity] | null = null,
+    skip = which;
   for (const foe of living) {
     const beside = living.filter(
         (a) => a !== foe && a.members.length >= 3 && frontier(ctx, foe, a).length,
       ),
       // (Where realms have come to be much of a size, the greatest neighbour is no far greater one: half its size or less, if it has one.)
       a = beside.find((x) => x.members.length * 2 <= foe.members.length) ?? beside[0];
-    if (a) {
+    if (a && skip-- === 0) {
       pair = [a, foe];
       break;
     }
   }
+  if (!pair && which > 0) return null;
   if (!pair)
     for (const foe of living) {
       for (const a of living)
