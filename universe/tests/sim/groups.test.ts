@@ -31,6 +31,8 @@ import {
 import {
   Hasher,
   YEAR,
+  loadWorld,
+  saveWorld,
   simTime,
   yearOfMoment,
   type Ref,
@@ -206,6 +208,10 @@ function forced(world: World): { realm: Ref; year: number } {
 }
 
 const world = universeWorld(EARTH, "first light", 30);
+// (The world as grown, before any test here writes on it: the elections' test reads its greatest realm from it, where the
+// tests before it have forced that realm's trade and towns, and its groups risen of them filled the eight a realm keeps
+// before a party could rise (on pop-fix's rules, dc6dce93: two merchant leagues and two confraternities).)
+const grown = JSON.stringify(saveWorld(world, "r", { universe: "earth" }));
 
 test("where trade is rich and unguarded, towns great and deals weak, groups form from the stakes, each a kind read off what it does", () => {
   const { realm, year } = forced(world),
@@ -341,6 +347,7 @@ test("a realm's Groups tab, each group's page with its follow and pin, and the w
 });
 
 test("where its people choose, an interest no house speaks for carries a party into its elections; the fled hold one hard land; the learned band", () => {
+  const world = loadWorld(JSON.parse(grown), (s) => EARTH.build(s), "r").world;
   const p = [...politiesOf(world).living()].sort((a, b) => b.members.length - a.members.length)[0]!,
     ctx = populationContext(world),
     store = orgsOf(world)!;
