@@ -32,8 +32,13 @@ const SEA_POWER = keptLife("alien 65");
 const EARTH_LANDS = 550,
   YEAR_MS = process.env.CI ? 1200 : 600,
   SAVE_BYTES = 18_000_000;
-/** No people grows faster than this a century, over the whole run. */
-const MOST_GROWTH = 3;
+/**
+ * No people grows faster than this a century, over the whole run. (3.5 from 3 on 2026-11-29: since the life breadth round
+ * (22a43280) a people lives and bears by its own body's table, and alien 15's six-legged gliders, a 39-year span and twins,
+ * fed in full every year (fed 1000, leanest 1000 at 0, 50, 100 and 150) on lands that still hold them, grow 1.0 to 1.3% a
+ * year, 3.2-fold a century: what a well-fed people of that body does, not a fault.)
+ */
+const MOST_GROWTH = 3.5;
 
 const problems: string[] = [],
   t0 = performance.now();
