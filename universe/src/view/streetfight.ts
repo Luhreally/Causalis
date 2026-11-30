@@ -21,7 +21,15 @@ import {
 import { blowOf, sideWounds } from "../rules/index.ts";
 import { hashText, unitOf } from "./draws.ts";
 import { clearOfHall, marketScene, squareScale } from "./feast.ts";
-import { clearOf, keepOut, route, villageGround, type Ground, type Solid } from "./ground.ts";
+import {
+  clearAt,
+  clearOf,
+  keepOut,
+  route,
+  villageGround,
+  type Ground,
+  type Solid,
+} from "./ground.ts";
 import { memorialsPlaced } from "./memorial.ts";
 import { armLook } from "./arms.ts";
 import {
@@ -1192,6 +1200,35 @@ export function standClear(plan: VillagePlan, p: { x: number; z: number }): void
     }
     keepOut(ground, p, REACH);
   }
+  // (Wedged between a stall or a stone and a wall, each push putting them back in the other: the nearest ground about them
+  // where one can stand, ring by ring. Until 2026-11-30 they were left where the last push put them, in the stall: one of
+  // the watch walking to a fight of juniper's at 60, on pop-fix's world, b7ae994d.)
+  if (canStand(plan, ground, props, p)) return;
+  const x0 = p.x,
+    z0 = p.z;
+  for (const r of FREE_RINGS)
+    for (let k = 0; k < FREE_WAYS; k++) {
+      const a = (k / FREE_WAYS) * 2 * Math.PI,
+        q = { x: x0 + Math.cos(a) * r, z: z0 + Math.sin(a) * r };
+      if (!canStand(plan, ground, props, q)) continue;
+      p.x = q.x;
+      p.z = q.z;
+      return;
+    }
+}
+
+/** Whether one can stand at a place: clear of every wall and the water, out of the hall, a body's width clear of every stall and stone. */
+function canStand(
+  plan: VillagePlan,
+  ground: Ground,
+  props: readonly Prop[],
+  p: { x: number; z: number },
+): boolean {
+  return (
+    clearAt(ground, p, REACH) &&
+    clearOfHall(plan, p.x, p.z, BODY) &&
+    props.every((q) => Math.hypot(p.x - q.x, p.z - q.z) >= q.r + BODY)
+  );
 }
 
 /** How near one stands another (m): a body's width and a hand; round one who lies there by half as much, he steps by him. */
