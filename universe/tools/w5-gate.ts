@@ -43,6 +43,7 @@ import {
 import {
   WAR,
   WAR_EVENTS,
+  fireAnswerProblem,
   fireOf,
   frontier,
   loreOf,
@@ -298,8 +299,19 @@ function forgeBrink(
   // (A war may yet end in the year after, before the word is carried out, and then it does not fall, by history's own reading:
   // the world the owner is shown is one where it does. Tried on a copy.)
   const trial = copyOf(u, world),
-    toldFalls = fireOf(trial).state.falls.length;
-  trial.submit("fire.answer", { realm: holder.ref, ruler: crisis.ruler, answer: "loose" });
+    toldFalls = fireOf(trial).state.falls.length,
+    loose = { realm: holder.ref, ruler: crisis.ruler, answer: "loose" } as const,
+    // (A ruler whose word would not be carried out at all, as one whose rule is held rightful by too few after a year of lost
+    // battles, is tried again some years on, as a war that would end first is: on pop-fix's world, b7ae994d, first light's
+    // holder at its second try, three years after 450, was held rightful by under 30 in a hundred, and the word was refused.)
+    refused = fireAnswerProblem(trial, loose);
+  if (refused) {
+    say(
+      `${seed}: year ${crisis.year}: the word would not be carried out (${refused}): some years on`,
+    );
+    return null;
+  }
+  trial.submit("fire.answer", loose);
   trial.runTo((Math.floor(world.now / YEAR) + 1) * YEAR + 1);
   if (fireOf(trial).state.falls.length === toldFalls) {
     say(
