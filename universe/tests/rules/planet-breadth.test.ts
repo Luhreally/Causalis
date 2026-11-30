@@ -14,6 +14,7 @@ import {
   fieldNeeds,
   heatGrowth,
   landUseOf,
+  RIVER_WATERS,
   lifeCarried,
   lightGrowth,
   monsoonOf,
@@ -39,6 +40,19 @@ test("a land's yields follow its warmth, rain, seasons and light", () => {
   const dim = coverOf(14, 900, 10, 0.05).growth,
     sun = coverOf(14, 900, 10, 1).growth;
   assert.ok(dim < sun * 0.8 && dim > sun * 0.3);
+});
+
+test("a river waters a dry land's fields however little it rains", () => {
+  // (Read through its rain alone, a desert's river land had no field: 61 of first light's 89 had none, and their people lived on
+  // the wild and starved in its dry years.)
+  const desert = coverOf(24, 110, 8),
+    steppe = coverOf(14, 380, 10);
+  assert.equal(landUseOf(desert, 24).arable, 0);
+  const watered = landUseOf(desert, 24, undefined, RIVER_WATERS).arable;
+  assert.ok(watered > 0.01 && watered < 0.05);
+  // A land its rain waters better than the river's valley alone is as it was; with no river, as it was.
+  assert.deepEqual(landUseOf(steppe, 14, undefined, RIVER_WATERS), landUseOf(steppe, 14));
+  assert.deepEqual(landUseOf(desert, 24, undefined, 0), landUseOf(desert, 24));
 });
 
 test("a world's air rests where its rock's weathering takes down its fire's breath", () => {
