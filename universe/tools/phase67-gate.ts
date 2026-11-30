@@ -24,10 +24,12 @@
 //  18. the director, its clock let run: a take of the newest fight, when it is recent enough to be
 //      filmed; and no error in the page.
 // On CI and by default the world is run from year 1380 by twenties until it holds a star war and a
-// raid that came down (by year 1900), then saved; --baked <file> takes Earth's "tide 207" save at
+// raid that came down (by year 2600), then saved; --baked <file> takes Earth's "tide 207" save at
 // year 2,000. (npm run build first. --frames needs a graphics card.) Since 2026-11-30 the raid may come down on the
 // town of a realm's halls among the stars, where a fleet strikes a realm that has them (sim/space/peoples.ts strikeAt):
 // under the release's rules tide 207's two raids, in 1368 and 1481, both fall there, and none on the home world by 2600.
+// On the final pop-fix (10d336ac, 2026-11-30) its star wars are fought from 1700 on, but no raid comes down till between 2460
+// and 2480: the world is run by twenties till 2600 (to 2480 in 351 s here, against 248 s to 1900).
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,7 +69,9 @@ const problems: string[] = [],
 
 // The world: Earth's "tide 207", run to its first star war and raid, or its baked save at year 2,000.
 const SEED = "tide 207",
-  BAKED_YEAR = 2000;
+  BAKED_YEAR = 2000,
+  /** The last year it is run to for a star war and a raid. */
+  LAST_YEAR = 2600;
 const root = fileURLToPath(new URL("..", import.meta.url)),
   // (CAUSALIS_DIST: a build elsewhere, so that one can be looked at while dist/ is under test.)
   baked = join(process.env.CAUSALIS_DIST ?? join(root, "dist"), "baked"),
@@ -83,7 +87,7 @@ let AT = 0,
     bytes = readFileSync(bakedFile);
     AT = bakedYear ?? BAKED_YEAR;
   } else {
-    for (let y = 1380; y <= 1900; y += 20) {
+    for (let y = 1380; y <= LAST_YEAR; y += 20) {
       world.runTo(y * YEAR);
       const found = starFights(world);
       if (
@@ -94,7 +98,7 @@ let AT = 0,
         break;
       }
     }
-    if (!AT) throw new Error(`no star war and raid by year 1900 on ${SEED}`);
+    if (!AT) throw new Error(`no star war and raid by year ${LAST_YEAR} on ${SEED}`);
     direct = world.domainHashes();
     bytes = gzipSync(JSON.stringify(saveWorld(world, ruleset, { universe: EARTH.name })));
     say(`the world run to year ${AT} in ${((performance.now() - started) / 1000).toFixed(0)} s`);

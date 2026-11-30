@@ -264,8 +264,9 @@ export const GATES: readonly Gate[] = [
   // The Phase 67 gate: the wars among the stars watched: the title's row; a raid's fleets over its world,
   // pause, scrub, a ship tapped; its landers on the town and the fight in the streets, a raider and a
   // defender tapped; the town left live, history untouched; the list under the ⚔️, a war's page, the director.
-  // It runs "tide 207" until it holds a fought war and a won raid.
-  { gate: 67, args: ["--ci"], s: 233 },
+  // It runs "tide 207" until it holds a fought war and a won raid (to 2480 on the final pop-fix, 10d336ac: its search alone
+  // took 344 s to 1900 on a runner).
+  { gate: 67, args: ["--ci"], s: 640 },
   // Gate F1: arms by what they do. A small methane world's battle of guns of its own stuff, its flashes
   // counted on the screen itself; the arm's page and why not metal; the principle's page saying the way here.
   { gate: 69, args: ["--ci"], s: 61 },
