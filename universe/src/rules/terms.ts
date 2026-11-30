@@ -208,7 +208,8 @@ export type Offer =
   "truce" | "give-land" | "give-tribute" | "take-land" | "take-tribute" | "take-knee";
 
 /** Why the other side says no, as a code, or null: they agree. */
-export type Refusal = "winning" | "not-beaten" | "not-knee" | "cannot-bind" | "all" | null;
+export type Refusal =
+  "winning" | "not-beaten" | "cannot-hold" | "not-knee" | "cannot-bind" | "all" | null;
 
 /**
  * What the other side says to an offer, by the same bargain a peace is made by (dealOf), the one who offers counted first.
@@ -254,7 +255,10 @@ export function answerOf(
       return chance > 0.5 ? null : "not-beaten";
     case "take-tribute": {
       const d = deal();
-      return d.winner === 0 && (d.bond === "tribute" || d.bond === "vassal") ? null : "not-beaten";
+      if (d.winner === 0 && (d.bond === "tribute" || d.bond === "vassal")) return null;
+      // (Beaten, but not to be held to paying: what the winner could make them pay, by its hold on them, is worth less than
+      // a year of the war. "You have not beaten us" was said to one that had won three battles of three, its hold 0.12.)
+      return d.winner === 0 ? "cannot-hold" : "not-beaten";
     }
     case "take-knee":
       if (bound().bond !== "vassal") return "not-knee";

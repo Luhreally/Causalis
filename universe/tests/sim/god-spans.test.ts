@@ -389,3 +389,34 @@ test("a realm that falls mid-spell takes its fortune with it: lifted at the next
   const back = again(w);
   assert.deepEqual(back.domainHashes(), w.domainHashes());
 });
+
+test("the greatest curse held five years lays its blight and plague at its own strength, and no free land bows to the cursed", () => {
+  const w = fork(),
+    r = biggest(w),
+    people = (p: Polity) =>
+      p.members.reduce((n, c) => n + (populationContext(w).provinces.get(c)?.total() ?? 0), 0),
+    before = people(r),
+    lands = [...r.members];
+  w.submit("act.curse", { realm: r.ref, strength: 3, years: 5 });
+  w.runTo(w.now + YEAR / 2);
+  // (Its lands' blight and plague at the curse's strength, not at the strength of old: the blight is in the granaries too.)
+  for (const c of lands) {
+    assert.equal(actsOf(w).at(c, "harvest", w.now)?.strength, 3, `land ${c}'s blight`);
+    assert.equal(actsOf(w).at(c, "plague", w.now)?.strength, 3, `land ${c}'s plague`);
+  }
+  // (No land joins it while it holds: harrow 348's Kraeen took a land of 12,462 in its third cursed year.)
+  const joined: string[] = [];
+  const emit = w.events.emit.bind(w.events);
+  w.events.emit = ((e: Parameters<typeof emit>[0]) => {
+    if (e.type === "polity.joined" && e.subjects?.[0] === r.ref) joined.push(String(e.place));
+    return emit(e);
+  }) as typeof emit;
+  w.runTo(w.now + 5 * YEAR);
+  assert.deepEqual(joined, [], "a land bowed to the cursed realm");
+  // (And it is broken: half its people or half its lands, or fallen, as a curse at the greatest is meant to.)
+  const now = politiesOf(w).get(r.ref)!;
+  assert.ok(
+    now.ended !== null || now.members.length * 2 <= lands.length || people(now) * 2 <= before,
+    `the greatest curse left it whole: ${now.members.length} of ${lands.length} lands, ${people(now)} of ${before} people`,
+  );
+});
