@@ -22,7 +22,14 @@
 //     by their children.
 // Pure functions.
 import { dmath } from "../kernel/index.ts";
-import { bandWidth, girlsOf, riskUnder, youngLost, type LifeHistory } from "./species.ts";
+import {
+  bandWidth,
+  girlsOf,
+  riskUnder,
+  youngBySex,
+  youngLost,
+  type LifeHistory,
+} from "./species.ts";
 import { householdOf, type Pairing } from "./self.ts";
 
 const clamp01 = (x: number): number => dmath.clamp(x, 0, 1);
@@ -57,10 +64,34 @@ export const DEMOGRAPHY = {
 
 /** The grown sires to a grown bearer that a life table bears at (its fertility is that balance's), at plenty. */
 export function evenOf(life: LifeHistory): number {
+  // (Each sex's young dying its share of the table's deaths of the young: rules/species.ts youngBySex.)
   const g = girlsOf(life),
-    sf = 1 - youngLost(life),
-    sm = 1 - youngLost(life, life.boyRisk ?? 1);
+    by = youngBySex(life),
+    sf = 1 - youngLost(life, by.bear),
+    sm = 1 - youngLost(life, by.sire);
   return g > 0 && sf > 0 ? ((1 - g) * sm) / (g * sf) : 1;
+}
+
+/**
+ * Of a land's births, the share born as the sexes stand among the lands its people find their mates in (its own and those in
+ * reach of it, each as [grown sires, grown bearers]): a land is no closed market, and those short of mates at home find them next
+ * door. So the young dead and the men gone of one land alone, as many short here as over there, cut no births; a shortfall over
+ * all of them (a war's dead, a generation lost) does. (Until 2026-11-30 each land was read by itself: first light's lands stood
+ * at 0.945 to 1.05 sires to a bearer, 5% to 95%, around their balance, its mean births 0.98 of what they were, the short lands cut
+ * and the long ones given nothing, 15% of its people by 200.)
+ */
+export function matedAmong(
+  pairing: Pairing,
+  lands: readonly (readonly [number, number])[],
+  even: number,
+): number {
+  let sires = 0,
+    bearers = 0;
+  for (const [s, b] of lands) {
+    sires += s;
+    bearers += b;
+  }
+  return matedShare(pairing, sires, bearers, even);
 }
 
 /**
@@ -82,7 +113,7 @@ export function hearthOf(life: LifeHistory, pairing: Pairing): number {
   if (pairing === "brood" || pairing === "none") return householdOf(pairing, 0, 0);
   const bands = life.bands.length,
     g = girlsOf(life),
-    boy = life.boyRisk ?? 1;
+    by = youngBySex(life);
   // The stable ages at plenty: each band's share of a cohort, by how many live to it and how long it is.
   let peak = 0,
     first = -1,
@@ -103,7 +134,7 @@ export function hearthOf(life: LifeHistory, pairing: Pairing): number {
     const w = bandWidth(b, life),
       lo = life.bands[b]!;
     for (let s = 0; s < 2; s++) {
-      const m = s === 1 && lo < life.adulthood ? boy : 1,
+      const m = lo < life.adulthood ? (s === 1 ? by.sire : by.bear) : 1,
         d = Math.min(0.999, riskUnder(life.mortality[b]!, m)),
         // (The band's people: those come into it, living on through its years.)
         stay = d > 0 ? (1 - dmath.pow(1 - d, w)) / d : w,

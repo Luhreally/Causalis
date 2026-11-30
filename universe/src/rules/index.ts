@@ -153,6 +153,7 @@ export {
   livingPace,
   SENESCENCE,
   boyRiskOf,
+  youngBySex,
   girlsAtBirth,
   girlsOf,
   plentyPace,

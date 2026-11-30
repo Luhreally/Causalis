@@ -71,11 +71,11 @@ test("a crop fits the days it was bred under: carried east and west it gives as 
   assert.ok(cropFit(s, { warm: 15, rain: 600, lat: 58 }) > north);
 });
 
-test("a land sowing its own plant, tamed, gives as its fields always did; a heavier crop from afar more, to a bound", () => {
-  assert.equal(cropGives(1, 1, 0.6, 0.6), 1);
+test("a land sowing its own wild plant gives as its fields always did; tamed, or a heavier crop from afar, more, to a bound", () => {
+  assert.equal(cropGives(0, 1, 0.6, 0.6), 1);
   assert.ok(cropGives(1, 1, 0.95, 0.3) > 1.2);
   assert.ok(cropGives(1, 1, 1, 0) <= CROPS.most);
-  assert.ok(cropGives(0, 1, 0.6, 0.6) < 1);
+  assert.ok(cropGives(1, 1, 0.6, 0.6) > 1);
   const g = gardenStrain({ warm: 24, rain: 1800, lat: 5 });
   assert.equal(cropFit(g, { warm: 24, rain: 1800, lat: 5 }), 1);
 });
