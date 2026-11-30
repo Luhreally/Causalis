@@ -4,10 +4,12 @@
 // to go on in (the host's youngOf: one keyed change each, through the world's physics); between the generations played the
 // line is bred on off the screen (bredOn), and the clock goes on so many years a generation. In the sea's ages before life
 // came ashore (S3b), the same, in the shallows: the whole of its ground under water, the sea's own lines about it.
+import * as pc from "playcanvas";
 import type { BeastPlan, GenesisPlan, MeadowPlan } from "../bridge/index.ts";
 import { BEAST_EYE, FLIER_UP, MeadowScene, PossessEye, type Stage } from "../render/index.ts";
 import type { HudOffer } from "../ui/line-hud.ts";
 import { LineNest } from "../render/line-nest.ts";
+import { LineFood } from "../render/line-food.ts";
 import { SeaView } from "../render/line-sea.ts";
 import { sizeTier } from "../view/line.ts";
 import {
@@ -17,6 +19,7 @@ import {
   beastPose,
   holdMeadow,
   meadowHeld,
+  heldFood,
   meadowOffers,
   newMeadow,
   stepMeadow,
@@ -61,6 +64,18 @@ export function nicheOf(way: string, diet: string): string {
       : diet === "leaves"
         ? "browser"
         : "grazer";
+}
+
+/**
+ * The one of its kind the hand is put in: the youngest grown (else the youngest), not whichever comes first. The meadow's
+ * beasts begin at any age up to half their span, and one taken near its end died of age before it could do anything: of
+ * a generation played, one young and grown, its life before it (asked 2026-11-29: "deaths and what caused them").
+ */
+function youngest(m: MeadowState, k: number, not: number | null): Beast | undefined {
+  const of = m.beasts.filter((x) => x.kind === k && x.doing !== "coming" && x.id !== not),
+    grown = m.kinds[k]!.grown,
+    up = of.filter((x) => x.age > grown);
+  return (up.length ? up : of).sort((a, b) => a.age - b.age || a.id - b.id)[0];
 }
 
 /** The age (0 … 15) a moment falls in, millions of years ago (gen/deeptime.ts: sixteen ages of 25 million years). */
@@ -144,6 +159,9 @@ export class LineCreature {
   private court: { mate: number; t: number; from: number; fed: number; owed: number } | null = null;
   private nest: Nest | null = null;
   private readonly nestDraw: LineNest;
+  private readonly foodDraw: LineFood;
+  /** Its own time (s), for the food's marks. */
+  private foodT = 0;
   private readonly sea: SeaView;
   /** In the sea's ages: the eye under water, the floor what all stands on. */
   private shallows = false;
@@ -158,6 +176,7 @@ export class LineCreature {
     this.scene.setDetail(2);
     this.eye = new PossessEye(stage);
     this.nestDraw = new LineNest(stage, this.scene.root);
+    this.foodDraw = new LineFood(stage, this.scene.root);
     this.sea = new SeaView(stage, this.scene.root);
   }
 
@@ -245,7 +264,7 @@ export class LineCreature {
     this.scene.visible = true;
     this.meadow = m;
     const k = m.kinds.findIndex((x) => x.ref === LINE_REF),
-      b = m.beasts.find((x) => x.kind === k && x.doing !== "coming");
+      b = youngest(m, k, null);
     if (k < 0 || !b) return "your line's beast is not to be had in this age's land";
     const h = holdMeadow(m, b.id);
     if (!h) return "your line's beast is not to be had";
@@ -373,6 +392,97 @@ export class LineCreature {
           : null,
       nest: this.nest,
     });
+    // (What it can eat, marked where it lies; what drifts in the water drawn about it where it eats that.)
+    this.foodT += Math.min(0.1, dt);
+    if (held) {
+      const spots = this.foodSpots();
+      this.foodDraw.update({
+        spots,
+        size,
+        t: this.foodT,
+        drift:
+          held.k.feed === "swim" && m.pond
+            ? { x: held.b.x, z: held.b.z, food: m.pond.food, up: Math.max(size * 3, 1.2) }
+            : null,
+      });
+    } else this.foodDraw.update(null);
+  }
+
+  /**
+   * Where its food lies about it (m), nearest first (asked 2026-11-29: "idk what to eat"): by its mouth, the grass green
+   * enough to be worth the walk (a seed-eater's and a great beast's too), the leafy bushes (a browser's and a great
+   * beast's), the kills (a hunter's and a carrion-eater's), and what a hunter could spring on. None for a swimmer: its
+   * food is the water's, all about it.
+   */
+  foodSpots(): { x: number; z: number; prey: boolean; d: number }[] {
+    return this.meadow ? heldFood(this.meadow) : [];
+  }
+
+  /**
+   * What it eats and how, in words (its mouth's): the thing, the key that eats it, and whether it is at hand now.
+   */
+  diet(): { what: string; how: string; key: string } | null {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null;
+    if (!m || !held) return null;
+    const feed = held.k.feed,
+      eat = meadowOffers(m).find((o) => o.act === "eat");
+    const what =
+      feed === "swim"
+        ? "plankton, the specks drifting in the water about you"
+        : feed === "graze"
+          ? "grass"
+          : feed === "peck"
+            ? "seeds, in the grass"
+            : feed === "browse"
+              ? "leaves, off the bushes"
+              : feed === "great"
+                ? "grass and leaves"
+                : feed === "scavenge"
+                  ? "carrion, the dead"
+                  : "meat: what you catch, and the dead";
+    const how =
+      feed === "swim"
+        ? "you take it in as you swim; stop and press it to take in the more"
+        : feed === "hunt" || feed === "small"
+          ? "stalk close to what the warm lights mark and press 🐾 Spring; then eat at the kill"
+          : "walk onto what the lights mark, stop, and press it";
+    return { what, how, key: eat ? `${eat.icon} ${eat.label}` : "" };
+  }
+
+  /**
+   * The nearest of its food from the eye (asked 2026-11-29): where it is on the screen (CSS px; null: behind the eye),
+   * whether that is within the screen, how far (m), and what it is.
+   */
+  foodPointer(
+    w: number,
+    h: number,
+  ): {
+    d: number;
+    prey: boolean;
+    sx: number;
+    sy: number;
+    on: boolean;
+  } | null {
+    const spot = this.foodSpots().find((s) => s.d > 1.5);
+    if (!spot) return null;
+    const at = this.scene.root
+        .getWorldTransform()
+        .transformPoint(new pc.Vec3(spot.x * 0.1, 0.02, spot.z * 0.1)),
+      cam = this.stage.camera,
+      out = new pc.Vec3();
+    cam.camera!.worldToScreen(at, out);
+    const ahead = new pc.Vec3().sub2(at, cam.getPosition()).dot(cam.forward) > 0;
+    // (Behind the eye: pointed to by where it lies about the eye, mirrored, as a screen's edge does.)
+    const sx = ahead ? out.x : w - out.x,
+      sy = ahead ? out.y : h + Math.abs(h - out.y);
+    return {
+      d: spot.d,
+      prey: spot.prey,
+      sx,
+      sy,
+      on: ahead && out.x > 0 && out.x < w && out.y > 0 && out.y < h,
+    };
   }
 
   /** Court pressed: the nearest grown one of its kind near is called to it. */
@@ -689,7 +799,7 @@ export class LineCreature {
     if (!m) return false;
     const k = m.kinds.findIndex((x) => x.ref === LINE_REF),
       was = m.hand?.id,
-      b = m.beasts.find((x) => x.kind === k && x.doing !== "coming" && x.id !== was);
+      b = youngest(m, k, was ?? null);
     if (!b) return false;
     m.hand = null;
     if (!holdMeadow(m, b.id)) return false;
@@ -750,6 +860,101 @@ export class LineCreature {
       young: held.h.young,
       killed: held.h.killed,
       called: held.h.called,
+    };
+  }
+
+  /**
+   * What the beast held sees about it, for a play tool's eyes (tools/line-play.ts), each where it lies from it (m along the
+   * meadow's x and z): the eye's yaw (the stick's ahead is that way), its food nearest (the greenest grass near, the leaf,
+   * the kill, or the water's food where it swims), the hunter nearest that would take it, the nearest grown one of its kind,
+   * the nearest it could spring on, and how many others feed where its food is.
+   */
+  eyes(): {
+    yaw: number;
+    feed: string;
+    fed: number;
+    grown: boolean;
+    pond: number | null;
+    food: { dx: number; dz: number; d: number; rich: number; rivals: number } | null;
+    threat: { dx: number; dz: number; d: number } | null;
+    mate: { dx: number; dz: number; d: number } | null;
+    prey: { dx: number; dz: number; d: number } | null;
+    near: { dx: number; dz: number; d: number } | null;
+  } | null {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null;
+    if (!m || !held) return null;
+    const { b, k } = held,
+      at = (x: number, z: number) => ({
+        dx: x - b.x,
+        dz: z - b.z,
+        d: Math.hypot(x - b.x, z - b.z),
+      }),
+      nearest = <T extends { x: number; z: number }>(xs: readonly T[], ok: (x: T) => boolean) => {
+        let best: T | null = null,
+          bd = Infinity;
+        for (const x of xs) {
+          const d = Math.hypot(x.x - b.x, x.z - b.z);
+          if (d < bd && ok(x)) [best, bd] = [x, d];
+        }
+        return best as T | null;
+      },
+      rivalsAt = (x: number, z: number) =>
+        m.beasts.filter(
+          (o) => o !== b && m.kinds[o.kind]!.feed === k.feed && Math.hypot(o.x - x, o.z - z) < 8,
+        ).length;
+    let food: { x: number; z: number; rich: number } | null = null;
+    if (k.feed === "swim")
+      food = m.pond && m.pond.food > 0.1 ? { x: b.x, z: b.z, rich: m.pond.food } : null;
+    else if (k.feed === "hunt" || k.feed === "small" || k.feed === "scavenge") {
+      const c = nearest(m.carcasses, (c) => c.meat > 0.02);
+      food = c ? { x: c.x, z: c.z, rich: c.meat } : null;
+    } else if (k.feed === "browse") {
+      const sh = nearest(m.shrubs, (s) => s.leaf > 0.15);
+      food = sh ? { x: sh.x, z: sh.z, rich: sh.leaf } : null;
+    } else {
+      // (The grass: the cell nearest that is green enough to be worth the walk, a richer one a little further.)
+      let best = -Infinity;
+      const cols = Math.round(MEADOW_W / 5),
+        rows = Math.round(MEADOW_H / 5);
+      for (let i = 0; i < m.grass.length; i++) {
+        const g = m.grass[i]!;
+        if (g < 0.25) continue;
+        const x = -MEADOW_W / 2 + ((i % cols) + 0.5) * 5,
+          z = -MEADOW_H / 2 + (Math.floor(i / cols) + 0.5) * 5;
+        if (Math.floor(i / cols) >= rows) continue;
+        const v = g * 30 - Math.hypot(x - b.x, z - b.z);
+        if (v > best) [best, food] = [v, { x, z, rich: g }];
+      }
+    }
+    const hunter = this.hunter.id >= 0 ? m.beasts.find((x) => x.id === this.hunter.id) : null,
+      threat =
+        hunter && this.danger !== null
+          ? hunter
+          : nearest(m.beasts, (o) => o !== b && o.doing !== "coming" && prey(m.kinds[o.kind]!, k)),
+      mate = nearest(
+        m.beasts,
+        (o) => o !== b && o.kind === b.kind && o.doing !== "coming" && o.age > k.grown,
+      ),
+      q =
+        k.feed === "hunt" || k.feed === "small"
+          ? nearest(m.beasts, (o) => o !== b && o.doing !== "coming" && prey(k, m.kinds[o.kind]!))
+          : null;
+    return {
+      yaw: this.eye.looking,
+      feed: k.feed,
+      fed: b.energy,
+      grown: b.age > k.grown,
+      pond: m.pond?.food ?? null,
+      food: food
+        ? { ...at(food.x, food.z), rich: food.rich, rivals: rivalsAt(food.x, food.z) }
+        : null,
+      threat: threat ? at(threat.x, threat.z) : null,
+      mate: mate ? at(mate.x, mate.z) : null,
+      prey: q ? at(q.x, q.z) : null,
+      near: ((o) => (o ? at(o.x, o.z) : null))(
+        nearest(m.beasts, (o) => o !== b && o.doing !== "coming"),
+      ),
     };
   }
 

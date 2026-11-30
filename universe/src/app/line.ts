@@ -59,6 +59,7 @@ import {
   threatOf,
   type DropHand,
 } from "../view/drop-held.ts";
+import { takeable } from "../view/band-led.ts";
 import {
   allMet,
   bandGoals,
@@ -315,6 +316,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     bodyChased = false,
     /** Seconds the body has lived this generation without a hunter about it (one is sent where its goal is to escape). */
     calmFor = 0;
+  /** How each body's life under the hand ended, and when on the mode's clock (for the play tools). */
+  const bodyDeaths: string[] = [];
   const noises = new LineSound(d.sound);
   /** How everything stood as the mode was entered, to be put back as it was on waking. */
   let was: {
@@ -2027,6 +2030,24 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       if (saga.goal?.stage !== "body") saga.goal = bodyGoalState(chapterAt(chaptersNow(), my), sea);
       saga.goal.gen = null;
       bodyGen(sea);
+      // (Its first body, and each that eats anew: what it eats and how, before anything else (asked 2026-11-29: "idk what
+      // to eat").)
+      const diet = beast.diet();
+      if (diet && guide.once(`body-food:${diet.what}`))
+        layer(
+          card(
+            `You are a ${b.name}`,
+            [
+              `You eat ${diet.what}.`,
+              `How: ${diet.how}${diet.key ? ` (${diet.key}, at the right)` : ""}.`,
+              diet.what.startsWith("plankton")
+                ? "The pale specks in the water are it. The bar under your name fills as you are fed: full, find one of your kind and 💞 Court."
+                : "Soft lights mark it about you; where none is in sight, the arrow at the screen's edge points to the nearest, and 💡 What now? says how far. The bar under your name fills as you eat: full, find one of your kind and 💞 Court.",
+            ],
+            [key("Go", () => layer(null))],
+            "help:body",
+          ),
+        );
     }
     if (why)
       layer(
@@ -2177,6 +2198,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!saga) return;
     ended = true;
     saga.deaths++;
+    bodyDeaths.push(
+      `${how.how}${how.by ? ` by ${how.by}` : ""} (${saga.body?.name ?? "?"}, ${myWords(my)})`,
+    );
     void keepSaga();
     noises.play("hurt");
     // (Not an end: a moment, and the line goes on in another of its kind about it, or in its kind come anew.)
@@ -2248,7 +2272,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         : "Your world's own day",
     );
     hud.goals(g && ch ? chipsOf(g.goals, g.tally, g.gen) : []);
-    hud.toward(null);
+    hud.toward(bodyToward());
     // (Its meter toward young: full when it may court, as the meadow's own rule has it (fed and grown); it pops then.)
     const offers = beast.offers(),
       court = offers.find((o) => /court/i.test(o.label)),
@@ -2290,6 +2314,34 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     }
     hud.hintWords(moved ? "" : "Drag here to move");
   };
+  /**
+   * Toward its food where none is on the screen: the nearest the lights mark, by the screen's edge it lies past, with how
+   * far (asked 2026-11-29: "idk what to eat"). None while it is fed, eating, or its food is the water about it.
+   */
+  const bodyToward = (): { words: string; dx: number; dy: number } | null => {
+    if (!beast || hud.modal || ended) return null;
+    const st = beast.strip(),
+      w = window.innerWidth,
+      h = window.innerHeight,
+      p = beast.foodPointer(w, h);
+    if (!st || !p || p.on || st.fed >= 0.9 || /grazing|browsing|eating/.test(st.words)) return null;
+    return {
+      words: `${p.prey ? "Prey" : "Food"} ${Math.round(p.d)} m`,
+      dx: p.sx - w / 2,
+      dy: p.sy - h / 2,
+    };
+  };
+  /** Where its nearest food is from it, in words: how far, and on the screen or where the arrow points. */
+  const foodWords = (): string => {
+    const diet = beast?.diet(),
+      p = beast?.foodPointer(window.innerWidth, window.innerHeight);
+    if (!diet) return "";
+    if (diet.what.startsWith("plankton"))
+      return `You eat ${diet.what}: ${diet.how}${diet.key ? ` (${diet.key})` : ""}.`;
+    if (!p)
+      return `You eat ${diet.what}, and none is in sight: go out and look (the meadow is wide).`;
+    return `You eat ${diet.what}. The nearest ${p.prey ? "prey" : "food"} is ${Math.round(p.d)} m away, ${p.on ? "marked by a soft light on the screen" : "where the arrow at the screen's edge points"}: ${diet.how}${diet.key ? ` (${diet.key})` : ""}.`;
+  };
   const bodyNow = (): string => {
     const st = beast?.strip(),
       offers = beast?.offers() ?? [];
@@ -2299,7 +2351,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (st.fed < 0.7)
       return eat?.can
         ? `Eat: press ${eat.icon} ${eat.label}. You need to be well fed to have young.`
-        : `${eat?.words ?? "Find food"}. You need to be well fed to have young.`;
+        : `${foodWords() || eat?.words || "Find food"} You need to be well fed to have young.`;
     if (court)
       return court.can
         ? `You are well fed: press ${court.icon} ${court.label} to have young, and choose which one your line goes on in.`
@@ -3100,11 +3152,23 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       g = goalNow();
     hud.nowWords(
       leading
-        ? (g?.words ?? "Keep your band fed; walk on to fresh ground; sow where the grain comes up.")
+        ? (g?.words ??
+            (taught
+              ? "Your land sows now: its people settle in their own time. ☀️ Wake and watch for its first village, or open 📜 your line's story (tap your band's name) to follow it."
+              : "Keep your band fed; walk on to fresh ground; sow where the grain comes up."))
         : living
-          ? g && g.id !== "young" && g.id !== "meals"
-            ? `${g.words}${(beast?.strip()?.fed ?? 1) < 0.3 ? " But eat first: you are hungry." : ""}`
-            : bodyNow()
+          ? // (Not yet fed under the hand: what it eats, and where, before anything else.)
+            (beast?.strip()?.ate ?? 1) < 0.5
+            ? foodWords()
+            : g && g.id !== "young" && g.id !== "meals"
+              ? `${g.words}${(beast?.strip()?.fed ?? 1) < 0.3 ? ` But eat first: you are hungry. ${foodWords()}` : ""}`
+              : g?.id === "meals" &&
+                  !(
+                    beast?.offers().find((o) => /Eat|Graze|Browse|Peck|Feed/.test(o.label))?.can ??
+                    false
+                  )
+                ? `${g.words}. ${foodWords()}`
+                : bodyNow()
           : urgent || !g
             ? whatNow(n!)
             : g.words,
@@ -3434,6 +3498,21 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           light: lightAt(drop, c.y),
         };
       },
+      /** What the beast held sees about it (a play tool's eyes, tools/line-play.ts). */
+      beastEyes: () => beast?.eyes() ?? null,
+      /** Its food as the screen shows it: the nearest marked (where on the screen, whether on it), and the spots marked. */
+      beastFood: () =>
+        beast
+          ? {
+              pointer: beast.foodPointer(window.innerWidth, window.innerHeight),
+              spots: beast.foodSpots().length,
+              diet: beast.diet(),
+            }
+          : null,
+      /** This frame's beasts and those drawn (solid or seen through): none may go missing (the dolly's check). */
+      beastShown: () => (beast ? { ...beast.scene.shown } : null),
+      /** How each body's life under the hand ended, in order (a play tool's count of its deaths). */
+      deaths: () => [...bodyDeaths],
       /** Whether a speck lies within `r` µm of a point of the drop. */
       speckAt: (x: number, y: number, r: number) =>
         drop?.motes.some((m) => Math.hypot(gap(x, m.x, FIELD_W), gap(y, m.y, FIELD_H)) < r) ??
@@ -3519,6 +3598,14 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               grain: l.grain,
               look: { ...band!.look },
               quarry: band!.quarry(),
+              // (The beasts the hunters could take, nearest the camp first: a play tool's eyes.)
+              takeable: band!.meadow
+                ? band!.meadow.beasts
+                    .filter((q) => takeable(band!.meadow!, q))
+                    .map((q) => ({ x: q.x, z: q.z, d: Math.hypot(q.x - b.camp.x, q.z - b.camp.z) }))
+                    .sort((a, c) => a.d - c.d)
+                    .slice(0, 6)
+                : [],
               offers: band!.offers(),
               taught,
               stepMs: band!.stepMs,

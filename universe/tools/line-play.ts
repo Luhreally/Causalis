@@ -4,8 +4,15 @@
 // daughter whose card says it is toward the next step, presses on through each card a step brings, and slips a hunter by
 // darting. It says how long each step took to earn and what its goals and the generation's dares were, how much it ate a
 // minute, and how many of the specks it swam for a rival took first; every card is kept as a still (--shots). No
-// look-tool shortcut is used (no feed, no earn, no ripen). (npm run build first.)
+// look-tool shortcut is used (no feed, no earn, no ripen). Past the cells it chooses a body as a reader would (one whose card
+// says it suits its way very well), plays it (to food when hungry, eats, bolts from what hunts it, calls its own, courts when
+// fed, goes out for a goal to range, springs on prey), chooses a young one, and on the stage's end leads a band (the hunters
+// sent after a beast it looks at, the gatherers to the seed, walked on and back to an old camp, its land taught to sow).
+// It says each step's time, goals and dares, what of its food others took first, each death and its cause, and What now?'s
+// words wherever it was stuck a while. (npm run build first.)
 //   node tools/line-play.ts [--shots dir] [--only phone|desk] [--minutes 6] [--universe earth] [--seed "first light"]
+//     [--start cell|body|band]: body skips the cells by the look tools' ripen (their stage played and measured on its own),
+//     band enters by a camp's Lead this band (the mode's band entry).
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,7 +31,8 @@ const argv = process.argv.slice(2),
   minutes = Number(arg("--minutes") ?? 6),
   // (--simple: the nearest speck always, as a player who does not watch the crowd; else the nearest drawn bright, one no
   // eater will reach first, as a player who does.)
-  simple = argv.includes("--simple");
+  simple = argv.includes("--simple"),
+  start = arg("--start") ?? "cell";
 if (shots) mkdirSync(shots, { recursive: true });
 const say = (s: string) => console.log(`  ${s}`);
 
@@ -54,6 +62,36 @@ type St = {
     } | null;
   } | null;
 };
+type Act = { i: number; label: string; words: string; can: boolean };
+type Spot = { dx: number; dz: number; d: number };
+type Eyes = {
+  yaw: number;
+  feed: string;
+  fed: number;
+  grown: boolean;
+  pond: number | null;
+  food: (Spot & { rich: number; rivals: number }) | null;
+  threat: Spot | null;
+  mate: Spot | null;
+  prey: Spot | null;
+} | null;
+type BandNow = {
+  people: number;
+  food: number;
+  day: number;
+  hour: number;
+  camp: { x: number; z: number };
+  going: boolean;
+  born: number;
+  grass: boolean;
+  seed: { x: number; z: number; n: number; day: number }[];
+  sprouted: { x: number; z: number } | null;
+  grain: boolean;
+  look: { x: number; z: number };
+  quarry: number | null;
+  takeable: { x: number; z: number; d: number }[];
+  taught: boolean;
+} | null;
 type Food = {
   near: { d: number; dx: number; dy: number } | null;
   free: { d: number; dx: number; dy: number } | null;
@@ -143,6 +181,19 @@ for (const view of [
   for (let i = 0; i < 600 && !(await k<boolean>("!!globalThis.causalis.lineMode?.state().on")); i++)
     await page.waitForTimeout(100);
   await page.waitForTimeout(800);
+  if (start === "body") {
+    say("(the cells skipped by the look tools' ripen: --start body)");
+    await k("globalThis.causalis.lineMode.close()");
+    await k("globalThis.causalis.lineMode.ripen()");
+    await page.waitForTimeout(600);
+  } else if (start === "band") {
+    say("(entered at a band, as a camp's Lead this band does: --start band)");
+    await k("globalThis.causalis.lineMode.wake()");
+    await page.waitForTimeout(2500);
+    await k("globalThis.causalis.line.open('band')");
+    for (let i = 0; i < 400 && !(await k<boolean>("!!globalThis.causalis.lineMode?.band()")); i++)
+      await page.waitForTimeout(100);
+  }
 
   const t0 = Date.now(),
     secs = () => (Date.now() - t0) / 1000,
@@ -165,9 +216,251 @@ for (const view of [
     stage = "",
     winAt = 0,
     winGot = 0,
-    winLost = 0;
+    winLost = 0,
+    // (The body's and the band's: food gone to another before it got there, reached; the last food aimed at; the way it
+    // ranges this generation; when What now? was last asked and progress last made.)
+    bodyLost = 0,
+    bodyReached = 0,
+    aimed: { x: number; z: number; d: number } | null = null,
+    range = Math.random() * Math.PI * 2,
+    lastGen = "",
+    progressAt = 0,
+    progressKey = "",
+    askedAt = 0,
+    deathsSeen = 0,
+    walkedOnAt = -1,
+    bodyAt = -1,
+    firstBite = -1,
+    bandLog = 0;
   const steps: { at: number; what: string }[] = [],
-    dares: string[] = [];
+    dares: string[] = [],
+    asked: string[] = [],
+    acts = () =>
+      k<Act[]>(
+        `[...document.querySelectorAll(".line-acts .line-act")].filter((b) => b.offsetParent).map((b, i) => ({ i, label: (b.lastElementChild?.textContent ?? "").trim(), words: b.title, can: !b.classList.contains("cannot") }))`,
+      ),
+    pressAct = async (a: Act | undefined) => (a ? !!(await tapText(`.line-act-${a.i}`)) : false),
+    /** The keys that push the beast toward a spot, by the eye's yaw: its ahead is where the eye looks. */
+    steerTo = (yaw: number, dx: number, dz: number): string[] => {
+      const want: string[] = [],
+        r = Math.atan2(dx, dz) - yaw,
+        ahead = Math.cos(r),
+        right = -Math.sin(r);
+      if (ahead > 0.38) want.push("KeyW");
+      if (ahead < -0.38) want.push("KeyS");
+      if (right > 0.38) want.push("KeyD");
+      if (right < -0.38) want.push("KeyA");
+      return want;
+    };
+  /** The keys toward its food as the screen shows it: the nearest light marked on it, else the edge's arrow ([]: none). */
+  const byScreen = async (): Promise<string[]> => {
+    const f = await k<{ pointer: { sx: number; sy: number; on: boolean } | null } | null>(
+        "globalThis.causalis.lineMode.beastFood()",
+      ),
+      arrow = await k<string | null>(
+        `(() => { const e = document.querySelector(".line-toward"); return e && !e.hidden && e.offsetParent ? e.className : null; })()`,
+      ),
+      vw = view.options.viewport.width,
+      want: string[] = [];
+    if (f?.pointer?.on) {
+      const dx = f.pointer.sx - vw / 2;
+      want.push("KeyW");
+      if (dx < -vw * 0.12) want.push("KeyA");
+      if (dx > vw * 0.12) want.push("KeyD");
+    } else if (arrow) {
+      if (/left/.test(arrow)) want.push("KeyA");
+      else if (/right/.test(arrow)) want.push("KeyD");
+      else if (/down/.test(arrow)) want.push("KeyS");
+      else want.push("KeyW");
+    }
+    return want;
+  };
+  /** A step of the body played: away from what hunts it, to food when hungry, then its goals, then young. */
+  const bodyTick = async (g: St["goal"]) => {
+    const e = await k<Eyes>("globalThis.causalis.lineMode.beastEyes()");
+    if (!e) {
+      await hold([]);
+      await page.waitForTimeout(300);
+      return;
+    }
+    const a = await acts(),
+      act = (re: RegExp) => a.find((x) => re.test(x.label)),
+      open = (id: string) =>
+        !!g && g.goals.some((x) => x.id === id && (g.tally[x.id] ?? 0) < x.need - 1e-9),
+      dare = g?.gen && !g.gen.met ? g.gen.dare.id : "",
+      eat = act(/Eat|Graze|Browse|Peck|Feed/),
+      court = act(/Court/),
+      call = act(/Call/),
+      bolt = act(/Bolt|Fly/),
+      spring = act(/Spring/);
+    // (Its food aimed at: reached, or gone to another before it got there.)
+    if (e.food && e.feed !== "swim") {
+      const fx = e.food.dx,
+        fz = e.food.dz;
+      if (aimed && aimed.d > 3) {
+        const moved = Math.hypot(fx - aimed.x, fz - aimed.z);
+        if (e.food.d < 3) bodyReached++;
+        else if (moved > 6 && e.food.d > aimed.d - 1) bodyLost++;
+      }
+      aimed = { x: fx, z: fz, d: e.food.d };
+    }
+    // (Every half minute: how fed, the food about it and the water's.)
+    if (secs() - winAt >= 30) {
+      say(
+        `${secs().toFixed(0)} s: body ${e.feed}, ${Math.round(e.fed * 100)}% fed${e.grown ? "" : ", young"}; food ${e.food ? `${e.food.d.toFixed(0)} m off, ${e.food.rich.toFixed(2)}, ${e.food.rivals} others at it` : "none seen"}${e.pond !== null ? `; the water's food ${e.pond.toFixed(2)}` : ""}; threat ${e.threat ? `${e.threat.d.toFixed(0)} m` : "none"}; reached ${bodyReached}, gone first ${bodyLost}`,
+      );
+      winAt = secs();
+    }
+    let want: string[] = [];
+    if (e.threat && e.threat.d < 12) {
+      if (bolt?.can && e.threat.d < 8) await pressAct(bolt);
+      want = steerTo(e.yaw, -e.threat.dx, -e.threat.dz);
+    } else if (
+      e.prey &&
+      (open("kill") || dare === "kill" || (e.fed < 0.6 && !e.food)) &&
+      (e.feed === "hunt" || e.feed === "small")
+    ) {
+      if (spring?.can) await pressAct(spring);
+      want = steerTo(e.yaw, e.prey.dx, e.prey.dz);
+    } else if (
+      firstBite < 0 ||
+      e.fed < 0.75 ||
+      ((open("meals") || dare === "meals") && e.fed < 0.97)
+    ) {
+      if (eat?.can) {
+        await hold([]);
+        await pressAct(eat);
+        await page.waitForTimeout(1200);
+        return;
+      }
+      // (By the screen alone, as a player: the light marking its food where it is on the screen, else the arrow at the
+      // screen's edge; up the screen is ahead.)
+      want = await byScreen();
+      if (!want.length) want = steerTo(e.yaw, Math.sin(range), Math.cos(range));
+    } else if ((open("young") || !g) && court?.can) {
+      await hold([]);
+      await pressAct(court);
+      await page.waitForTimeout(1500);
+      return;
+    } else if ((open("call") || dare === "call") && call?.can) {
+      await pressAct(call);
+    } else if (open("young") && court && /None of its kind/.test(court.words)) {
+      if (call?.can) await pressAct(call);
+      if (e.mate) want = steerTo(e.yaw, e.mate.dx, e.mate.dz);
+      else want = steerTo(e.yaw, Math.sin(range), Math.cos(range));
+    } else if (open("range") || dare === "range" || open("escape") || dare === "escape") {
+      want = steerTo(e.yaw, Math.sin(range), Math.cos(range));
+    } else if (e.food && e.food.d > 3) want = steerTo(e.yaw, e.food.dx, e.food.dz);
+    else if (eat?.can && e.fed < 0.97) {
+      await hold([]);
+      await pressAct(eat);
+      await page.waitForTimeout(1200);
+      return;
+    }
+    await hold(want);
+    await page.waitForTimeout(150);
+  };
+  /** A step of the band led: by night sleep; by day the hunters after a beast looked at, the seed, walked on and back. */
+  const bandTick = async (g: St["goal"]) => {
+    const b = await k<BandNow>("globalThis.causalis.lineMode.band()");
+    if (!b) {
+      await page.waitForTimeout(300);
+      return;
+    }
+    const a = await acts(),
+      act = (re: RegExp) => a.find((x) => re.test(x.label)),
+      open = (id: string) =>
+        !!g && g.goals.some((x) => x.id === id && (g.tally[x.id] ?? 0) < x.need - 1e-9);
+    if (secs() - bandLog >= 30) {
+      bandLog = secs();
+      say(
+        `${secs().toFixed(0)} s: band of ${b.people}, ${b.food.toFixed(1)} days of food, day ${b.day + 1} ${b.hour.toFixed(1)} h, born ${b.born}; ${b.takeable.length} beasts to take near; seed ${b.seed.length}; sprouted ${!!b.sprouted}; tally ${JSON.stringify(g?.tally ?? {})}`,
+      );
+    }
+    const sleep = act(/Sleep/),
+      hunt = act(/Hunt/),
+      walk = act(/Walk on/),
+      seed = act(/Seed/),
+      sow = act(/Sow/);
+    // (The look moved by the keys: right is the meadow's +x, up its +z.)
+    const lookTo = (x: number, z: number) => {
+      const want: string[] = [],
+        dx = x - b.look.x,
+        dz = z - b.look.z;
+      if (dx > 2) want.push("KeyD");
+      if (dx < -2) want.push("KeyA");
+      if (dz > 2) want.push("KeyW");
+      if (dz < -2) want.push("KeyS");
+      return want;
+    };
+    if (sow?.can) {
+      await hold([]);
+      await pressAct(sow);
+      await page.waitForTimeout(800);
+      return;
+    }
+    if (sleep?.can) {
+      await hold([]);
+      await pressAct(sleep);
+      await page.waitForTimeout(1500);
+      return;
+    }
+    if (b.grain && open("seed") && !b.grass && seed) {
+      await pressAct(seed);
+      return;
+    }
+    // (Seed dropped by the fire some days: walked on, then back to the old camp a few days on.)
+    const old = b.seed.find((x) => x.n >= 3 && Math.hypot(x.x - b.camp.x, x.z - b.camp.z) >= 10);
+    if (b.grain && open("sprout") && !b.going) {
+      const here = b.seed.find((x) => x.n >= 3 && Math.hypot(x.x - b.camp.x, x.z - b.camp.z) < 10);
+      if (here && walkedOnAt < 0) {
+        const to = { x: b.camp.x + 50, z: b.camp.z };
+        const want = lookTo(to.x, to.z);
+        if (!want.length && walk?.can) {
+          await hold([]);
+          await pressAct(walk);
+          walkedOnAt = b.day;
+          say(`${secs().toFixed(0)} s: walked on from the camp where seed was dropped`);
+          return;
+        }
+        if (want.length) {
+          await hold(want);
+          await page.waitForTimeout(150);
+          return;
+        }
+      } else if (old && walkedOnAt >= 0 && b.day - walkedOnAt >= 3) {
+        const want = lookTo(old.x, old.z + 6);
+        if (!want.length && walk?.can) {
+          await hold([]);
+          await pressAct(walk);
+          walkedOnAt = 1e9;
+          say(`${secs().toFixed(0)} s: walked back to the old camp`);
+          return;
+        }
+        if (want.length) {
+          await hold(want);
+          await page.waitForTimeout(150);
+          return;
+        }
+      }
+    }
+    if ((open("hunt") || b.food < 3) && hunt) {
+      if (hunt.can) {
+        await hold([]);
+        await pressAct(hunt);
+        await page.waitForTimeout(600);
+        return;
+      }
+      const q = b.takeable[0];
+      if (q && !/being cut up|walking on/.test(hunt.words)) {
+        await hold(lookTo(q.x, q.z));
+        await page.waitForTimeout(150);
+        return;
+      }
+    }
+    await hold([]);
+    await page.waitForTimeout(300);
+  };
   while (secs() < minutes * 60) {
     const s = await state();
     if (!s.on) {
@@ -194,12 +487,48 @@ for (const view of [
         dareKey = d;
         dares.push(`${g.gen!.dare.words} (${g.gen!.hap})`);
       }
-      if (g.stage !== stage) stage = g.stage;
-      if (g.stage !== "cell") {
-        say(`${secs().toFixed(0)} s: the cell stage passed (now ${g.stage})`);
+      if (g.stage !== stage) {
+        if (stage) say(`${secs().toFixed(0)} s: the ${stage} stage passed (now ${g.stage})`);
+        stage = g.stage;
         await shot(`play-${String(++cards).padStart(2, "0")}-stage-${g.stage}`);
-        break;
       }
+      // (Each generation's goals and dare, to see whether they vary.)
+      const gk = g.gen ? `${g.stage} ${g.step} ${g.gen.n}` : "";
+      if (gk && gk !== lastGen) {
+        lastGen = gk;
+        say(
+          `${secs().toFixed(0)} s: ${g.stage} step ${g.step} generation ${g.gen!.n + 1}: goals ${g.goals.map((x) => x.words).join(" · ")}; dare ${g.gen!.dare.words}${g.gen!.hap !== "calm" ? ` (${g.gen!.hap})` : ""}`,
+        );
+      }
+    }
+    // (Its deaths as they come, and their cause.)
+    const deaths = await k<string[]>("globalThis.causalis.lineMode.deaths()");
+    while (deathsSeen < deaths.length) say(`${secs().toFixed(0)} s: DEATH ${deaths[deathsSeen++]}`);
+    // (Stuck a while — no goal counted, no step — What now? asked, as a player would, and its words kept.)
+    const offered = (s as unknown as { offered: number }).offered,
+      pk = JSON.stringify([g?.stage, g?.step, g?.tally, s.gen]);
+    if (pk !== progressKey) [progressKey, progressAt] = [pk, secs()];
+    if (!s.layer && !offered && secs() - progressAt > 45 && secs() - askedAt > 45) {
+      askedAt = secs();
+      await tapText(".line-now");
+      await page.waitForTimeout(300);
+      const w = await k<string>(`document.querySelector(".line-now-said")?.textContent ?? ""`);
+      asked.push(`${secs().toFixed(0)} s (${g?.stage} ${g?.step}): ${w}`);
+      say(
+        `${secs().toFixed(0)} s: stuck ${(secs() - progressAt).toFixed(0)} s; What now? says: ${w}`,
+      );
+    }
+    // (A body to found, or a young one to go on in: the one whose card says it suits its way very well, else the first.)
+    if (offered > 0) {
+      await hold([]);
+      await shot(`play-${String(++cards).padStart(2, "0")}-bodies`);
+      const t =
+        (await tapText(".line-body", /very well/)) ?? (await tapText('.line-body[data-body="0"]'));
+      say(`${secs().toFixed(0)} s: chose ${t?.replace(/\s+/g, " ").slice(0, 80)}`);
+      aimed = null;
+      range = Math.random() * Math.PI * 2;
+      await page.waitForTimeout(1500);
+      continue;
     }
     if (s.layer) {
       await hold([]);
@@ -215,14 +544,38 @@ for (const view of [
       await shot(
         `play-${String(++cards).padStart(2, "0")}-${(s.layer.split(" ")[0] ?? "card").replace(/[^a-z-]/g, "")}`,
       );
+      say(
+        `${secs().toFixed(0)} s: the card says: ${(await k<string>(`document.querySelector(".line-card")?.textContent ?? ""`)).replace(/\s+/g, " ").slice(0, 260)}`,
+      );
+      // (The key on that goes on playing: never Make it so or Wake, which end the line's play.)
       const t =
-        (await tapText(".line-card-go")) ??
+        (await tapText(
+          ".line-card-go, .line-card-other, .line-layer button",
+          /Lead a band|Lead them|Found a body|Teach it|Go on|Choose/,
+        )) ??
+        (await tapText(".line-card-go", /^(?![\s\S]*(Make it so|Wake))/)) ??
         (await tapText(".line-page-close")) ??
         (await k("globalThis.causalis.lineMode.close()"), "closed by the hook");
       say(
         `${secs().toFixed(0)} s: a card (${s.layer}): pressed ${String(t).replace(/\s+/g, " ").slice(0, 60)}`,
       );
       await page.waitForTimeout(400);
+      continue;
+    }
+    if (stage === "body") {
+      const bs = (s as unknown as { beast: { ate: number } | null }).beast;
+      if (bodyAt < 0 && bs) bodyAt = secs();
+      if (firstBite < 0 && bs && bs.ate > 0) {
+        firstBite = secs();
+        say(
+          `${secs().toFixed(0)} s: FIRST MEAL of the body, ${(firstBite - bodyAt).toFixed(1)} s after it was founded`,
+        );
+      }
+      await bodyTick(g);
+      continue;
+    }
+    if (stage === "band") {
+      await bandTick(g);
       continue;
     }
     if (s.ate > lastAte && firstMeal === null) firstMeal = secs();
@@ -316,6 +669,13 @@ for (const view of [
   say(`steps: ${steps.map((x) => `${x.what.split(":")[0]} at ${x.at.toFixed(0)} s`).join("; ")}`);
   say(`dares: ${dares.join(" | ")}`);
   say(`stage reached: ${stage}`);
+  say(
+    `body food aimed at: ${bodyReached} reached, ${bodyLost} gone to another first (${bodyReached + bodyLost ? Math.round((100 * bodyLost) / (bodyReached + bodyLost)) : 0}% lost)`,
+  );
+  say(
+    `deaths: ${(await k<string[]>("globalThis.causalis.lineMode.deaths()")).join(" | ") || "none"}`,
+  );
+  say(`What now? when stuck: ${asked.join(" | ") || "never stuck 45 s"}`);
   if (errors.length) {
     bad++;
     say(`NOT no errors: ${errors.slice(0, 3).join(" | ").slice(0, 600)}`);

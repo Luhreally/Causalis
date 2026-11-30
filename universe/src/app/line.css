@@ -869,6 +869,28 @@ body.line-far .line-hud::before {
   top: auto;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
 }
+.line-toward.left,
+.line-toward.right {
+  top: 50%;
+  max-width: 46%;
+  white-space: normal;
+  animation-name: line-toward-side;
+}
+.line-toward.left {
+  left: 10px;
+  transform: translateY(-50%);
+}
+.line-toward.right {
+  left: auto;
+  right: 10px;
+  transform: translateY(-50%);
+  text-align: right;
+}
+@keyframes line-toward-side {
+  50% {
+    transform: translateY(calc(-50% - 3px));
+  }
+}
 .modal .line-toward {
   display: none;
 }

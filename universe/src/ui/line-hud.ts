@@ -418,9 +418,15 @@ export class LineHud {
   toward(t: { words: string; dx: number; dy: number } | null): void {
     this.towardEl.hidden = !t;
     if (!t) return;
-    const up = t.dy < 0;
-    this.towardEl.classList.toggle("down", !up);
-    put(this.towardEl, `${up ? "⬆" : "⬇"} ${t.words}`);
+    // (At the screen's edge it points across: the top or the foot, or a side where it lies more across than up.)
+    const across = Math.abs(t.dx) > Math.abs(t.dy) * 1.2,
+      side = across ? (t.dx > 0 ? "right" : "left") : t.dy < 0 ? "up" : "down",
+      arrows = ["➡", "↘", "⬇", "↙", "⬅", "↖", "⬆", "↗"],
+      glyph = arrows[(Math.round(Math.atan2(t.dy, t.dx) / (Math.PI / 4)) + 8) % 8]!;
+    this.towardEl.classList.toggle("down", side === "down");
+    this.towardEl.classList.toggle("left", side === "left");
+    this.towardEl.classList.toggle("right", side === "right");
+    put(this.towardEl, side === "right" ? `${t.words} ${glyph}` : `${glyph} ${t.words}`);
   }
 
   /** What What now? said (null: put away). */

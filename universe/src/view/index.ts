@@ -1099,6 +1099,7 @@ export {
   meadowAge,
   meadowCellAt,
   meadowCounts,
+  heldFood,
   meadowHeld,
   meadowLineages,
   meadowOffers,
