@@ -369,30 +369,48 @@ for (const engine of engines) {
           });
           await meet.waitFor({ timeout: 10000 });
           await meet.click();
-          await page.waitForFunction(
-            () =>
-              / household$/.test(
-                document.querySelector(".page-window .page-title")?.textContent ?? "",
-              ),
-            undefined,
-            { timeout: 10000 },
-          );
+          // (A page's words come a moment after its window, from the host: on CI's software GL chromium, its frames slow, a
+          // household's and then a person's took more than ten seconds on ci/release-6 where webkit's came. Each wait says
+          // which it was.)
+          const pageWait = process.env.CI ? 30000 : 10000;
+          await page
+            .waitForFunction(
+              () =>
+                / household$/.test(
+                  document.querySelector(".page-window .page-title")?.textContent ?? "",
+                ),
+              undefined,
+              { timeout: pageWait },
+            )
+            .catch((e: Error) => {
+              throw new Error(`${label}: the household met did not open: ${e.message}`);
+            });
           if (shotsAt && !query.includes("inline"))
             await page.screenshot({ path: join(shotsAt, `${engine}-village.png`) });
           await page.click(".page-window .line.entry");
-          await page.waitForFunction(
-            () => {
-              const title = document.querySelector(".page-window .page-title")?.textContent ?? "…";
-              return (
-                title !== "…" &&
-                !/household$/.test(title) &&
-                title.includes(" ") &&
-                !!document.querySelector(".page-window .why .claim")
+          await page
+            .waitForFunction(
+              () => {
+                const title =
+                  document.querySelector(".page-window .page-title")?.textContent ?? "…";
+                return (
+                  title !== "…" &&
+                  !/household$/.test(title) &&
+                  title.includes(" ") &&
+                  !!document.querySelector(".page-window .why .claim")
+                );
+              },
+              undefined,
+              { timeout: pageWait },
+            )
+            .catch(async (e: Error) => {
+              const title = await page
+                .$eval(".page-window .page-title", (x) => x.textContent ?? "")
+                .catch(() => "none");
+              throw new Error(
+                `${label}: one of the household did not open (“${title}”): ${e.message}`,
               );
-            },
-            undefined,
-            { timeout: 10000 },
-          );
+            });
           const who = await page.evaluate(
             () => document.querySelector(".page-window .page-title")?.textContent ?? "",
           );
