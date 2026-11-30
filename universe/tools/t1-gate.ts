@@ -356,14 +356,17 @@ const unlike = (a: string, b: string): Promise<number> =>
       const A = await read(p as string),
         B = await read(q as string);
       let n = 0;
-      for (let i = 0; i < A.length; i += 16)
-        if (
-          Math.abs(A[i]! - B[i]!) +
+      // (A pixel differs by 60 in its three colours, or by a quarter of the brighter one's own and no less than 24: at the
+      // town's midnight its Go to came with the stone standing over half the picture, (29, 35, 66) against the ground's
+      // (21, 25, 44), and by 60 alone 0.05% differed.)
+      for (let i = 0; i < A.length; i += 16) {
+        const d =
+            Math.abs(A[i]! - B[i]!) +
             Math.abs(A[i + 1]! - B[i + 1]!) +
-            Math.abs(A[i + 2]! - B[i + 2]!) >
-          60
-        )
-          n++;
+            Math.abs(A[i + 2]! - B[i + 2]!),
+          lit = Math.max(A[i]! + A[i + 1]! + A[i + 2]!, B[i]! + B[i + 1]! + B[i + 2]!);
+        if (d > 60 || d > Math.max(24, lit / 4)) n++;
+      }
       return n / (A.length / 16);
     },
     [a, b] as const,
