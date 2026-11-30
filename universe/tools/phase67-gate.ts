@@ -25,7 +25,9 @@
 //      filmed; and no error in the page.
 // On CI and by default the world is run from year 1380 by twenties until it holds a star war and a
 // raid that came down (by year 1900), then saved; --baked <file> takes Earth's "tide 207" save at
-// year 2,000. (npm run build first. --frames needs a graphics card.)
+// year 2,000. (npm run build first. --frames needs a graphics card.) Since 2026-11-30 the raid may come down on the
+// town of a realm's halls among the stars, where a fleet strikes a realm that has them (sim/space/peoples.ts strikeAt):
+// under the release's rules tide 207's two raids, in 1368 and 1481, both fall there, and none on the home world by 2600.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,7 +69,8 @@ const problems: string[] = [],
 const SEED = "tide 207",
   BAKED_YEAR = 2000;
 const root = fileURLToPath(new URL("..", import.meta.url)),
-  baked = join(root, "dist", "baked"),
+  // (CAUSALIS_DIST: a build elsewhere, so that one can be looked at while dist/ is under test.)
+  baked = join(process.env.CAUSALIS_DIST ?? join(root, "dist"), "baked"),
   started = performance.now();
 let AT = 0,
   direct: unknown = null,
@@ -111,6 +114,7 @@ const server = await preview({
     root,
     logLevel: "silent",
     preview: { port: 4267, strictPort: false },
+    ...(process.env.CAUSALIS_DIST ? { build: { outDir: process.env.CAUSALIS_DIST } } : {}),
   }),
   base = server.resolvedUrls!.local[0]!,
   browser = await chromium.launch({
