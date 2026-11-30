@@ -402,10 +402,15 @@ if ((watch || shockOnly) && !problems.length) {
         return { at, flames, shown };
       };
     // (A small fire has a few flames up at a time: as many as a line across it has.)
-    const first = await catchFront(
+    let first = await catchFront(
       "2-burning",
       Math.max(3, Math.min(16, Math.floor(watch.tiles / 40))),
     );
+    // (Caught again a few days on where the picture shows none of it yet: on CI's slow runner the front was caught at its
+    // first 40 flames and the shot showed as many flame pixels as the day before (163 against 162), where here at 125 it
+    // showed 49,236; the fire's flames drawn are what is asked, not the moment they first rose.)
+    for (let again = 0; again < 2 && first.flames <= flameBefore + 30; again++)
+      first = await catchFront(`2-burning-${again + 2}`, (first.shown?.flames ?? 0) + 20);
     check(!!first.at, "no flames came in the layer");
     // On: the front a good way off, the fire not yet done.
     await running(30 * DAY);
