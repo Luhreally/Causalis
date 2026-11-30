@@ -292,8 +292,27 @@ await shot("3-wrecks-burning");
 
 // A machine gunner followed and told; their weapon traced from the battle's bar. The gunner tapped
 // is the one standing clearest of the others on the screen; where a tap still takes a neighbour (as
-// frames drawn slowly can), the next clearest is tapped, up to four.
+// frames drawn slowly can), the next clearest is tapped, up to four. (On a slow runner the eye may still be easing onto
+// the battle when its figures are read, and a tap then lands on whoever has come under the spot since: CI's took a
+// rifleman for each of four gunners. So the figures are read until two readings half a second apart place them alike, and
+// each gunner's place is read again just before its tap.)
 b = await at(30);
+{
+  const placed = (x: Seen) =>
+    JSON.stringify(
+      x.onScreen
+        .filter((t) => t.gun && t.at)
+        .map((t) => [t.id, Math.round(t.at!.x), Math.round(t.at!.y)]),
+    );
+  const end = Date.now() + slow(15000);
+  for (let was = placed(b); Date.now() < end;) {
+    await page.waitForTimeout(500);
+    b = (await seen())!;
+    const now = placed(b);
+    if (now === was) break;
+    was = now;
+  }
+}
 const inView = b.onScreen.filter(
     (t) => t.at && t.at.y > 200 && t.at.y < 720 && t.at.x > 40 && t.at.x < 1320,
   ),
@@ -310,8 +329,9 @@ check(gunners.length > 0, "no machine gunner seen on the screen");
 if (gunners.length > 0) {
   let told = "";
   for (const gunner of gunners.slice(0, 4)) {
-    const was = told;
-    await page.mouse.click(gunner.at!.x, gunner.at!.y);
+    const was = told,
+      spot = (await seen())?.onScreen.find((t) => t.id === gunner.id)?.at ?? gunner.at!;
+    await page.mouse.click(spot.x, spot.y);
     const end = Date.now() + slow(8000);
     while (Date.now() < end) {
       told = ((await page.locator(".battle-followed-words").textContent()) ?? "").trim();
