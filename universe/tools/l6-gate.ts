@@ -20,7 +20,14 @@ import {
   type World,
 } from "../src/kernel/index.ts";
 import { ALIEN, EARTH } from "../src/host/planet.ts";
-import { furnish, roomsOf, type DwellingFacts } from "../src/rules/index.ts";
+import {
+  NEEDS,
+  POOREST,
+  furnish,
+  roomsOf,
+  type Dwelling,
+  type DwellingFacts,
+} from "../src/rules/index.ts";
 import { populationContext } from "../src/sim/index.ts";
 
 const argv = process.argv.slice(2),
@@ -547,23 +554,49 @@ say(
   `poor: ${poorC.colours} colours, ${(poorC.bright * 100).toFixed(1)}% bright; rich: ${richC.colours} colours, ${(richC.bright * 100).toFixed(1)}% bright; ${(parted * 100).toFixed(0)}% of the shot differs`,
 );
 check(parted > 0.15, `a poor home and a rich one are alike in the shot: ${parted}`);
-if (rich.coin > poor.coin * 8 && rich.rooms > poor.rooms) {
-  // (Counted as what the poor home has nothing of: each sleeper has a bed, so a count of things is half a count of
-  // people, and four in one room hold nine things where four in three rooms hold thirteen. Released, twelve of the rich
-  // home's fourteen were of ways the poor one's seven lacked; since the rounds, ten of its thirteen.)
-  const poorWays = new Set(poorState?.things ?? []),
-    better = (richState?.things ?? []).filter((w) => !poorWays.has(w));
+// Poor against rich, by the town's own spread: what each buys, read of the one reckoning (home.inside).
+// (Asked as "the rich hold five things the poor have none of", it failed wherever the poorest known home was not poor: those
+// known live by the square, where standing is highest, and where grain is cheap even a lone farmer there saves past what the
+// best of his age costs, so the richest and he buy the same things. First light at 30 under pop-fix: the poorest known home
+// in its town at 1,879 coin and the richest at 120,940, each with the best way of every need the farm age has. What the rule
+// owes is that more coin never buys worse, and that a home at the floor, where there is one, buys less than the richest.)
+type Inside = { coin: number; spent: number; dwelling: Dwelling };
+const insideOf = (n: number) => ask<Inside | null>("home.inside", { town, n }),
+  rank = (need: string, way: string) =>
+    NEEDS.find((x) => x.id === need)?.ways.findIndex((w) => w.id === way) ?? -1,
+  bestOf = (d: Dwelling) => {
+    const best = new Map<string, number>();
+    for (const t of d.things) {
+      const r = rank(t.need, t.way);
+      if (r >= 0) best.set(t.need, Math.min(best.get(t.need) ?? Infinity, r));
+    }
+    return best;
+  };
+const poorIn = await insideOf(poor.n),
+  richIn = await insideOf(rich.n);
+if (poorIn && richIn && rich.coin > poor.coin) {
+  // (The ways of a need stand best first: a lower place is a better way.)
+  const richBest = bestOf(richIn.dwelling),
+    better = [...bestOf(poorIn.dwelling)].filter(([need, r]) => r < (richBest.get(need) ?? -1));
   check(
-    better.length >= 5,
-    `a rich home holds ${better.length} things a poor one has none of (${richState?.things.length} against ${poorState?.things.length}): ${better.join(", ")}`,
-  );
-  // (How strongly coloured each is, said and not asked: a poor family's dyed hides are as strong as a rich one's
-  // stuffed beds, and at year 30 since the rounds the poor Sokai home's pink and red bedding came to 47% strong, the
-  // Movyvainford home's tiled floor, table and lamps to 50%. What it holds, above, is what it is asked.)
-  say(
-    `strongly coloured: rich ${(richC.bright * 100).toFixed(0)}% in ${richC.colours} colours, poor ${(poorC.bright * 100).toFixed(0)}% in ${poorC.colours}`,
+    !better.length,
+    `the poorest known home (${Math.round(poor.coin)} coin) buys better than the richest (${Math.round(rich.coin)}): ${better.map(([n]) => n).join(", ")}`,
   );
 }
+const floor = byCoin.find((s) => s.coin <= POOREST && s.n !== rich.n);
+if (floor && richIn && rich.coin > POOREST) {
+  const floorIn = await insideOf(floor.n);
+  say(
+    `at the floor: home ${floor.n}, ${Math.round(floor.coin)} coin, spends ${Math.round(floorIn?.spent ?? 0)}; the richest spends ${Math.round(richIn.spent)}`,
+  );
+  check(
+    !!floorIn && floorIn.spent < richIn.spent,
+    `a home at the floor spends ${floorIn?.spent} against the richest's ${richIn.spent}`,
+  );
+}
+say(
+  `strongly coloured: rich ${(richC.bright * 100).toFixed(0)}% in ${richC.colours} colours, poor ${(poorC.bright * 100).toFixed(0)}% in ${poorC.colours}`,
+);
 
 // The paths nobody watches.
 // (A ruin and a ruler's home, wherever in the world they are.)
