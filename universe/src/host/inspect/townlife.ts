@@ -76,6 +76,7 @@ import {
   courtFormOf,
   folkOf,
   heldCaseOf,
+  heldCasesOf,
   lastCaseOf,
   ruledCase,
   type Case,
@@ -377,7 +378,8 @@ function readLife(world: World, town: string, year: number): TownLife {
   if (!s || s.population <= 0) return NONE;
   const outsiders = [...roles.outsiders],
     folk = roles.goings.some((g) => UNDER_KINDS.has(g.kind)) ? folkOf(world, s, year) : null,
-    after = afterCourt(roles, folk?.slots(POOL) ?? [], (ref) => heldCaseOf(world, town, ref)),
+    holds = heldCasesOf(world, town),
+    after = afterCourt(roles, folk?.slots(POOL) ?? [], (ref) => holds.get(ref) ?? null),
     past = after.past,
     named = [...after.named];
   // (Under the hand: one it was laid from, who was of a thing by the town's lines when it came to rest (having taken it up
@@ -401,7 +403,7 @@ function readLife(world: World, town: string, year: number): TownLife {
                   (x) =>
                     were.has(x.party.name) &&
                     !g.who.includes(x.party.ref) &&
-                    !heldCaseOf(world, town, x.party.ref),
+                    !holds.has(x.party.ref),
                 )
               : undefined;
           if (!one) return g;
@@ -448,7 +450,14 @@ export function afterCourt(
   const named = new Map(roles.named.map((p) => [p.ref, p] as const)),
     past: TownLife["past"][number][] = [],
     goings = roles.goings.map((g) => {
-      if (!UNDER_KINDS.has(g.kind)) return g;
+      // (One held is at nothing of the town: a lawful group's meeting, its alms, its watch go on without them, no one taking
+      // their place, since their people are drawn from all of the town. Until 2026-11-30 only its underworld's things let
+      // them go: on pop-fix's world, dc6dce93, one of first light's at 416, locked up for five years from 411, was at their
+      // society's meeting.)
+      if (!UNDER_KINDS.has(g.kind)) {
+        const free = g.who.filter((ref) => !held(ref));
+        return free.length === g.who.length ? g : { ...g, who: free };
+      }
       const who: string[] = [],
         took: Record<string, string> = {};
       for (const ref of g.who) {
