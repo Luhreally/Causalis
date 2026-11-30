@@ -8546,7 +8546,38 @@ async function runPlanetPage(): Promise<void> {
     f.hand = drawn !== null;
     return drawn ?? blowsAt(f.field, f.blows, battleAt(f.field, f.s), gore);
   };
-  /** Where the eye keeps: on the line where they fight, else midway between the two hosts as they go. */
+  /**
+   * Each host's forward edge as it stands now (field metres along x), the one toward the other's middle, and midway across the
+   * two hosts (z); null where a host has no one standing.
+   */
+  const battleFronts = (): { x: [number, number]; z: number } | null => {
+    if (!fight) return null;
+    const of = [0, 1].map((side) => {
+      let x = 0,
+        z = 0,
+        n = 0,
+        lo = Infinity,
+        hi = -Infinity;
+      for (const t of fight!.now.troopers)
+        if (t.side === side && t.act !== "fall" && t.size > 0.3) {
+          x += t.x;
+          z += t.z;
+          n++;
+          lo = Math.min(lo, t.x);
+          hi = Math.max(hi, t.x);
+        }
+      return n ? { mean: x / n, z: z / n, lo, hi } : null;
+    });
+    const [a, d] = of;
+    if (!a || !d) return null;
+    return { x: a.mean <= d.mean ? [a.hi, d.lo] : [a.lo, d.hi], z: (a.z + d.z) / 2 };
+  };
+  /**
+   * Where the eye keeps: on the line where they fight, else midway between the two hosts' forward edges, where they will meet.
+   * (Not between their middles: a host many times the other's stands many ranks deep, and its middle far back drew the eye off
+   * the smaller host. On wren 455 at 1640, 599,817 against 64,877 at Lythilholt, a phone saw only the greater's front rank and
+   * bare ground, the defenders firing off the screen to the right.)
+   */
   const battleMiddle = () => {
     if (!fight) return null;
     let fx = 0,
@@ -8559,21 +8590,18 @@ async function runPlanetPage(): Promise<void> {
         fn++;
       }
     if (fn >= 6) return { x: (fx / fn) * 0.1, y: 0.15, z: (fz / fn) * 0.1 };
-    const mid = [0, 1].map((side) => {
-      let x = 0,
-        z = 0,
-        n = 0;
-      for (const t of fight!.now.troopers)
-        if (t.side === side && t.act !== "fall" && t.size > 0.3) {
-          x += t.x;
-          z += t.z;
-          n++;
-        }
-      return n ? { x: x / n, z: z / n } : null;
-    });
-    const [a, d] = mid,
-      at = a && d ? { x: (a.x + d.x) / 2, z: (a.z + d.z) / 2 } : (a ?? d ?? { x: 0, z: 0 });
-    return { x: at.x * 0.1, y: 0.15, z: at.z * 0.1 };
+    const fronts = battleFronts();
+    if (fronts) return { x: ((fronts.x[0] + fronts.x[1]) / 2) * 0.1, y: 0.15, z: fronts.z * 0.1 };
+    let x = 0,
+      z = 0,
+      n = 0;
+    for (const t of fight.now.troopers)
+      if (t.act !== "fall" && t.size > 0.3) {
+        x += t.x;
+        z += t.z;
+        n++;
+      }
+    return n ? { x: (x / n) * 0.1, y: 0.15, z: (z / n) * 0.1 } : { x: 0, y: 0.15, z: 0 };
   };
   /** The one followed named on the battle's card (Phase 55 M227–M228), as the roll names him. */
   const nameFollowed = () => {
@@ -8740,15 +8768,17 @@ async function runPlanetPage(): Promise<void> {
     battlePanel.visible = true;
     // (The world waits while its battle is watched.)
     time.hold("battle");
+    // (Set down where it will keep, not eased there from the field's corner: on a slow device the ease takes some seconds.)
+    const middle = battleMiddle() ?? { x: -0.1, y: 0.15, z: 0 };
     rig.configure({
-      distance: 7.5 * battleWider(),
+      distance: battleDistance(0),
       minDistance: 1.2,
       maxDistance: 24,
       pitch: -20,
       minPitch: -85,
       maxPitch: -5,
       drift: 0,
-      target: [-1, 0.15, 0],
+      target: [middle.x, middle.y, middle.z],
     });
     // (Two hosts that stand apart to fight, on a tall screen: seen more along their line of fire. W1b.)
     rig.yaw = field.fire && aspect() < 1 ? 52 : 14;
@@ -8916,15 +8946,25 @@ async function runPlanetPage(): Promise<void> {
         far * 0.7,
         Math.min(20, (fire.apart * 1.35 * 0.1 * (aspect() < 1 ? 0.8 : 0.95)) / (0.828 * aspect())),
       );
-    return s < MOMENTS.charge
-      ? far
-      : s < MOMENTS.melee
-        ? far + (close - far) * ((s - MOMENTS.charge) / (MOMENTS.melee - MOMENTS.charge))
-        : s < rout
-          ? close
-          : s < after
-            ? close + (far - close) * ((s - rout) / (after - rout))
-            : far;
+    // (Till the lines close, far enough back that both forward edges stand in the picture, the ground between them and a
+    // third again about it: a phone's narrow picture at far showed some 48 m across, and at Lythilholt the hosts drew up 47 m
+    // apart.)
+    const fronts = s < MOMENTS.melee ? battleFronts() : null,
+      fits = fronts
+        ? Math.min(20, (Math.abs(fronts.x[1] - fronts.x[0]) * 1.35 * 0.1) / (0.828 * aspect()))
+        : 0;
+    return Math.max(
+      fits,
+      s < MOMENTS.charge
+        ? far
+        : s < MOMENTS.melee
+          ? far + (close - far) * ((s - MOMENTS.charge) / (MOMENTS.melee - MOMENTS.charge))
+          : s < rout
+            ? close
+            : s < after
+              ? close + (far - close) * ((s - rout) / (after - rout))
+              : far,
+    );
   };
   stage.onUpdate((dt) => {
     if (scale !== "battle" || !fight || !battleLayer || !meadowScene) return;
