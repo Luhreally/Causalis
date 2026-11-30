@@ -199,3 +199,56 @@ test("the hunters sent after a beast they could take, by day; the band walked on
     `camped at ${JSON.stringify(b.camp)}, not by ${JSON.stringify(to)}`,
   );
 });
+
+test("a band settling by its grain stays there, raises its homes by daylight on clear ground, and reaps its first harvest", () => {
+  const m = newMeadow(PLAN, 2, PLAN.seed),
+    b = newBand(m, 14, "the Ana", PLAN.seed),
+    l = lead(b, true);
+  // (Its grain come up where it camps: settled by it from now.)
+  l.sprouted = { x: b.camp.x + 4, z: b.camp.z };
+  l.settling = true;
+  until(b, m, 8);
+  assert.ok(l.settledAt(b), "settled by its grain");
+  const camp = { ...b.camp };
+  assert.match(l.reap(b) ?? "", /ripens in/);
+  for (let k = 0; k < 3; k++) {
+    assert.equal(l.raise(b, m), null, `home ${k + 1} begun`);
+    assert.match(l.raise(b, m) ?? "", /being raised/);
+    live(b, m, 1.2, () => (b.food = Math.max(b.food, 3)));
+    until(b, m, 8);
+  }
+  assert.deepEqual(l.homesDone(), { done: 3, of: 3 });
+  assert.match(l.raise(b, m) ?? "", /stand/);
+  // (Stayed where it settled, every day of it.)
+  assert.deepEqual(b.camp, camp);
+  // (One thing to a piece of ground: no home on another, a shelter, a shrub, the pond.)
+  for (const h of l.homes) {
+    for (const o of l.homes) if (o !== h) assert.ok(Math.hypot(o.x - h.x, o.z - h.z) >= o.r + h.r);
+    for (const s of b.shelters) assert.ok(Math.hypot(s.x - h.x, s.z - h.z) >= h.r + 3.4 * b.spread);
+    for (const s of m.shrubs) assert.ok(Math.hypot(s.x - h.x, s.z - h.z) >= s.r + h.r);
+    if (m.pond) assert.ok(Math.hypot(m.pond.x - h.x, m.pond.z - h.z) >= m.pond.r + h.r);
+  }
+  // (Ripe three days after it was sown, reaped by day: a full store.)
+  for (let k = 0; k < 4 && (l.ripeIn(b) ?? 0) > 0; k++) live(b, m, 1);
+  until(b, m, 10);
+  const food = b.food;
+  assert.equal(l.reap(b), null);
+  assert.ok(b.food >= food + 5.9 && l.field!.reaped);
+  assert.match(l.reap(b) ?? "", /harvest is in/);
+  // (Its village founded, rising: its leaders' hall, larger than a home, two days' work, on ground of its own.)
+  l.settling = false;
+  l.rising = true;
+  assert.equal(l.raise(b, m, true), null);
+  live(b, m, 1.2, () => (b.food = Math.max(b.food, 3)));
+  assert.ok(l.hallBuilt() > 0.4 && l.hallBuilt() < 1, `${l.hallBuilt()}`);
+  live(b, m, 1.2, () => (b.food = Math.max(b.food, 3)));
+  until(b, m, 8);
+  assert.equal(l.hallBuilt(), 1);
+  assert.deepEqual(l.homesDone(), { done: 3, of: 3 });
+  const hall = l.homes.find((h) => h.hall)!;
+  assert.ok(hall.r > l.homes[0]!.r);
+  for (const h of l.homes)
+    if (h !== hall) assert.ok(Math.hypot(h.x - hall.x, h.z - hall.z) >= h.r + hall.r);
+  assert.match(l.raise(b, m, true) ?? "", /hall stands/);
+  assert.deepEqual(b.camp, camp);
+});

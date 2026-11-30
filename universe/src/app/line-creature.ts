@@ -19,6 +19,7 @@ import {
   beastPose,
   holdMeadow,
   meadowHeld,
+  cellMiddle,
   heldFood,
   kinWalkIn,
   meadowOffers,
@@ -101,22 +102,45 @@ function youngest(m: MeadowState, k: number, not: number | null): Beast | undefi
     // seconds after, again and again, its line's play a string of deaths it could do nothing about.)
     able = up.filter((x) => x.energy >= ABLE),
     pool = able.length ? able : up.length ? up : of,
-    // (A browser lives by its bushes: of those, one within a short walk of a leafy one (FED_NEAR), where any is. One born
-    // a full store's walk from the nearest leaf starved on its way to it.)
-    leafy = m.shrubs.filter((s) => s.leaf > 0.15),
-    nearLeaf = (b: Beast) => Math.min(...leafy.map((s) => Math.hypot(s.x - b.x, s.z - b.z) - s.r)),
-    fed =
-      (kind.feed === "browse" || kind.feed === "great") && leafy.length
-        ? pool.filter((b) => nearLeaf(b) < FED_NEAR)
-        : pool;
-  return (fed.length ? fed : pool).sort((a, b) => a.age - b.age || a.id - b.id)[0];
+    // (A beast lives by its food: of those, one within a short walk of it (FED_NEAR), where any is: a browser's leafy
+    // bush, a grazer's green grass, a hunter's kill or prey. One born a full store's walk from the nearest leaf starved on
+    // its way to it.)
+    near = (b: Beast) => Math.min(Infinity, ...foodAbout(m, kind, b)),
+    // (And none put down beside a hunter that takes its kind: one taken up by a weasel at its kin's carcass was taken in
+    // its turn, again and again, 2026-11-30.)
+    hunters = m.beasts.filter((o) => o.kind !== k && prey(m.kinds[o.kind]!, kind)),
+    safe = (b: Beast) => !hunters.some((o) => Math.hypot(o.x - b.x, o.z - b.z) < SAFE_FROM),
+    fed = pool.filter((b) => near(b) < FED_NEAR && safe(b));
+  // (None able: the best fed of them, not the youngest: one taken up at a few in a hundred starved before it got anywhere.)
+  return (fed.length ? fed : pool).sort((a, b) =>
+    able.length ? a.age - b.age || a.id - b.id : b.energy - a.energy || a.id - b.id,
+  )[0];
 }
 /** How often one of its kind may walk in where none grown is left about the one held (s). */
 const KIN_EVERY = 8;
+/** How far each of a kind's foods lies from a beast of it (m): its leaves, grass, kills or prey. None for a swimmer. */
+function foodAbout(m: MeadowState, kind: MeadowKind, b: Beast): number[] {
+  const at = (x: number, z: number) => Math.hypot(x - b.x, z - b.z),
+    out: number[] = [];
+  if (kind.feed === "browse" || kind.feed === "great")
+    for (const s of m.shrubs) if (s.leaf > 0.15) out.push(at(s.x, s.z) - s.r);
+  if (kind.feed === "graze" || kind.feed === "peck" || kind.feed === "great")
+    m.grass.forEach((g, i) => {
+      if (g >= 0.3) {
+        const c = cellMiddle(i);
+        out.push(at(c.x, c.z));
+      }
+    });
+  if (kind.feed === "hunt" || kind.feed === "small" || kind.feed === "scavenge")
+    for (const c of m.carcasses) if (c.meat > 0.02) out.push(at(c.x, c.z));
+  return out;
+}
 /** As fed as one taken up is, where any of its kind is (of 1): able to walk to a meal. */
 const ABLE = 0.4;
 /** How near its food the beast taken up is, where any is (m): a short walk at any pace. */
 const FED_NEAR = 15;
+/** How far from any hunter of its kind the beast taken up is, where any is (m). */
+const SAFE_FROM = 20;
 
 /**
  * What a body eats as it lives its way, in words: its plan's food while it lives in the water, and on land what its way
@@ -1165,7 +1189,7 @@ export class LineCreature {
     grown: boolean;
     pond: number | null;
     food: { dx: number; dz: number; d: number; rich: number; rivals: number } | null;
-    threat: { dx: number; dz: number; d: number } | null;
+    threat: { dx: number; dz: number; d: number; chasing: boolean } | null;
     mate: { dx: number; dz: number; d: number } | null;
     prey: { dx: number; dz: number; d: number } | null;
     near: { dx: number; dz: number; d: number } | null;
@@ -1238,7 +1262,16 @@ export class LineCreature {
       food: food
         ? { ...at(food.x, food.z), rich: food.rich, rivals: rivalsAt(food.x, food.z) }
         : null,
-      threat: threat ? at(threat.x, threat.z) : null,
+      threat: threat
+        ? {
+            ...at(threat.x, threat.z),
+            // (Whether it is after this one: chasing or stalking it, or the shallows' hunter on its trail.)
+            chasing:
+              threat === hunter ||
+              (threat.target === b.id &&
+                (threat.doing === "chasing" || threat.doing === "stalking")),
+          }
+        : null,
       mate: mate ? at(mate.x, mate.z) : null,
       prey: q ? at(q.x, q.z) : null,
       near: ((o) => (o ? at(o.x, o.z) : null))(

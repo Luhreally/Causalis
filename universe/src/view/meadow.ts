@@ -639,8 +639,10 @@ export function stepMeadow(s: MeadowState): void {
       } else if (b.energy < 0.75) {
         let q = b.target >= 0 ? byId.get(b.target) : undefined;
         if (q && b.chase > (s.shelter > 0 ? 4 : k.feed === "small" ? 5 : 8)) {
-          // Given up: it rests before it hunts again.
-          b.full = 3;
+          // Given up: it rests before it hunts again. After the beast under the hand, twice as long as it ran, as the
+          // shallows' hunter does (one that rested three seconds ran the held beast down again and again till it starved,
+          // 2026-11-30); after the land's own, three seconds as ever, so that the land's hunters fare as they always did.
+          b.full = s.hand && q.id === s.hand.id ? 2 * b.chase : 3;
           b.chase = 0;
           b.target = -1;
           q = undefined;
@@ -862,8 +864,15 @@ export function stepMeadow(s: MeadowState): void {
     }
     b.phase += dt * (0.6 + pace / Math.max(0.5, k.length * 0.45));
     // Spent as it goes: more running, less standing; the great spend slowly.
-    const spend =
-      0.01 * Math.pow(k.size / 100, -0.06) * (pace > k.walk * 1.5 ? 3 : pace > 0 ? 1.5 : 1);
+    // (What going costs: for the beast under the hand, by the ground covered: its resting spend, and as much again for
+    // every two walking paces' worth of ground a second, so a walk costs half again its rest, as it always has, and a
+    // bolt at three walking paces two and a half, not three. The land's own spend by time as they always have, so the
+    // land fares as it did.)
+    const rest = 0.01 * Math.pow(k.size / 100, -0.06),
+      spend =
+        s.hand && b.id === s.hand.id
+          ? rest * (1 + (0.5 * pace) / k.walk)
+          : rest * (pace > k.walk * 1.5 ? 3 : pace > 0 ? 1.5 : 1);
     b.energy -= spend * dt;
     // Young, when well fed and grown, where its kind has room.
     if (

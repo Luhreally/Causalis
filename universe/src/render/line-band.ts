@@ -3,14 +3,15 @@
 // come up on one of them. Our own simple look, laid in the meadow's frame (render/meadow.ts: 0.1 units a metre), all of it
 // on the ground (y 0), none on water: the band camps on dry ground only (view/band.ts campGround).
 import * as pc from "playcanvas";
-import { InstancedBatch, ballMesh, cylinderMesh } from "./batch.ts";
+import { InstancedBatch, ballMesh, coneMesh, cylinderMesh } from "./batch.ts";
 import type { Stage } from "./stage.ts";
 
 const M = 0.1,
   RING = 16,
   STONES = 7,
   HEARTHS = 8,
-  STALKS = 120;
+  STALKS = 120,
+  HOMES = 6;
 
 export type BandMarks = {
   /** Where the hand looks (m), and whether an order can go there. */
@@ -23,6 +24,17 @@ export type BandMarks = {
   readonly clear: readonly { x: number; z: number; r: number }[];
   /** The meadow's clock (s): the ring turns, the grain sways. */
   readonly t: number;
+  /** Its homes raised by the grain, settling (m; each so far built, of 1): walls up first, then the thatch. */
+  readonly homes?: readonly {
+    x: number;
+    z: number;
+    yaw: number;
+    r: number;
+    built: number;
+    hall?: boolean;
+  }[];
+  /** Its grain reaped: stubble left. */
+  readonly reaped?: boolean;
 };
 
 export class LineBandMarks {
@@ -31,6 +43,8 @@ export class LineBandMarks {
   private readonly stones: InstancedBatch;
   private readonly stalks: InstancedBatch;
   private readonly heads: InstancedBatch;
+  private readonly walls: InstancedBatch;
+  private readonly thatch: InstancedBatch;
 
   constructor(stage: Stage, parent: pc.Entity) {
     const ball = ballMesh(stage, 0.5, 6),
@@ -40,6 +54,20 @@ export class LineBandMarks {
     this.stones = new InstancedBatch(stage, ball, [0.3, 0.28, 0.26], STONES * HEARTHS, parent);
     this.stalks = new InstancedBatch(stage, rod, [0.56, 0.66, 0.26], STALKS, parent);
     this.heads = new InstancedBatch(stage, ball, [0.86, 0.74, 0.34], STALKS, parent);
+    this.walls = new InstancedBatch(
+      stage,
+      cylinderMesh(stage, 0.5, 1, 8),
+      [0.5, 0.38, 0.26],
+      HOMES,
+      parent,
+    );
+    this.thatch = new InstancedBatch(
+      stage,
+      coneMesh(stage, 0.5, 1, 8),
+      [0.74, 0.62, 0.34],
+      HOMES,
+      parent,
+    );
   }
 
   update(d: BandMarks): void {
@@ -71,8 +99,34 @@ export class LineBandMarks {
     });
     // The wild grain come up: stalks standing from the ground about the old hearth, each with its head, swaying; none where
     // the band has put up a shelter, its fire or its work ground (one thing on a piece of ground: the grain gives way).
+    // Its homes: round walls of wattle risen as the day's work goes on, then their thatch (none of it past its own ground,
+    // which the grain gives way to).
+    const homes = (d.homes ?? []).slice(0, HOMES),
+      wallUp = (b: number) => Math.min(1, b / 0.6);
+    this.walls.set(homes.length, (i, out) => {
+      const h = homes[i]!,
+        tall = 0.55 * h.r * M * Math.max(0.08, wallUp(h.built));
+      out[0] = h.x * M;
+      out[1] = tall / 2;
+      out[2] = h.z * M;
+      out[3] = out[5] = 1.7 * h.r * M;
+      out[4] = tall;
+      out[6] = h.yaw;
+    });
+    const roofed = homes.filter((h) => h.built > 0.6);
+    this.thatch.set(roofed.length, (i, out) => {
+      const h = roofed[i]!,
+        up = Math.min(1, (h.built - 0.6) / 0.4),
+        tall = 0.7 * h.r * M * up;
+      out[0] = h.x * M;
+      out[1] = 0.55 * h.r * M + tall / 2;
+      out[2] = h.z * M;
+      out[3] = out[5] = 2.1 * h.r * M * (0.6 + 0.4 * up);
+      out[4] = tall;
+      out[6] = h.yaw;
+    });
     const s = d.sprouted,
-      tall = 1.3 * M,
+      tall = (d.reaped ? 0.35 : 1.3) * M,
       stalks: { x: number; z: number; a: number; lean: number }[] = [];
     // (Camped on the old ground again: the grain a fringe about the camp, from its edge out.)
     const inner = s
@@ -100,7 +154,7 @@ export class LineBandMarks {
       out[6] = k.a;
       out[7] = k.lean;
     });
-    this.heads.set(stalks.length, (i, out) => {
+    this.heads.set(d.reaped ? 0 : stalks.length, (i, out) => {
       const k = stalks[i]!;
       out[0] = k.x * M + Math.sin(k.lean) * tall * Math.cos(k.a) * 0.5;
       out[1] = tall * Math.cos(k.lean);

@@ -7,7 +7,7 @@
 // the gatherers to the grass. Pure and keyed (the band's own draws); fetched only with Live a Line (tools/lint-rules.ts
 // LAZY_ONLY).
 import { bandHour, stepBand, type BandPerson, type BandState } from "./band.ts";
-import { MEADOW_H, MEADOW_W, type Beast, type MeadowState } from "./meadow.ts";
+import { MEADOW_H, MEADOW_STEP, MEADOW_W, type Beast, type MeadowState } from "./meadow.ts";
 
 /** Seed dropped at a camp comes up so many days after, if so many armfuls were eaten there; found within so far (m). */
 const SPROUT_DAYS = 4,
@@ -21,6 +21,19 @@ const FULL = 6,
 const OUT = 7.5,
   HOME = 18,
   HUNT_REACH = 64;
+/**
+ * Settling, once their land sows (2026-11-30): the grain sown on its old camp's ground ripens so many days after; so many
+ * homes are raised by it, each a day's work of the band's grown by daylight; a home's room (spread times, m); the days'
+ * food its first harvest stores (a full store's).
+ */
+const RIPE_DAYS = 3,
+  HOMES = 3,
+  WORK_S = ((HOME - OUT) / 24) * 120,
+  HOME_R = 4.2,
+  /** Its leaders' hall, raised once its village is founded: so much larger than a home, so many days' work. */
+  HALL_R = 5.6,
+  HALL_DAYS = 2,
+  HARVEST = 6;
 /** Their places about the fire, as view/band.ts lays them (ROOM, ROW): a body's room on a ring, and from ring to ring (m). */
 const ROOM = 2.1,
   ROW = 2.6;
@@ -98,6 +111,16 @@ export class LedBand {
   sprouted: { x: number; z: number } | null = null;
   /** The ground the hand chose to walk on to at first light (null: none). */
   walkTo: { x: number; z: number } | null = null;
+  /**
+   * Settling (its land taught to sow): the band stays where its grain came up; its field there (the day it was sown, and
+   * reaped or not); its homes raised about the camp, each so far built (of 1); the one being raised by daylight (-1: none).
+   */
+  settling = false;
+  field: { x: number; z: number; sown: number; reaped: boolean } | null = null;
+  homes: { x: number; z: number; yaw: number; r: number; built: number; hall?: boolean }[] = [];
+  raising = -1;
+  /** Its village founded, its people rise to rule the lands about: its leaders' hall raised (app/line.ts, a realm). */
+  rising = false;
   private readonly leaf: number[] = [];
 
   constructor(b: BandState, grain: boolean) {
@@ -112,6 +135,28 @@ export class LedBand {
       camps = b.camps,
       going = b.going;
     // (Sent to the grass: the woods' leaf is nothing to them this step, so they dig the grass for its seed.)
+    // (Settled by its grain: it stays on there, its field sown, its homes raised by daylight.)
+    const settled = this.settledAt(b);
+    if (settled) {
+      b.here = 0;
+      this.field ??= { x: this.sprouted!.x, z: this.sprouted!.z, sown: b.day, reaped: false };
+      const h = this.homes[this.raising],
+        hour = bandHour(b);
+      if (h && hour >= OUT && hour < HOME) {
+        h.built = Math.min(1, h.built + MEADOW_STEP / (WORK_S * (h.hall ? HALL_DAYS : 1)));
+        if (h.built >= 1) {
+          this.raising = -1;
+          const done = this.homesDone().done;
+          b.news.push(
+            h.hall
+              ? "Its leaders' hall stands by its homes: there they meet to rule the lands about."
+              : done >= HOMES
+                ? `The band's ${HOMES} homes stand by its grain: they live here now.`
+                : `A home is raised by the grain: ${done} of ${HOMES}.`,
+          );
+        }
+      }
+    }
     if (this.grass) {
       this.leaf.length = 0;
       for (const s of m.shrubs) {
@@ -193,6 +238,80 @@ export class LedBand {
     b.news.push(
       "Where they camped before, the seed they dropped about the fire has come up: wild grain, growing thick on the old camp's ground.",
     );
+  }
+
+  /** Whether it is settling (or rising, its village founded) and camped by its grain (within SPROUT_NEAR), not walking. */
+  settledAt(b: BandState): boolean {
+    return (
+      (this.settling || this.rising) &&
+      !!this.sprouted &&
+      !b.going &&
+      Math.hypot(b.camp.x - this.sprouted.x, b.camp.z - this.sprouted.z) < SPROUT_NEAR
+    );
+  }
+
+  /** Days until its field is ripe (0: ripe; null: not sown yet, or reaped). */
+  ripeIn(b: BandState): number | null {
+    const f = this.field;
+    return !f || f.reaped ? null : Math.max(0, f.sown + RIPE_DAYS - b.day);
+  }
+
+  /** How many homes it has raised, and how many it raises. */
+  homesDone(): { done: number; of: number } {
+    return { done: this.homes.filter((h) => h.built >= 1 && !h.hall).length, of: HOMES };
+  }
+
+  /** Its leaders' hall, so far built (of 1; 0: not begun). */
+  hallBuilt(): number {
+    return this.homes.find((h) => h.hall)?.built ?? 0;
+  }
+
+  /**
+   * A home begun by the camp (raised by daylight, a day's work): null, or why not. Its ground is the first of a ring of
+   * places about the camp past its shelters, in from the meadow's edge, off the pond, clear of the woods, the shelters and
+   * the homes raised before: one thing to a piece of ground.
+   */
+  raise(b: BandState, m: MeadowState, hall = false): string | null {
+    if (!this.settledAt(b)) return "the band is not camped by its grain";
+    if (this.raising >= 0)
+      return `a ${this.homes[this.raising]!.hall ? "hall" : "home"} is being raised already`;
+    if (hall && this.homes.some((h) => h.hall)) return "its hall stands";
+    if (!hall && this.homesDone().done >= HOMES) return "its homes stand";
+    const r = (hall ? HALL_R : HOME_R) * b.spread,
+      ring =
+        Math.max(0, ...b.shelters.map((s) => Math.hypot(s.x - b.camp.x, s.z - b.camp.z))) +
+        3.4 * b.spread +
+        r +
+        1;
+    for (let k = 0; k < 36; k++) {
+      const a = (k * 2.39996) % (2 * Math.PI),
+        d = ring + 2 * Math.floor(k / 12) * r,
+        x = b.camp.x + Math.sin(a) * d,
+        z = b.camp.z + Math.cos(a) * d;
+      if (Math.abs(x) > MEADOW_W / 2 - r - 2 || Math.abs(z) > MEADOW_H / 2 - r - 2) continue;
+      if (m.pond && Math.hypot(x - m.pond.x, z - m.pond.z) < m.pond.r + r + 2) continue;
+      if (m.shrubs.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + r + 1)) continue;
+      if (b.shelters.some((s) => Math.hypot(s.x - x, s.z - z) < 3.4 * b.spread + r)) continue;
+      if (this.homes.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + r + 1)) continue;
+      this.homes.push({ x, z, yaw: a + Math.PI, r, built: 0, ...(hall ? { hall } : {}) });
+      this.raising = this.homes.length - 1;
+      return null;
+    }
+    return `there is no clear ground about the camp for a ${hall ? "hall" : "home"}`;
+  }
+
+  /** Its field reaped, ripe: so many days' food for the band. Null, or why not. */
+  reap(b: BandState): string | null {
+    const left = this.ripeIn(b);
+    if (left === null)
+      return this.field ? "its first harvest is in" : "its grain is sown once it camps by it";
+    if (left > 0) return `its grain ripens in ${left} ${left === 1 ? "day" : "days"}`;
+    const hour = bandHour(b);
+    if (hour < OUT || hour >= HOME) return "they reap by day";
+    this.field!.reaped = true;
+    b.food += HARVEST;
+    b.news.push("The band reaps its first harvest: grain of its own sowing, stored by its homes.");
+    return null;
   }
 
   /** Seed dropped near a point long enough since, and enough of it, to have come up there. */

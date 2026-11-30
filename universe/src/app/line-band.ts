@@ -165,8 +165,11 @@ export class LineBand {
             { x: b.work.x, z: b.work.z, r: 2.5 * b.spread },
             { x: b.frame.x, z: b.frame.z, r: 2.5 * b.spread },
             ...b.shelters.map((h) => ({ x: h.x, z: h.z, r: 3.4 * b.spread })),
+            ...this.led.homes.map((h) => ({ x: h.x, z: h.z, r: h.r })),
           ],
       t: this.time,
+      homes: this.led.homes,
+      reaped: !!this.led.field?.reaped,
     });
     const cam = this.stage.camera;
     cam.setPosition(this.look.x * M, UP, this.look.z * M + BACK);
@@ -200,29 +203,125 @@ export class LineBand {
       name = beast ? m.kinds[beast.kind]!.name : null,
       hour = bandHour(b),
       day = isDay(hour);
+    const hunt: HudOffer = !day
+      ? {
+          icon: "🌙",
+          label: "Sleep",
+          can: !this.sleeping,
+          words: this.sleeping ? "The night passing" : "Let the night pass, on to the morning",
+        }
+      : {
+          icon: "🏹",
+          label: "Hunt",
+          can: q !== null && day && !b.going && !b.kill,
+          words:
+            q === null
+              ? "Look at a beast the hunters could take (the ring on it), then send them"
+              : !day
+                ? "The hunters go out by day"
+                : b.going
+                  ? "The band is walking on"
+                  : b.kill
+                    ? "A kill is being cut up"
+                    : `Send the hunters after the ${name}`,
+        };
+    // (Settling, its land taught to sow: camped by its grain, it raises its homes and reaps its first harvest, then
+    // settles there; walked to its grain first, wherever it is.)
+    // (Its village founded, rising: its leaders' hall raised by its homes; the band's own day, hunts and gathering, as
+    // ever. 👑 Rise is the page's to allow, once its goals are met.)
+    if (l.rising) {
+      const at = l.settledAt(b),
+        building = l.homes[l.raising],
+        hall = l.hallBuilt();
+      return [
+        hunt,
+        {
+          icon: "🏛️",
+          label: "Hall",
+          can: at && !building && hall === 0,
+          words: building
+            ? `Its hall is being raised: ${Math.round(building.built * 100)}% built${day ? "" : ", again at first light"}`
+            : hall >= 1
+              ? "Its leaders' hall stands"
+              : "Raise its leaders' hall by its homes: two days' work by daylight",
+        },
+        {
+          icon: l.grass ? "🍇" : "🌾",
+          label: l.grass ? "Fruit" : "Seed",
+          can: true,
+          words: l.grass
+            ? "Send the gatherers back to the woods, for fruit and leaves"
+            : "Send the gatherers to the grass, for its seed",
+        },
+        {
+          icon: "👑",
+          label: "Rise",
+          can: hall >= 1,
+          words:
+            hall >= 1
+              ? "Its leaders rule the lands about: the years go on to meet them"
+              : "First: raise its leaders' hall",
+        },
+      ];
+    }
+    if (l.settling) {
+      const at = l.settledAt(b),
+        { done, of } = l.homesDone(),
+        building = l.homes[l.raising],
+        ripe = l.ripeIn(b),
+        reaped = !!l.field?.reaped,
+        far = this.look.x - (l.sprouted?.x ?? 0),
+        near = Math.hypot(far, this.look.z - (l.sprouted?.z ?? 0)) < 10;
+      return [
+        hunt,
+        at
+          ? {
+              icon: "🏠",
+              label: "Raise",
+              can: !building && done < of,
+              words: building
+                ? `A home is being raised: ${Math.round(building.built * 100)}% built${day ? "" : ", again at first light"}`
+                : done >= of
+                  ? `Its ${of} homes stand`
+                  : `Raise a home by the grain (${done} of ${of}): a day's work by daylight`,
+            }
+          : {
+              icon: "🚶",
+              label: "Walk on",
+              can: !b.going && near,
+              words: b.going
+                ? "The band is walking on"
+                : near
+                  ? "Walk the band to its grain, at first light, to settle there"
+                  : "Look at the grain that came up (its stalks), then walk the band to it",
+            },
+        {
+          icon: "🌾",
+          label: "Reap",
+          can: ripe === 0 && day && at,
+          words: reaped
+            ? "Its first harvest is in"
+            : ripe === null
+              ? "Its grain is sown once it camps by it"
+              : ripe > 0
+                ? `Its grain ripens in ${ripe} ${ripe === 1 ? "day" : "days"}`
+                : day
+                  ? "Reap the grain: its first harvest"
+                  : "They reap by day",
+        },
+        {
+          icon: "🏘️",
+          label: "Settle",
+          can: done >= of && reaped,
+          words:
+            done >= of && reaped
+              ? "Settle here for good: the years go on to meet them"
+              : `First: ${[done < of ? `raise its homes (${done} of ${of})` : "", reaped ? "" : "reap its first harvest"].filter(Boolean).join(" and ")}`,
+        },
+      ];
+    }
     return [
-      !day
-        ? {
-            icon: "🌙",
-            label: "Sleep",
-            can: !this.sleeping,
-            words: this.sleeping ? "The night passing" : "Let the night pass, on to the morning",
-          }
-        : {
-            icon: "🏹",
-            label: "Hunt",
-            can: q !== null && day && !b.going && !b.kill,
-            words:
-              q === null
-                ? "Look at a beast the hunters could take (the ring on it), then send them"
-                : !day
-                  ? "The hunters go out by day"
-                  : b.going
-                    ? "The band is walking on"
-                    : b.kill
-                      ? "A kill is being cut up"
-                      : `Send the hunters after the ${name}`,
-          },
+      hunt,
       {
         icon: "🚶",
         label: "Walk on",
@@ -257,10 +356,37 @@ export class LineBand {
   }
 
   /** The hand's act (its place among the four): what came of it, in words; null if it is the sowing, for the page. */
-  act(i: number): { words: string; good: boolean } | "sow" {
+  act(i: number): { words: string; good: boolean } | "sow" | "settle" | "rise" {
     const b = this.band!,
       m = this.meadow!,
       l = this.led!;
+    const said = (why: string | null, done: string) =>
+      why
+        ? { words: `${why[0]!.toUpperCase()}${why.slice(1)}`, good: false }
+        : { words: done, good: true };
+    if (l.rising && i === 1)
+      return said(
+        l.raise(b, m, true),
+        isDay(bandHour(b))
+          ? "The band raises its leaders' hall"
+          : "The band raises its leaders' hall at first light",
+      );
+    if (l.rising && i === 3)
+      return l.hallBuilt() >= 1 ? "rise" : { words: "First its leaders' hall", good: false };
+    if (l.settling && i === 1 && l.settledAt(b))
+      return said(
+        l.raise(b, m),
+        isDay(bandHour(b))
+          ? "The band raises a home by its grain"
+          : "The band raises a home by its grain at first light",
+      );
+    if (l.settling && i === 2) return said(l.reap(b), "The band reaps its first harvest");
+    if (l.settling && i === 3) {
+      const { done, of } = l.homesDone();
+      return done >= of && l.field?.reaped
+        ? "settle"
+        : { words: "First its homes and its first harvest", good: false };
+    }
     if (i === 0 && !isDay(bandHour(b))) {
       this.sleeping = true;
       return { words: "The band sleeps; the night passes", good: true };

@@ -731,7 +731,9 @@ export type LessonId =
   | "ask"
   | "ride"
   | "land"
-  | "settle";
+  | "settle"
+  | "village"
+  | "realm";
 
 /** The stage a lesson is of: the guide shows the next of the stage the line is in. */
 export type LessonStage = "cell" | "body" | "band" | "stars";
@@ -853,8 +855,24 @@ export const LESSONS: readonly {
     stage: "band",
     title: "Teach your land to sow",
     words:
-      "The bar at the top lists what a band that settles has done: a kill brought home, a child born, the seed come up. Once all are ticked, press 🌱 Sow: your land sows, and its first village comes in its turn.",
+      "The bar at the top lists what a band that settles has done: a kill brought home, a child born, the seed come up. Once all are ticked, press 🌱 Sow: your land sows.",
     show: ".line-act-3",
+  },
+  {
+    id: "village",
+    stage: "band",
+    title: "Settle your band",
+    words:
+      "Walk your band to its grain and camp there. 🏠 Raise three homes by it, a day's work each, and 🌾 Reap the grain once it ripens. Then 🏘️ Settle: the years go on to meet your band, and its land's first village is founded.",
+    show: ".line-act-1",
+  },
+  {
+    id: "realm",
+    stage: "band",
+    title: "Lead its rise",
+    words:
+      "Its village founded: bring home kills, keep it growing, and 🏛️ raise its leaders' hall. Then 👑 Rise: the years go on to meet it, until a realm holds its land, and its years are yours to rule.",
+    show: ".line-act-1",
   },
   {
     id: "story",

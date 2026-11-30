@@ -640,6 +640,66 @@ export function bandGoals(grain: boolean): Goal[] {
   ];
 }
 
+/**
+ * A band settling (2026-11-30), its land taught to sow: camped by the grain that came up, its homes raised there, its first
+ * harvest reaped. Then it settles, and the years go on to meet it: its land's first village.
+ */
+export function settleGoals(): Goal[] {
+  return [
+    {
+      id: "camp",
+      icon: "⛺",
+      need: 1,
+      words: "Camp by your grain (🚶 Walk on to it)",
+      why: "A field is tended where it grows: those who sow stay by it.",
+    },
+    {
+      id: "homes",
+      icon: "🏠",
+      need: 3,
+      words: "Raise 3 homes by it (🏠 Raise)",
+      why: "People who stay the year round need roofs that stand the year round.",
+    },
+    {
+      id: "reap",
+      icon: "🌾",
+      need: 1,
+      words: "Reap its first harvest (🌾 Reap)",
+      why: "A harvest stored is food for the lean months: what lets a band stay put.",
+    },
+  ];
+}
+
+/**
+ * Its village founded, its people rising to rule the lands about (2026-11-30): its hunters (its first fighting men) bring
+ * home kills, it grows, and its leaders' hall is raised. Then it rises, and the years go on to meet it: a realm.
+ */
+export function riseGoals(): Goal[] {
+  return [
+    {
+      id: "hunt",
+      icon: "🏹",
+      need: 2,
+      words: "Bring home 2 kills (🏹 Hunt)",
+      why: "Those who lead the hunt and share out its meat are those the others follow.",
+    },
+    {
+      id: "grew",
+      icon: "👶",
+      need: 2,
+      words: "2 children born in its village",
+      why: "A people that grows has more than its own homes to rule.",
+    },
+    {
+      id: "hall",
+      icon: "🏛️",
+      need: 1,
+      words: "Raise its leaders' hall (🏛️ Hall)",
+      why: "Leaders meet, judge and keep what is owed in a hall of their own: where a seat of rule begins.",
+    },
+  ];
+}
+
 /** The realm's goals before it looks to the stars: words given, of kinds, years ruled. */
 export function realmGoals(): Goal[] {
   return [

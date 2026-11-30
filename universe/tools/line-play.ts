@@ -78,7 +78,7 @@ type Eyes = {
   grown: boolean;
   pond: number | null;
   food: (Spot & { rich: number; rivals: number }) | null;
-  threat: Spot | null;
+  threat: (Spot & { chasing?: boolean }) | null;
   mate: Spot | null;
   prey: Spot | null;
 } | null;
@@ -98,6 +98,15 @@ type BandNow = {
   quarry: number | null;
   takeable: { x: number; z: number; d: number }[];
   taught: boolean;
+  settling?: boolean;
+  settledAt?: boolean;
+  homes?: { done: number; of: number };
+  ripeIn?: number | null;
+  reaped?: boolean;
+  village?: string | null;
+  rising?: boolean;
+  hall?: number;
+  realm?: string | null;
 } | null;
 type Food = {
   near: { d: number; dx: number; dy: number } | null;
@@ -253,7 +262,12 @@ for (const view of [
     fedN = 0,
     youngHad = 0,
     landOn = false,
-    bandLog = 0;
+    bandLog = 0,
+    settleFrom = -1,
+    settledAt = -1,
+    villageAt = -1,
+    risenAt = -1,
+    realmAt = -1;
   const steps: { at: number; what: string }[] = [],
     dares: string[] = [],
     asked: string[] = [],
@@ -374,7 +388,9 @@ for (const view of [
       // (Its way already taken: a hunter's gut, a browser's neck: nothing more to seek.)
       taken = grow === "meat" ? /small|hunt|scavenge/.test(e.feed) : e.feed === "browse",
       done = taken ? 99 : side ? (grow === "meat" ? side.deeds.flesh : side.deeds.reach) : 0;
-    if (!(e.threat && e.threat.d < 12) && sought && sought.d < 45 && done < 6) {
+    // (Fled from a hunter after it, or one near: as a player warned by the screen would.)
+    const after = !!e.threat && (e.threat.d < 8 || (!!e.threat.chasing && e.threat.d < 12));
+    if (!after && sought && sought.d < 45 && done < 6) {
       if (side!.at === (grow === "meat" ? "kill" : "leaf") && eat) {
         await hold([]);
         await pressAct(eat);
@@ -385,7 +401,7 @@ for (const view of [
       await page.waitForTimeout(150);
       return;
     }
-    if (e.threat && e.threat.d < 12) {
+    if (after && e.threat) {
       // (Bolted once as it closes, then walked away: a bolt lasts its while, pressing it again only spends.)
       if (bolt?.can && e.threat.d < 6 && secs() - boltAt > 3) {
         boltAt = secs();
@@ -450,6 +466,47 @@ for (const view of [
     await hold(want);
     await page.waitForTimeout(150);
   };
+  /** The text of what is shown now: the card or page on top. */
+  const shownText = async () =>
+    (
+      await k<string>(
+        `(document.querySelector(".line-layer .line-card") ?? document.querySelector(".line-page"))?.textContent ?? ""`,
+      )
+    )
+      .replace(/\s+/g, " ")
+      .slice(0, 400);
+  let ruled = 0,
+    ageWait = 0;
+  /** A year of the realm ruled: its council's word (the first that can be done), then an age let pass on it, timed. */
+  const ruleTick = async () => {
+    await k(`globalThis.causalis.lineMode.story("story:year")`);
+    await page.waitForTimeout(900);
+    const word = await tapText(".line-page .line-council:not(.cannot) button", /Do it/);
+    await page.waitForTimeout(1500);
+    say(
+      `${secs().toFixed(0)} s: RULE word ${word ? "given" : "none to give"}: ${await shownText()}`,
+    );
+    await k(`globalThis.causalis.lineMode.story("story:year")`);
+    await page.waitForTimeout(900);
+    const t0 = secs(),
+      went =
+        (await tapText(".line-page .line-link-go:not([disabled])", /next age/)) ??
+        (await tapText(".line-page .line-link-go:not([disabled])", /Let a year pass/));
+    for (let i = 0; i < 1200; i++) {
+      await page.waitForTimeout(500);
+      const t = await shownText();
+      if (!/passes…/.test(t)) break;
+    }
+    const took = secs() - t0;
+    ageWait += took;
+    ruled++;
+    const ages = await k<unknown[]>("globalThis.causalis.lineMode.ages?.() ?? []");
+    say(
+      `${secs().toFixed(0)} s: RULE ${ruled}: ${went ? String(went).trim() : "nothing pressed"}, ${took.toFixed(1)} s waited (all ${ageWait.toFixed(0)} s); ${await shownText()}; ages ${JSON.stringify(ages.at(-1) ?? null)}`,
+    );
+    await shot(`play-${String(++cards).padStart(2, "0")}-rule-${ruled}`);
+    await k("globalThis.causalis.lineMode.close()");
+  };
   /** A step of the band led: by night sleep; by day the hunters after a beast looked at, the seed, walked on and back. */
   const bandTick = async (g: St["goal"]) => {
     const b = await k<BandNow>("globalThis.causalis.lineMode.band()");
@@ -471,7 +528,10 @@ for (const view of [
       hunt = act(/Hunt/),
       walk = act(/Walk on/),
       seed = act(/Seed/),
-      sow = act(/Sow/);
+      sow = act(/Sow/),
+      raise = act(/Raise/),
+      reap = act(/Reap/),
+      settleKey = act(/Settle/);
     // (The look moved by the keys: right is the meadow's +x, up its +z.)
     const lookTo = (x: number, z: number) => {
       const want: string[] = [],
@@ -488,6 +548,94 @@ for (const view of [
       await pressAct(sow);
       await page.waitForTimeout(800);
       return;
+    }
+    // (Settling: to its grain, its homes raised, its harvest reaped, settled; the wait for its village timed.)
+    if (b.village && villageAt < 0) {
+      villageAt = secs();
+      say(
+        `${secs().toFixed(0)} s: VILLAGE ${b.village}, ${(villageAt - (settleFrom < 0 ? 0 : settleFrom)).toFixed(0)} s after the band was taught to sow (settled at ${settledAt.toFixed(0)} s; the years' run took ${(villageAt - settledAt).toFixed(1)} s)`,
+      );
+    }
+    if (b.realm && realmAt < 0) {
+      realmAt = secs();
+      say(
+        `${secs().toFixed(0)} s: REALM ${b.realm}, ${(realmAt - villageAt).toFixed(0)} s after its village (risen at ${risenAt.toFixed(0)} s; the years' run took ${(realmAt - risenAt).toFixed(1)} s)`,
+      );
+      // (What the story says comes next, page by page: the town, the realm, its year, its stars.)
+      for (const at of ["story:realm", "story:year", "story:stars"]) {
+        await k(`globalThis.causalis.lineMode.story(${JSON.stringify(at)})`);
+        await page.waitForTimeout(700);
+        say(
+          `${secs().toFixed(0)} s: ${at}: ${(await k<string>(`document.querySelector(".line-page")?.textContent ?? ""`)).replace(/\s+/g, " ").slice(0, 300)}`,
+        );
+      }
+      await k("globalThis.causalis.lineMode.close()");
+    }
+    if (b.rising && !b.realm) {
+      const hallKey = act(/Hall/),
+        rise = act(/Rise/);
+      for (const [o, what] of [
+        [rise, "rise"],
+        [hallKey, "hall"],
+      ] as const)
+        if (o?.can) {
+          await hold([]);
+          await pressAct(o);
+          say(
+            `${secs().toFixed(0)} s: ${what} (hall ${b.hall}, born ${b.born}, day ${b.day + 1}; tally ${JSON.stringify(g?.tally ?? {})})`,
+          );
+          if (what === "rise") risenAt = secs();
+          await page.waitForTimeout(what === "rise" ? 1500 : 600);
+          return;
+        }
+      // (Its goals: kills brought home, and children, which a full store three days running brings.)
+      if (hunt?.can && (open("hunt") || b.food < 6)) {
+        await hold([]);
+        await pressAct(hunt);
+        await page.waitForTimeout(600);
+        return;
+      }
+    }
+    if (b.settling && !b.village) {
+      if (settleFrom < 0) {
+        settleFrom = secs();
+        say(`${secs().toFixed(0)} s: SETTLING begun`);
+      }
+      for (const [o, what] of [
+        [settleKey, "settle"],
+        [reap, "reap"],
+        [raise, "raise"],
+      ] as const)
+        if (o?.can) {
+          await hold([]);
+          await pressAct(o);
+          say(
+            `${secs().toFixed(0)} s: ${what} (homes ${b.homes?.done}/${b.homes?.of}, ripe in ${b.ripeIn}, day ${b.day + 1})`,
+          );
+          if (what === "settle") settledAt = secs();
+          await page.waitForTimeout(what === "settle" ? 1500 : 600);
+          return;
+        }
+      if (sleep?.can && !b.settledAt) {
+        await hold([]);
+        await pressAct(sleep);
+        await page.waitForTimeout(1500);
+        return;
+      }
+      if (!b.settledAt && !b.going && b.sprouted) {
+        const want = lookTo(b.sprouted.x, b.sprouted.z);
+        if (!want.length && walk?.can) {
+          await hold([]);
+          await pressAct(walk);
+          say(`${secs().toFixed(0)} s: walked to its grain`);
+          return;
+        }
+        if (want.length) {
+          await hold(want);
+          await page.waitForTimeout(150);
+          return;
+        }
+      }
     }
     if (sleep?.can) {
       await hold([]);
@@ -560,6 +708,11 @@ for (const view of [
     if (s.ended) {
       taken++;
       await page.waitForTimeout(500);
+      continue;
+    }
+    // (Its realm come: its years ruled, a word a year, and an age let pass on each word, timed.)
+    if (realmAt >= 0) {
+      await ruleTick();
       continue;
     }
     const g = s.goal;
@@ -686,7 +839,7 @@ for (const view of [
       const t =
         (await tapText(
           ".line-card-go, .line-card-other, .line-layer button",
-          /Lead a band|Lead them|Found a body|Teach it|Go on|Choose/,
+          /Lead a band|Lead them|Found a body|Teach it|Settle them|Lead its rise|Go on|Choose/,
         )) ??
         (await tapText(".line-card-go", /^(?![\s\S]*(Make it so|Wake))/)) ??
         (await tapText(".line-page-close")) ??
