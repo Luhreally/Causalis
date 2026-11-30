@@ -72,7 +72,22 @@ say(
 check(edges !== null, "no land of alien 132 has long blades by year 750");
 check(iron !== null, "no land of alien 132 has iron by year 750");
 check(bronze === null, `alien 132 knows bronze in ${bronze}`);
-check(sun !== null, "no land of alien 132 has sun engines by year 750");
+// (Its sun engines read on alien 116 from 2026-11-29: under the release's taming of beasts alien 132's people find no
+// draught beast, so no wheel, so no mills, which the sun engines ask; it knew the wheel in 265 and its sun engines in 641
+// before. Alien 116, life kept, builds them in 636 with no coal near.)
+const SUN = keptLife("alien 116"),
+  sunWorld = ALIEN.build(seedFromText(SUN));
+sunWorld.runTo(AT * YEAR);
+let sunThere: number | null = null;
+for (const p of populationContext(sunWorld).provinces.all()) {
+  const k = loreOf(sunWorld).get(p.cell, "sun-engines");
+  if (k && (sunThere === null || k.year < sunThere)) sunThere = k.year;
+}
+say(`${SUN} to year ${AT}: sun engines ${sunThere}`);
+check(
+  sun !== null || sunThere !== null,
+  "no land of alien 132 or alien 116 has sun engines by year 750",
+);
 
 // Read in node: what its star's want of metals does; Earth as ever.
 const thin = homePlanet(ALIEN.build(seedFromText(THIN))).generated,
