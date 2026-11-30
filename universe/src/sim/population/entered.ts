@@ -58,7 +58,8 @@ const MOST = 400;
 /**
  * The crafts a people read at a stage is known to have, on this world: from nothing, the next the tree opens to them,
  * again and again, until every road of every age up to theirs is met by one of its crafts (or the tree opens nothing
- * more: a world whose matter shuts a road keeps it shut). The tree's order; "cultivation" among them.
+ * more: a world whose matter shuts a road keeps it shut). The tree's order; "cultivation" among them; no row of a
+ * universe's law (the lanes' sounding), as gen/far.ts farCrafts reads it.
  */
 export function knownAt(ctx: PopulationContext, cell: number, far: FarMade): string[] {
   const roads = farRoads(far.stage).map((r) => r.road);
@@ -67,7 +68,9 @@ export function knownAt(ctx: PopulationContext, cell: number, far: FarMade): str
     met = () => roads.every((r) => r.some((id) => known.has(id))),
     out: string[] = [];
   while (!met() && out.length < MOST) {
-    const next = openTo(ctx, cell, (id) => known.has(id))[0];
+    // (Not a row of a universe's law, as the pure reading leaves them, gen/far.ts farCrafts: no road to an age lies
+    // through one, and a people seated with one would hold on entering what was not read of them from afar.)
+    const next = openTo(ctx, cell, (id) => known.has(id)).find((p) => p.law === undefined);
     if (!next) break;
     known.add(next.id);
     out.push(next.id);
