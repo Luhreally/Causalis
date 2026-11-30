@@ -20,129 +20,129 @@
       "year": 400,
       "window": 100,
       "world": {
-        "lands": 544,
-        "realms": 187,
-        "towns": 16125,
-        "people": 7745806
+        "lands": 543,
+        "realms": 160,
+        "towns": 16927,
+        "people": 8174816
       },
       "totals": {
-        "yearMs": 250,
-        "p99Ms": 401,
-        "saveBytes": 19976715,
-        "heapBytes": 319146048
+        "yearMs": 232,
+        "p99Ms": 306,
+        "saveBytes": 19203665,
+        "heapBytes": 337439348
       },
       "systems": {
         "095.population.food": {
-          "share": 0.1265,
-          "ms": 23.71,
-          "events": 1.2,
+          "share": 0.1108,
+          "ms": 18.99,
+          "events": 1.3,
           "decisions": 1
         },
         "100.population.vital": {
-          "share": 0.0579,
-          "ms": 9.43,
+          "share": 0.0583,
+          "ms": 8.86,
           "events": 1,
           "decisions": 1
         },
         "101.hand.life": {
           "share": 0.0151,
-          "ms": 0.53,
+          "ms": 0.52,
           "events": 1,
           "decisions": 1
         },
         "105.weather.rain": {
-          "share": 0.0171,
-          "ms": 0.94,
+          "share": 0.0179,
+          "ms": 1.06,
           "events": 86.2,
           "decisions": 1
         },
         "106.planet.floods": {
-          "share": 0.0165,
-          "ms": 0.82,
+          "share": 0.0169,
+          "ms": 0.86,
           "events": 18.8,
           "decisions": 1
         },
         "107.planet.storms": {
-          "share": 0.0151,
+          "share": 0.0152,
           "ms": 0.53,
           "events": 1.6,
           "decisions": 1
         },
         "110.population.age": {
-          "share": 0.0421,
-          "ms": 6.13,
+          "share": 0.0458,
+          "ms": 6.45,
           "events": 1,
           "decisions": 1
         },
         "115.ecology.year": {
-          "share": 0.0185,
-          "ms": 1.22,
-          "events": 1.1,
+          "share": 0.0197,
+          "ms": 1.41,
+          "events": 1.2,
           "decisions": 1
         },
         "115.ecology.zseas": {
-          "share": 0.0157,
-          "ms": 0.65,
+          "share": 0.0152,
+          "ms": 0.54,
           "events": 1,
           "decisions": 1
         },
         "116.woods.year": {
-          "share": 0.0166,
-          "ms": 0.83,
-          "events": 1,
+          "share": 0.0168,
+          "ms": 0.84,
+          "events": 1.1,
           "decisions": 1
         },
         "117.herds.year": {
-          "share": 0.0159,
-          "ms": 0.69,
+          "share": 0.0162,
+          "ms": 0.73,
           "events": 1.1,
           "decisions": 1
         },
         "117.herds.year.droving": {
           "share": 0.0156,
           "ms": 0.62,
-          "events": 1.2,
-          "decisions": 1.2
+          "events": 1.1,
+          "decisions": 1.1
         },
         "118.ground.year": {
-          "share": 0.0201,
-          "ms": 1.56,
+          "share": 0.0214,
+          "ms": 1.73,
           "events": 1,
           "decisions": 1
         },
         "119.life.lineage": {
-          "share": 0.0156,
-          "ms": 0.62,
+          "share": 0.0158,
+          "ms": 0.65,
           "events": 1,
           "decisions": 1
         },
         "120.population.work": {
-          "share": 0.0654,
-          "ms": 10.99,
+          "share": 0.0589,
+          "ms": 8.97,
           "events": 1,
           "decisions": 1
         },
         "121.life.diet": {
-          "share": 0.0195,
-          "ms": 1.44,
-          "events": 1.9,
+          "share": 0.0205,
+          "ms": 1.56,
+          "events": 1.3,
           "decisions": 1
         },
         "125.economy.year": {
-          "share": 0.1396,
-          "ms": 26.44,
-          "events": 6.6,
-          "decisions": 1.6
+          "share": 0.1426,
+          "ms": 25.13,
+          "events": 7.4,
+          "decisions": 2.2
         },
         "126.climate.air": {
-          "share": 0.0167,
-          "ms": 0.86,
+          "share": 0.0173,
+          "ms": 0.94,
           "events": 1,
           "decisions": 1
         },
         "127.economy.canals": {
-          "share": 0.0157,
-          "ms": 0.64,
+          "share": 0.0155,
+          "ms": 0.6,
           "events": 1,
           "decisions": 1
         },
@@ -154,27 +154,27 @@
         },
         "128.planet.motion": {
           "share": 0.0156,
-          "ms": 0.63,
+          "ms": 0.62,
           "events": 1,
           "decisions": 1
         },
         "129.planet.fires": {
-          "share": 0.0151,
+          "share": 0.0152,
           "ms": 0.53,
           "events": 1.2,
           "decisions": 1
         },
         "129.population.borders": {
-          "share": 0.0158,
-          "ms": 0.68,
+          "share": 0.016,
+          "ms": 0.69,
           "events": 1.1,
           "decisions": 1.1
         },
         "130.population.migrate": {
-          "share": 0.0258,
-          "ms": 2.75,
-          "events": 61.7,
-          "decisions": 61.6
+          "share": 0.0268,
+          "ms": 2.79,
+          "events": 62.4,
+          "decisions": 62.3
         },
         "135.population.mix": {
           "share": 0.015,
@@ -183,100 +183,100 @@
           "decisions": 1
         },
         "136.population.heredity": {
-          "share": 0.0152,
-          "ms": 0.54,
+          "share": 0.0151,
+          "ms": 0.53,
           "events": 1,
           "decisions": 1
         },
         "140.population.settle": {
-          "share": 0.0321,
-          "ms": 4.05,
-          "events": 47.8,
-          "decisions": 47.8
+          "share": 0.0339,
+          "ms": 4.14,
+          "events": 46.2,
+          "decisions": 46.2
         },
         "141.population.urban": {
-          "share": 0.0156,
-          "ms": 0.62,
+          "share": 0.0157,
+          "ms": 0.64,
           "events": 1,
           "decisions": 1
         },
         "150.knowledge.cultivation": {
-          "share": 0.0154,
-          "ms": 0.59,
+          "share": 0.0155,
+          "ms": 0.6,
           "events": 1,
           "decisions": 1
         },
         "151.life.crops": {
-          "share": 0.0162,
-          "ms": 0.76,
+          "share": 0.0164,
+          "ms": 0.77,
           "events": 1,
           "decisions": 1
         },
         "152.life.exchange": {
           "share": 0.0156,
           "ms": 0.62,
-          "events": 1,
+          "events": 1.1,
           "decisions": 1
         },
         "155.knowledge.metal": {
-          "share": 0.0151,
-          "ms": 0.52,
+          "share": 0.0152,
+          "ms": 0.54,
           "events": 1,
           "decisions": 1
         },
         "156.lore.letters": {
-          "share": 0.0161,
-          "ms": 0.74,
+          "share": 0.0164,
+          "ms": 0.76,
           "events": 1,
           "decisions": 1
         },
         "157.lore.academies": {
-          "share": 0.0158,
+          "share": 0.0159,
           "ms": 0.68,
           "events": 1,
           "decisions": 1
         },
         "157.lore.rights": {
-          "share": 0.0157,
-          "ms": 0.65,
-          "events": 1.6,
+          "share": 0.0158,
+          "ms": 0.66,
+          "events": 1.4,
           "decisions": 1
         },
         "157.lore.year": {
-          "share": 0.092,
-          "ms": 16.52,
-          "events": 57.4,
-          "decisions": 2.8
+          "share": 0.0915,
+          "ms": 15.27,
+          "events": 53.9,
+          "decisions": 2.6
         },
         "158.lore.lost": {
-          "share": 0.0172,
-          "ms": 0.95,
-          "events": 1.3,
+          "share": 0.0182,
+          "ms": 1.12,
+          "events": 1.6,
           "decisions": 1
         },
         "158.lore.materials": {
-          "share": 0.018,
-          "ms": 1.12,
-          "events": 3.3,
+          "share": 0.0186,
+          "ms": 1.19,
+          "events": 3.8,
           "decisions": 1
         },
         "160.culture.ways": {
-          "share": 0.0248,
-          "ms": 2.53,
+          "share": 0.0271,
+          "ms": 2.84,
           "events": 1,
           "decisions": 1
         },
         "162.culture.languages": {
-          "share": 0.0244,
-          "ms": 2.46,
-          "events": 2.6,
-          "decisions": 1.1
+          "share": 0.026,
+          "ms": 2.62,
+          "events": 3,
+          "decisions": 1.2
         },
         "163.culture.abroad": {
-          "share": 0.0157,
-          "ms": 0.65,
+          "share": 0.0159,
+          "ms": 0.68,
           "events": 3.3,
-          "decisions": 1.9
+          "decisions": 1.7
         },
         "168.acts.fortunes": {
           "share": 0.015,
@@ -297,63 +297,63 @@
           "decisions": 1
         },
         "170.polity.year": {
-          "share": 0.0323,
-          "ms": 4.09,
-          "events": 26.2,
-          "decisions": 14.3
+          "share": 0.0345,
+          "ms": 4.26,
+          "events": 22.9,
+          "decisions": 13.2
         },
         "175.belief.year": {
-          "share": 0.0241,
-          "ms": 2.39,
-          "events": 31.3,
+          "share": 0.025,
+          "ms": 2.44,
+          "events": 30.7,
           "decisions": 17.8
         },
         "176.belief.temples": {
-          "share": 0.0176,
-          "ms": 1.05,
+          "share": 0.0182,
+          "ms": 1.12,
           "events": 1,
           "decisions": 1
         },
         "177.culture.folk": {
-          "share": 0.0166,
-          "ms": 0.83,
+          "share": 0.0167,
+          "ms": 0.84,
           "events": 1,
           "decisions": 1
         },
         "178.culture.art": {
           "share": 0.0157,
-          "ms": 0.64,
+          "ms": 0.63,
           "events": 1,
           "decisions": 1
         },
         "184.war.arming": {
-          "share": 0.0341,
-          "ms": 4.48,
+          "share": 0.0278,
+          "ms": 2.97,
           "events": 4.2,
           "decisions": 1
         },
         "184.war.navy": {
-          "share": 0.0207,
-          "ms": 1.68,
-          "events": 3.6,
+          "share": 0.0204,
+          "ms": 1.54,
+          "events": 3.3,
           "decisions": 1
         },
         "184.war.zfleets": {
-          "share": 0.016,
-          "ms": 0.7,
-          "events": 2,
+          "share": 0.0159,
+          "ms": 0.67,
+          "events": 1.8,
           "decisions": 1
         },
         "185.war.year": {
-          "share": 0.058,
-          "ms": 9.46,
-          "events": 43,
-          "decisions": 8
+          "share": 0.0618,
+          "ms": 9.53,
+          "events": 42.6,
+          "decisions": 8.1
         },
         "185.war.zoccupied": {
-          "share": 0.016,
-          "ms": 0.7,
-          "events": 6.6,
+          "share": 0.0163,
+          "ms": 0.75,
+          "events": 7,
           "decisions": 1
         },
         "185.war.zsieges": {
@@ -363,338 +363,338 @@
           "decisions": 1
         },
         "186.diplomacy.councils": {
-          "share": 0.0194,
-          "ms": 1.41,
+          "share": 0.0196,
+          "ms": 1.38,
           "events": 1.2,
           "decisions": 1
         },
         "186.diplomacy.spies": {
-          "share": 0.0194,
-          "ms": 1.42,
-          "events": 8.7,
+          "share": 0.0187,
+          "ms": 1.21,
+          "events": 7.2,
           "decisions": 1
         },
         "186.diplomacy.year": {
-          "share": 0.035,
-          "ms": 4.67,
-          "events": 6,
+          "share": 0.0365,
+          "ms": 4.66,
+          "events": 5.5,
           "decisions": 1
         },
         "186.money.intox": {
-          "share": 0.018,
-          "ms": 1.12,
+          "share": 0.0184,
+          "ms": 1.16,
           "events": 1,
           "decisions": 1
         },
         "186.money.labour": {
-          "share": 0.0192,
-          "ms": 1.38,
-          "events": 2.1,
+          "share": 0.0194,
+          "ms": 1.34,
+          "events": 2.5,
           "decisions": 1
         },
         "186.order.voice": {
-          "share": 0.0201,
-          "ms": 1.56,
+          "share": 0.0184,
+          "ms": 1.15,
           "events": 1,
           "decisions": 1
         },
         "187.order.votes": {
-          "share": 0.0196,
-          "ms": 1.46,
-          "events": 17.2,
-          "decisions": 17.2
+          "share": 0.0186,
+          "ms": 1.2,
+          "events": 13.5,
+          "decisions": 13.5
         },
         "187.order.year": {
-          "share": 0.0758,
-          "ms": 13.16,
-          "events": 3.7,
-          "decisions": 3.3
+          "share": 0.0763,
+          "ms": 12.33,
+          "events": 3.2,
+          "decisions": 3
         },
         "187.society.care": {
-          "share": 0.0168,
-          "ms": 0.88,
+          "share": 0.0175,
+          "ms": 0.98,
           "events": 1,
           "decisions": 1
         },
         "187.society.dress": {
-          "share": 0.016,
-          "ms": 0.71,
+          "share": 0.0164,
+          "ms": 0.78,
           "events": 1,
           "decisions": 1
         },
         "187.society.law": {
-          "share": 0.0162,
-          "ms": 0.76,
-          "events": 1.4,
-          "decisions": 1.4
+          "share": 0.016,
+          "ms": 0.7,
+          "events": 1.1,
+          "decisions": 1.1
         },
         "187.society.law.holdings": {
           "share": 0.016,
-          "ms": 0.71,
+          "ms": 0.7,
           "events": 1,
           "decisions": 1
         },
         "187.society.leisure": {
-          "share": 0.016,
-          "ms": 0.7,
+          "share": 0.0164,
+          "ms": 0.77,
           "events": 1,
           "decisions": 1
         },
         "187.society.old": {
-          "share": 0.0159,
-          "ms": 0.7,
+          "share": 0.0161,
+          "ms": 0.71,
           "events": 1,
           "decisions": 1
         },
         "187.society.provision": {
-          "share": 0.0203,
-          "ms": 1.6,
+          "share": 0.0188,
+          "ms": 1.23,
           "events": 1.4,
           "decisions": 1.4
         },
         "187.society.roles": {
-          "share": 0.0174,
-          "ms": 1.01,
+          "share": 0.018,
+          "ms": 1.07,
           "events": 1,
           "decisions": 1
         },
         "187.society.roofless": {
-          "share": 0.0331,
-          "ms": 4.27,
-          "events": 3.2,
+          "share": 0.0351,
+          "ms": 4.38,
+          "events": 2.9,
           "decisions": 1
         },
         "187.society.strain": {
-          "share": 0.0159,
-          "ms": 0.7,
+          "share": 0.0161,
+          "ms": 0.71,
           "events": 1,
           "decisions": 1
         },
         "187.society.table": {
-          "share": 0.0159,
-          "ms": 0.68,
+          "share": 0.0161,
+          "ms": 0.71,
           "events": 1,
           "decisions": 1
         },
         "187.society.unable": {
-          "share": 0.0163,
-          "ms": 0.77,
-          "events": 1.2,
-          "decisions": 1.2
-        },
-        "187.war.zheld": {
-          "share": 0.0163,
-          "ms": 0.76,
-          "events": 6.7,
+          "share": 0.0166,
+          "ms": 0.82,
+          "events": 1.5,
           "decisions": 1.5
         },
+        "187.war.zheld": {
+          "share": 0.0173,
+          "ms": 0.95,
+          "events": 7.4,
+          "decisions": 2.3
+        },
         "188.health.year": {
-          "share": 0.0192,
-          "ms": 1.38,
-          "events": 1.7,
-          "decisions": 1.7
+          "share": 0.0195,
+          "ms": 1.36,
+          "events": 1.3,
+          "decisions": 1.2
         },
         "188.health.year.strains": {
-          "share": 0.0152,
+          "share": 0.0151,
           "ms": 0.53,
-          "events": 1.1,
+          "events": 1,
           "decisions": 1
         },
         "188.health.year.taboo": {
-          "share": 0.0155,
-          "ms": 0.6,
+          "share": 0.0156,
+          "ms": 0.61,
           "events": 1,
           "decisions": 1
         },
         "188.money.coin": {
-          "share": 0.0222,
-          "ms": 2,
-          "events": 11.8,
-          "decisions": 8.9
+          "share": 0.0199,
+          "ms": 1.45,
+          "events": 4.7,
+          "decisions": 3.4
         },
         "188.money.cover": {
-          "share": 0.0207,
-          "ms": 1.69,
-          "events": 1.8,
+          "share": 0.0209,
+          "ms": 1.64,
+          "events": 1.7,
           "decisions": 1
         },
         "188.money.prohibition": {
-          "share": 0.0259,
-          "ms": 2.78,
-          "events": 3.3,
-          "decisions": 1.8
+          "share": 0.0269,
+          "ms": 2.8,
+          "events": 3.2,
+          "decisions": 1.7
         },
         "188.money.strength": {
-          "share": 0.0155,
-          "ms": 0.59,
+          "share": 0.0154,
+          "ms": 0.58,
           "events": 1,
           "decisions": 1
         },
         "188.money.trade": {
-          "share": 0.022,
-          "ms": 1.97,
-          "events": 3,
-          "decisions": 1.8
+          "share": 0.0217,
+          "ms": 1.8,
+          "events": 2.7,
+          "decisions": 1.6
         },
         "188.money.treasury": {
-          "share": 0.0286,
-          "ms": 3.34,
-          "events": 3.2,
-          "decisions": 3.2
+          "share": 0.0259,
+          "ms": 2.61,
+          "events": 2.5,
+          "decisions": 2.5
         },
         "188.order.houses": {
-          "share": 0.0255,
-          "ms": 2.69,
-          "events": 36.1,
-          "decisions": 36.1
+          "share": 0.0243,
+          "ms": 2.3,
+          "events": 29.8,
+          "decisions": 29.8
         },
         "188.order.underworld": {
-          "share": 0.0357,
-          "ms": 4.81,
-          "events": 15.3,
-          "decisions": 14.7
+          "share": 0.0311,
+          "ms": 3.6,
+          "events": 13.2,
+          "decisions": 12.8
         },
         "188.order.zgroups": {
-          "share": 0.0559,
-          "ms": 9.02,
-          "events": 98.6,
-          "decisions": 58
+          "share": 0.0448,
+          "ms": 6.25,
+          "events": 78.9,
+          "decisions": 46.5
         },
         "188.order.zzbodies": {
-          "share": 0.0236,
-          "ms": 2.3,
-          "events": 26.5,
-          "decisions": 5.6
+          "share": 0.0242,
+          "ms": 2.28,
+          "events": 21.5,
+          "decisions": 3.9
         },
         "188.order.zzzsentences": {
           "share": 0.016,
-          "ms": 0.71,
+          "ms": 0.7,
           "events": 1,
           "decisions": 1
         },
         "189.credit.year": {
           "share": 0.0186,
-          "ms": 1.25,
-          "events": 1.7,
-          "decisions": 1.7
-        },
-        "189.finance.year": {
-          "share": 0.0261,
-          "ms": 2.8,
-          "events": 1.4,
-          "decisions": 1.2
-        },
-        "189.order.charter": {
-          "share": 0.0161,
-          "ms": 0.72,
+          "ms": 1.2,
           "events": 1.1,
           "decisions": 1.1
         },
+        "189.finance.year": {
+          "share": 0.0262,
+          "ms": 2.66,
+          "events": 1.3,
+          "decisions": 1.2
+        },
+        "189.order.charter": {
+          "share": 0.016,
+          "ms": 0.7,
+          "events": 1,
+          "decisions": 1
+        },
         "189.strife.court": {
-          "share": 0.0215,
-          "ms": 1.85,
+          "share": 0.0214,
+          "ms": 1.74,
           "events": 5.9,
-          "decisions": 2.2
+          "decisions": 2.1
         },
         "189.strife.year": {
-          "share": 0.0252,
-          "ms": 2.62,
-          "events": 2.3,
+          "share": 0.0253,
+          "ms": 2.48,
+          "events": 2.4,
           "decisions": 2.3
         },
         "189.trade.capital": {
-          "share": 0.0181,
-          "ms": 1.15,
+          "share": 0.019,
+          "ms": 1.27,
           "events": 1,
           "decisions": 1
         },
         "189.trade.cartel": {
           "share": 0.0154,
-          "ms": 0.58,
+          "ms": 0.57,
           "events": 1.1,
           "decisions": 1.1
         },
         "189.trade.cycle": {
-          "share": 0.0188,
-          "ms": 1.3,
-          "events": 4.5,
-          "decisions": 4.5
+          "share": 0.0182,
+          "ms": 1.12,
+          "events": 2.3,
+          "decisions": 2.3
         },
         "189.trade.plan": {
-          "share": 0.0159,
-          "ms": 0.69,
+          "share": 0.0158,
+          "ms": 0.66,
           "events": 1,
           "decisions": 1
         },
         "189.trade.rent": {
-          "share": 0.0163,
-          "ms": 0.77,
+          "share": 0.0166,
+          "ms": 0.82,
           "events": 1,
           "decisions": 1
         },
         "189.trade.smoke": {
-          "share": 0.0155,
-          "ms": 0.6,
+          "share": 0.0156,
+          "ms": 0.61,
           "events": 1,
           "decisions": 1
         },
         "190.city.year": {
-          "share": 0.0338,
-          "ms": 4.42,
-          "events": 1.4,
+          "share": 0.0371,
+          "ms": 4.76,
+          "events": 1.5,
           "decisions": 1
         },
         "191.town.year": {
-          "share": 0.1259,
-          "ms": 23.58,
-          "events": 3.1,
+          "share": 0.1189,
+          "ms": 20.56,
+          "events": 32.7,
           "decisions": 1
         },
         "192.wild.month": {
-          "share": 0.026,
-          "ms": 2.78,
-          "events": 38.4,
-          "decisions": 18.9
+          "share": 0.0284,
+          "ms": 3.08,
+          "events": 39,
+          "decisions": 18.8
         },
         "195.design.year": {
-          "share": 0.0211,
-          "ms": 1.78,
-          "events": 4.8,
+          "share": 0.0215,
+          "ms": 1.76,
+          "events": 3.6,
           "decisions": 1
         },
         "197.people.notables": {
-          "share": 0.0225,
+          "share": 0.0231,
           "ms": 2.05,
           "events": 3.4,
-          "decisions": 1.7
+          "decisions": 1.6
         },
         "197.people.zfaith": {
-          "share": 0.0185,
-          "ms": 1.24,
-          "events": 9.5,
-          "decisions": 2.6
+          "share": 0.0187,
+          "ms": 1.21,
+          "events": 9.2,
+          "decisions": 2.7
         },
         "197.space.year": {
           "share": 0.0154,
-          "ms": 0.58,
+          "ms": 0.57,
           "events": 1,
           "decisions": 1
         },
         "198.ideas.works": {
-          "share": 0.0161,
-          "ms": 0.73,
-          "events": 2.1,
+          "share": 0.0163,
+          "ms": 0.75,
+          "events": 2.2,
           "decisions": 1
         },
         "198.ideas.year": {
-          "share": 0.0171,
-          "ms": 0.93,
-          "events": 2,
+          "share": 0.0172,
+          "ms": 0.92,
+          "events": 1.8,
           "decisions": 1.1
         },
         "198.ideas.zpilgrims": {
-          "share": 0.0155,
-          "ms": 0.6,
+          "share": 0.0154,
+          "ms": 0.58,
           "events": 1,
           "decisions": 1
         },
@@ -706,7 +706,7 @@
         },
         "199.space.contact": {
           "share": 0.0152,
-          "ms": 0.55,
+          "ms": 0.54,
           "events": 1,
           "decisions": 1
         },
@@ -724,13 +724,13 @@
         },
         "201.space.peoples": {
           "share": 0.0151,
-          "ms": 0.53,
+          "ms": 0.52,
           "events": 1,
           "decisions": 1
         },
         "202.space.lanes": {
           "share": 0.015,
-          "ms": 0.51,
+          "ms": 0.5,
           "events": 1,
           "decisions": 1
         },
@@ -747,7 +747,7 @@
           "decisions": 1
         },
         "205.space.farlife": {
-          "share": 0.0156,
+          "share": 0.0157,
           "ms": 0.63,
           "events": 1,
           "decisions": 1
@@ -778,49 +778,49 @@
         },
         "209.frontier.orbital": {
           "share": 0.015,
-          "ms": 0.51,
+          "ms": 0.5,
           "events": 1,
           "decisions": 1
         },
         "209.frontier.uplift": {
           "share": 0.0151,
-          "ms": 0.52,
+          "ms": 0.51,
           "events": 1,
           "decisions": 1
         },
         "209.frontier.written": {
-          "share": 0.0151,
-          "ms": 0.52,
+          "share": 0.015,
+          "ms": 0.51,
           "events": 1,
           "decisions": 1
         },
         "880.lessons.year": {
-          "share": 0.0244,
-          "ms": 2.46,
-          "events": 5.7,
+          "share": 0.0242,
+          "ms": 2.28,
+          "events": 4.9,
           "decisions": 1
         },
         "890.economy.ledger": {
-          "share": 0.0261,
-          "ms": 2.82,
+          "share": 0.0263,
+          "ms": 2.69,
           "events": 1,
           "decisions": 1
         },
         "900.population.ledger": {
-          "share": 0.0202,
-          "ms": 1.58,
+          "share": 0.0205,
+          "ms": 1.57,
           "events": 1,
           "decisions": 1
         },
         "990.history.compact": {
-          "share": 0.0295,
-          "ms": 3.51,
+          "share": 0.0281,
+          "ms": 3.03,
           "events": 1,
           "decisions": 1
         },
         "999.checkpoint": {
-          "share": 0.0744,
-          "ms": 12.87,
+          "share": 0.0911,
+          "ms": 15.19,
           "events": 1,
           "decisions": 1
         }
@@ -831,38 +831,38 @@
         "acts.great": 2070,
         "acts.persons": 2059,
         "acts.switches": 2059,
-        "acts.wild": 24529,
-        "belief.faiths": 38701,
-        "belief.heads": 8510,
-        "belief.missions": 4482,
-        "belief.taboos": 5107,
-        "belief.temples": 7484,
-        "city.quarters": 75852,
+        "acts.wild": 24500,
+        "belief.faiths": 37066,
+        "belief.heads": 8429,
+        "belief.missions": 4501,
+        "belief.taboos": 5794,
+        "belief.temples": 7151,
+        "city.quarters": 75142,
         "climate.air": 10266,
         "commands.log": 2075,
-        "court.states": 78836,
-        "credit.houses": 9919,
-        "culture.abroad": 5203,
-        "culture.art": 16172,
-        "culture.folk": 13090,
-        "culture.languages": 15607,
-        "culture.ways": 140197,
-        "design.designs": 68044,
-        "diplomacy.councils": 19414,
-        "diplomacy.honour": 6522,
-        "diplomacy.relations": 177247,
-        "ecology.droving": 2689,
-        "ecology.ground": 32102,
-        "ecology.herds": 18641,
-        "ecology.lands": 74411,
-        "ecology.seas": 3953,
+        "court.states": 66809,
+        "credit.houses": 12040,
+        "culture.abroad": 5171,
+        "culture.art": 16052,
+        "culture.folk": 13052,
+        "culture.languages": 15628,
+        "culture.ways": 140119,
+        "design.designs": 62071,
+        "diplomacy.councils": 20527,
+        "diplomacy.honour": 6268,
+        "diplomacy.relations": 157404,
+        "ecology.droving": 2718,
+        "ecology.ground": 32101,
+        "ecology.herds": 17947,
+        "ecology.lands": 74656,
+        "ecology.seas": 2084,
         "ecology.stands": 3928,
-        "ecology.woods": 48188,
+        "ecology.woods": 48163,
         "economy.canals": 2072,
-        "economy.energy": 38473,
-        "economy.lodes": 4699,
-        "economy.markets": 1766881,
-        "finance.realms": 36611,
+        "economy.energy": 38040,
+        "economy.lodes": 4586,
+        "economy.markets": 1771150,
+        "finance.realms": 25723,
         "frontier.galactic": 2146,
         "frontier.impacts": 2190,
         "frontier.minds": 2104,
@@ -871,88 +871,88 @@
         "frontier.weather": 2208,
         "frontier.written": 2059,
         "hand.window": 2076,
-        "health.sickness": 15498,
-        "health.strains": 4331,
-        "history.decisions": 2198671,
-        "history.events": 5546257,
-        "ideas.pilgrims": 2664,
-        "ideas.schools": 20887,
-        "ideas.works": 48311,
-        "life.crops": 20512,
-        "life.diet": 14825,
-        "life.exchange": 14468,
-        "life.lineage": 15229,
-        "lore.academies": 14165,
-        "lore.known": 130841,
-        "lore.lessons": 86941,
-        "lore.letters": 4468,
-        "lore.lost": 9031,
-        "lore.materials": 22493,
-        "lore.rights": 6410,
-        "money.bind": 12968,
-        "money.coin": 9619,
-        "money.contraband": 16256,
-        "money.cover": 22340,
-        "money.goods": 46940,
-        "money.intox": 39617,
-        "money.intoxkinds": 14399,
-        "money.labour": 13864,
-        "money.potency": 3959,
-        "money.prohibition": 17455,
-        "money.shares": 19790,
-        "money.smuggling": 5509,
-        "money.tariffs": 7849,
-        "money.treasury": 27274,
+        "health.sickness": 12752,
+        "health.strains": 4091,
+        "history.decisions": 2029600,
+        "history.events": 5108310,
+        "ideas.pilgrims": 2668,
+        "ideas.schools": 18902,
+        "ideas.works": 47606,
+        "life.crops": 20533,
+        "life.diet": 14750,
+        "life.exchange": 14454,
+        "life.lineage": 15205,
+        "lore.academies": 13531,
+        "lore.known": 119759,
+        "lore.lessons": 82459,
+        "lore.letters": 4381,
+        "lore.lost": 16513,
+        "lore.materials": 22602,
+        "lore.rights": 6082,
+        "money.bind": 12745,
+        "money.coin": 7996,
+        "money.contraband": 14279,
+        "money.cover": 22038,
+        "money.goods": 46975,
+        "money.intox": 39611,
+        "money.intoxkinds": 12691,
+        "money.labour": 13826,
+        "money.potency": 3623,
+        "money.prohibition": 15122,
+        "money.shares": 19430,
+        "money.smuggling": 5027,
+        "money.tariffs": 7066,
+        "money.treasury": 23276,
         "observer.ledger": 2170,
-        "order.bodies": 231254,
-        "order.bodylands": 28692,
-        "order.bonds": 173983,
-        "order.charters": 10501,
-        "order.curriculum": 4608,
-        "order.elections": 56486,
-        "order.gangs": 12720,
-        "order.grouplands": 27862,
-        "order.groups": 307698,
-        "order.houses": 93844,
-        "order.reach": 4865,
-        "order.reachlands": 11592,
-        "order.sentences": 10273,
-        "order.underworld": 120547,
-        "order.voice": 7820,
-        "order.wants": 68309,
-        "people.notables": 186121,
+        "order.bodies": 217747,
+        "order.bodylands": 29588,
+        "order.bonds": 153626,
+        "order.charters": 9402,
+        "order.curriculum": 4082,
+        "order.elections": 48576,
+        "order.gangs": 11359,
+        "order.grouplands": 27701,
+        "order.groups": 282726,
+        "order.houses": 81648,
+        "order.reach": 4498,
+        "order.reachlands": 11537,
+        "order.sentences": 7741,
+        "order.underworld": 90913,
+        "order.voice": 7115,
+        "order.wants": 59460,
+        "people.notables": 176952,
         "planet.fires": 3546,
-        "planet.floods": 4601,
-        "planet.home": 5222,
-        "planet.motion": 14142,
+        "planet.floods": 4600,
+        "planet.home": 5218,
+        "planet.motion": 14141,
         "planet.rivers": 2329,
-        "planet.storms": 3514,
-        "polity.states": 50764,
-        "population.borders": 5917,
+        "planet.storms": 3511,
+        "polity.states": 46289,
+        "population.borders": 5688,
         "population.carried": 2059,
         "population.heredity": 2059,
-        "population.history": 2451938,
+        "population.history": 2360071,
         "population.mix": 2059,
-        "population.provinces": 1013579,
-        "population.settlements": 602066,
-        "readings.commanders": 57384,
-        "readings.deaths": 398089,
+        "population.provinces": 1011817,
+        "population.settlements": 635150,
+        "readings.commanders": 55448,
+        "readings.deaths": 381385,
         "readings.far": 2855,
         "readings.places": 2185,
-        "readings.years": 307508,
-        "society.care": 18630,
-        "society.dress": 14806,
-        "society.holdings": 14063,
-        "society.law": 8017,
-        "society.leisure": 13464,
-        "society.old": 18832,
-        "society.orphans": 5534,
-        "society.provision": 5876,
-        "society.roles": 14837,
-        "society.roofless": 40063,
-        "society.strain": 16278,
-        "society.table": 17975,
-        "society.unable": 13198,
+        "readings.years": 287752,
+        "society.care": 18674,
+        "society.dress": 14743,
+        "society.holdings": 13847,
+        "society.law": 7226,
+        "society.leisure": 13446,
+        "society.old": 18668,
+        "society.orphans": 5263,
+        "society.provision": 5389,
+        "society.roles": 14790,
+        "society.roofless": 40104,
+        "society.strain": 16142,
+        "society.table": 17856,
+        "society.unable": 13144,
         "space.contact": 2059,
         "space.farlife": 3865,
         "space.farreigns": 2059,
@@ -964,33 +964,33 @@
         "space.stars": 2059,
         "space.starwars": 2059,
         "space.trade": 2142,
-        "strife.realms": 24143,
-        "ties.spies": 3559,
+        "strife.realms": 23614,
+        "ties.spies": 3368,
         "town.asks": 2059,
-        "town.fabric": 1443136,
+        "town.fabric": 1572664,
         "town.managed": 2059,
-        "town.urban": 8989,
+        "town.urban": 9922,
         "trade.capital": 2110,
-        "trade.cartel": 2344,
-        "trade.cycle": 9756,
-        "trade.demand": 17766,
+        "trade.cartel": 2346,
+        "trade.cycle": 8645,
+        "trade.demand": 17718,
         "trade.exchange": 2110,
-        "trade.plan": 5454,
-        "trade.rent": 13762,
+        "trade.plan": 5042,
+        "trade.rent": 13643,
         "trade.smoke": 2110,
-        "war.arming": 20100,
-        "war.arms": 4340,
-        "war.bonds": 3337,
+        "war.arming": 17417,
+        "war.arms": 4120,
+        "war.bonds": 3317,
         "war.fire": 2165,
-        "war.fleets": 10337,
+        "war.fleets": 8564,
         "war.godhosts": 2059,
-        "war.held": 12428,
-        "war.navy": 7561,
-        "war.occupation": 3714,
+        "war.held": 13421,
+        "war.navy": 5675,
+        "war.occupation": 3619,
         "war.shelter": 2110,
-        "war.sieges": 2120,
-        "war.ties": 12098,
-        "war.wars": 521774
+        "war.sieges": 2110,
+        "war.ties": 10700,
+        "war.wars": 548549
       }
     },
     {
@@ -1001,26 +1001,26 @@
       "window": 100,
       "world": {
         "lands": 147,
-        "realms": 43,
-        "towns": 5932,
-        "people": 10808355
+        "realms": 36,
+        "towns": 5947,
+        "people": 13728306
       },
       "totals": {
-        "yearMs": 76,
-        "p99Ms": 137,
-        "saveBytes": 7736609,
-        "heapBytes": 229862420
+        "yearMs": 66,
+        "p99Ms": 147,
+        "saveBytes": 7139391,
+        "heapBytes": 204284170
       },
       "systems": {
         "095.population.food": {
-          "share": 0.1046,
-          "ms": 6.11,
+          "share": 0.0966,
+          "ms": 4.92,
           "events": 1.4,
           "decisions": 1
         },
         "100.population.vital": {
-          "share": 0.0558,
-          "ms": 3.05,
+          "share": 0.059,
+          "ms": 2.88,
           "events": 1,
           "decisions": 1
         },
@@ -1031,130 +1031,130 @@
           "decisions": 1
         },
         "105.weather.rain": {
-          "share": 0.017,
-          "ms": 0.62,
+          "share": 0.0174,
+          "ms": 0.63,
           "events": 24.6,
           "decisions": 1
         },
         "106.planet.floods": {
-          "share": 0.0174,
-          "ms": 0.65,
+          "share": 0.0179,
+          "ms": 0.66,
           "events": 8.2,
           "decisions": 1
         },
         "107.planet.storms": {
-          "share": 0.0153,
+          "share": 0.0155,
           "ms": 0.52,
           "events": 1.2,
           "decisions": 1
         },
         "110.population.age": {
-          "share": 0.0373,
-          "ms": 1.89,
+          "share": 0.0399,
+          "ms": 1.85,
           "events": 1,
           "decisions": 1
         },
         "115.ecology.year": {
-          "share": 0.0182,
-          "ms": 0.7,
+          "share": 0.0196,
+          "ms": 0.75,
           "events": 1,
           "decisions": 1
         },
         "115.ecology.zseas": {
           "share": 0.0153,
-          "ms": 0.52,
+          "ms": 0.51,
           "events": 1,
           "decisions": 1
         },
         "116.woods.year": {
-          "share": 0.0172,
+          "share": 0.0175,
           "ms": 0.64,
           "events": 1,
           "decisions": 1
         },
         "117.herds.year": {
-          "share": 0.0174,
+          "share": 0.0177,
           "ms": 0.65,
           "events": 1.1,
           "decisions": 1
         },
         "117.herds.year.droving": {
-          "share": 0.0157,
+          "share": 0.0158,
           "ms": 0.55,
           "events": 1,
           "decisions": 1
         },
         "118.ground.year": {
-          "share": 0.0193,
-          "ms": 0.77,
+          "share": 0.0201,
+          "ms": 0.78,
           "events": 1,
           "decisions": 1
         },
         "119.life.lineage": {
-          "share": 0.0159,
-          "ms": 0.55,
-          "events": 1,
-          "decisions": 1
-        },
-        "120.population.work": {
-          "share": 0.059,
-          "ms": 3.25,
-          "events": 1,
-          "decisions": 1
-        },
-        "121.life.diet": {
-          "share": 0.019,
-          "ms": 0.75,
-          "events": 1.3,
-          "decisions": 1
-        },
-        "125.economy.year": {
-          "share": 0.1324,
-          "ms": 7.85,
-          "events": 4.1,
-          "decisions": 1.7
-        },
-        "126.climate.air": {
-          "share": 0.0169,
-          "ms": 0.62,
-          "events": 1,
-          "decisions": 1
-        },
-        "127.economy.canals": {
-          "share": 0.0153,
-          "ms": 0.52,
-          "events": 1,
-          "decisions": 1
-        },
-        "127.lodes.year": {
-          "share": 0.0156,
-          "ms": 0.54,
-          "events": 1,
-          "decisions": 1
-        },
-        "128.planet.motion": {
-          "share": 0.018,
-          "ms": 0.69,
-          "events": 1,
-          "decisions": 1
-        },
-        "129.planet.fires": {
-          "share": 0.0156,
-          "ms": 0.53,
-          "events": 1.1,
-          "decisions": 1
-        },
-        "129.population.borders": {
           "share": 0.016,
           "ms": 0.56,
           "events": 1,
           "decisions": 1
         },
+        "120.population.work": {
+          "share": 0.0613,
+          "ms": 3.01,
+          "events": 1,
+          "decisions": 1
+        },
+        "121.life.diet": {
+          "share": 0.0197,
+          "ms": 0.76,
+          "events": 1.2,
+          "decisions": 1
+        },
+        "125.economy.year": {
+          "share": 0.1414,
+          "ms": 7.35,
+          "events": 3.7,
+          "decisions": 1.7
+        },
+        "126.climate.air": {
+          "share": 0.0174,
+          "ms": 0.63,
+          "events": 1,
+          "decisions": 1
+        },
+        "127.economy.canals": {
+          "share": 0.0154,
+          "ms": 0.52,
+          "events": 1,
+          "decisions": 1
+        },
+        "127.lodes.year": {
+          "share": 0.0158,
+          "ms": 0.55,
+          "events": 1,
+          "decisions": 1
+        },
+        "128.planet.motion": {
+          "share": 0.0185,
+          "ms": 0.69,
+          "events": 1,
+          "decisions": 1
+        },
+        "129.planet.fires": {
+          "share": 0.0154,
+          "ms": 0.52,
+          "events": 1.1,
+          "decisions": 1
+        },
+        "129.population.borders": {
+          "share": 0.0161,
+          "ms": 0.56,
+          "events": 1,
+          "decisions": 1
+        },
         "130.population.migrate": {
-          "share": 0.0276,
-          "ms": 1.29,
-          "events": 18.1,
-          "decisions": 18
+          "share": 0.0278,
+          "ms": 1.19,
+          "events": 17.2,
+          "decisions": 17.2
         },
         "135.population.mix": {
           "share": 0.015,
@@ -1169,94 +1169,94 @@
           "decisions": 1
         },
         "140.population.settle": {
-          "share": 0.0324,
-          "ms": 1.59,
-          "events": 2.3,
-          "decisions": 2.3
+          "share": 0.0337,
+          "ms": 1.51,
+          "events": 2.2,
+          "decisions": 2.2
         },
         "141.population.urban": {
-          "share": 0.0156,
+          "share": 0.0157,
           "ms": 0.54,
           "events": 1,
           "decisions": 1
         },
         "150.knowledge.cultivation": {
-          "share": 0.0153,
+          "share": 0.0154,
           "ms": 0.52,
           "events": 1.1,
           "decisions": 1
         },
         "151.life.crops": {
-          "share": 0.0163,
+          "share": 0.0166,
           "ms": 0.58,
-          "events": 1.1,
+          "events": 1,
           "decisions": 1
         },
         "152.life.exchange": {
-          "share": 0.0159,
+          "share": 0.016,
           "ms": 0.56,
           "events": 1.1,
           "decisions": 1
         },
         "155.knowledge.metal": {
-          "share": 0.0153,
+          "share": 0.0154,
           "ms": 0.52,
           "events": 1,
           "decisions": 1
         },
         "156.lore.letters": {
-          "share": 0.0159,
-          "ms": 0.56,
+          "share": 0.0163,
+          "ms": 0.57,
           "events": 1,
           "decisions": 1
         },
         "157.lore.academies": {
-          "share": 0.016,
-          "ms": 0.56,
+          "share": 0.0159,
+          "ms": 0.55,
           "events": 1,
           "decisions": 1
         },
         "157.lore.rights": {
           "share": 0.0157,
-          "ms": 0.55,
-          "events": 1.2,
+          "ms": 0.54,
+          "events": 1.1,
           "decisions": 1
         },
         "157.lore.year": {
-          "share": 0.0987,
-          "ms": 5.74,
-          "events": 17.3,
+          "share": 0.1088,
+          "ms": 5.58,
+          "events": 18.2,
           "decisions": 1.9
         },
         "158.lore.lost": {
-          "share": 0.0163,
+          "share": 0.0165,
           "ms": 0.58,
           "events": 1,
           "decisions": 1
         },
         "158.lore.materials": {
-          "share": 0.0183,
-          "ms": 0.71,
-          "events": 3.7,
+          "share": 0.0196,
+          "ms": 0.75,
+          "events": 4.9,
           "decisions": 1
         },
         "160.culture.ways": {
-          "share": 0.0247,
-          "ms": 1.11,
+          "share": 0.0273,
+          "ms": 1.16,
           "events": 1,
           "decisions": 1
         },
         "162.culture.languages": {
-          "share": 0.025,
-          "ms": 1.12,
+          "share": 0.0262,
+          "ms": 1.11,
           "events": 1.4,
           "decisions": 1
         },
         "163.culture.abroad": {
-          "share": 0.0161,
-          "ms": 0.57,
-          "events": 1.9,
-          "decisions": 1.3
+          "share": 0.0162,
+          "ms": 0.56,
+          "events": 1.5,
+          "decisions": 1.2
         },
         "168.acts.fortunes": {
           "share": 0.015,
@@ -1277,202 +1277,202 @@
           "decisions": 1
         },
         "170.polity.year": {
-          "share": 0.0292,
+          "share": 0.0315,
           "ms": 1.39,
-          "events": 8.2,
-          "decisions": 5.1
+          "events": 5,
+          "decisions": 2.9
         },
         "175.belief.year": {
-          "share": 0.0232,
-          "ms": 1.01,
-          "events": 8.4,
-          "decisions": 5.3
+          "share": 0.0257,
+          "ms": 1.08,
+          "events": 9.2,
+          "decisions": 5.8
         },
         "176.belief.temples": {
-          "share": 0.0176,
-          "ms": 0.66,
+          "share": 0.0178,
+          "ms": 0.65,
           "events": 1,
           "decisions": 1
         },
         "177.culture.folk": {
-          "share": 0.0166,
+          "share": 0.0168,
           "ms": 0.6,
           "events": 1,
           "decisions": 1
         },
         "178.culture.art": {
-          "share": 0.0156,
-          "ms": 0.54,
+          "share": 0.0159,
+          "ms": 0.55,
           "events": 1,
           "decisions": 1
         },
         "184.war.arming": {
-          "share": 0.031,
-          "ms": 1.5,
-          "events": 2.1,
+          "share": 0.0256,
+          "ms": 1.07,
+          "events": 1.5,
           "decisions": 1
         },
         "184.war.navy": {
-          "share": 0.0201,
-          "ms": 0.82,
-          "events": 1.9,
+          "share": 0.02,
+          "ms": 0.77,
+          "events": 1.8,
           "decisions": 1
         },
         "184.war.zfleets": {
-          "share": 0.0159,
-          "ms": 0.56,
-          "events": 1.4,
+          "share": 0.0154,
+          "ms": 0.52,
+          "events": 1.1,
           "decisions": 1
         },
         "185.war.year": {
-          "share": 0.0718,
-          "ms": 4.06,
-          "events": 15.1,
-          "decisions": 3.3
+          "share": 0.0516,
+          "ms": 2.48,
+          "events": 8.3,
+          "decisions": 2.4
         },
         "185.war.zoccupied": {
-          "share": 0.016,
-          "ms": 0.56,
-          "events": 2,
+          "share": 0.0165,
+          "ms": 0.58,
+          "events": 2.3,
           "decisions": 1
         },
         "185.war.zsieges": {
-          "share": 0.015,
+          "share": 0.0151,
           "ms": 0.5,
           "events": 1,
           "decisions": 1
         },
         "186.diplomacy.councils": {
-          "share": 0.0193,
-          "ms": 0.77,
-          "events": 1,
+          "share": 0.0189,
+          "ms": 0.71,
+          "events": 1.1,
           "decisions": 1
         },
         "186.diplomacy.spies": {
-          "share": 0.0176,
-          "ms": 0.66,
-          "events": 2.5,
+          "share": 0.0169,
+          "ms": 0.61,
+          "events": 1.8,
           "decisions": 1
         },
         "186.diplomacy.year": {
-          "share": 0.0316,
-          "ms": 1.54,
-          "events": 1.9,
+          "share": 0.0287,
+          "ms": 1.24,
+          "events": 1.6,
           "decisions": 1
         },
         "186.money.intox": {
-          "share": 0.0177,
-          "ms": 0.67,
+          "share": 0.0185,
+          "ms": 0.69,
           "events": 1,
           "decisions": 1
         },
         "186.money.labour": {
-          "share": 0.0182,
-          "ms": 0.7,
-          "events": 1.3,
+          "share": 0.0191,
+          "ms": 0.72,
+          "events": 1.1,
           "decisions": 1
         },
         "186.order.voice": {
-          "share": 0.0198,
-          "ms": 0.8,
+          "share": 0.0181,
+          "ms": 0.67,
           "events": 1,
           "decisions": 1
         },
         "187.order.votes": {
-          "share": 0.0183,
-          "ms": 0.71,
-          "events": 3.7,
-          "decisions": 3.7
+          "share": 0.0177,
+          "ms": 0.64,
+          "events": 2.7,
+          "decisions": 2.7
         },
         "187.order.year": {
-          "share": 0.0696,
-          "ms": 3.91,
-          "events": 1.7,
+          "share": 0.0638,
+          "ms": 3.14,
+          "events": 1.8,
           "decisions": 1.6
         },
         "187.society.care": {
-          "share": 0.0166,
-          "ms": 0.6,
+          "share": 0.0174,
+          "ms": 0.63,
           "events": 1,
           "decisions": 1
         },
         "187.society.dress": {
-          "share": 0.0157,
-          "ms": 0.55,
+          "share": 0.016,
+          "ms": 0.56,
           "events": 1,
           "decisions": 1
         },
         "187.society.law": {
-          "share": 0.0161,
-          "ms": 0.57,
+          "share": 0.0159,
+          "ms": 0.55,
           "events": 1,
           "decisions": 1
         },
         "187.society.law.holdings": {
-          "share": 0.0161,
+          "share": 0.0163,
           "ms": 0.57,
           "events": 1,
           "decisions": 1
         },
         "187.society.leisure": {
-          "share": 0.0158,
-          "ms": 0.55,
+          "share": 0.0161,
+          "ms": 0.56,
           "events": 1,
           "decisions": 1
         },
         "187.society.old": {
-          "share": 0.0157,
-          "ms": 0.55,
+          "share": 0.0163,
+          "ms": 0.57,
           "events": 1,
           "decisions": 1
         },
         "187.society.provision": {
-          "share": 0.0206,
-          "ms": 0.85,
-          "events": 1,
-          "decisions": 1
-        },
-        "187.society.roles": {
-          "share": 0.0174,
+          "share": 0.0178,
           "ms": 0.65,
           "events": 1,
           "decisions": 1
         },
+        "187.society.roles": {
+          "share": 0.018,
+          "ms": 0.66,
+          "events": 1,
+          "decisions": 1
+        },
         "187.society.roofless": {
-          "share": 0.033,
-          "ms": 1.63,
-          "events": 2,
+          "share": 0.034,
+          "ms": 1.53,
+          "events": 1.9,
           "decisions": 1
         },
         "187.society.strain": {
-          "share": 0.0159,
+          "share": 0.016,
           "ms": 0.56,
           "events": 1,
           "decisions": 1
         },
         "187.society.table": {
-          "share": 0.0158,
+          "share": 0.016,
           "ms": 0.55,
           "events": 1,
           "decisions": 1
         },
         "187.society.unable": {
-          "share": 0.0162,
-          "ms": 0.58,
-          "events": 1.1,
-          "decisions": 1.1
+          "share": 0.0163,
+          "ms": 0.57,
+          "events": 1,
+          "decisions": 1
         },
         "187.war.zheld": {
           "share": 0.0177,
-          "ms": 0.67,
-          "events": 4.9,
-          "decisions": 1.6
+          "ms": 0.65,
+          "events": 3,
+          "decisions": 1.2
         },
         "188.health.year": {
-          "share": 0.0205,
-          "ms": 0.84,
-          "events": 2.3,
-          "decisions": 2.3
+          "share": 0.0221,
+          "ms": 0.88,
+          "events": 2.4,
+          "decisions": 2.4
         },
         "188.health.year.strains": {
           "share": 0.0154,
@@ -1481,124 +1481,124 @@
           "decisions": 1
         },
         "188.health.year.taboo": {
-          "share": 0.0158,
-          "ms": 0.55,
+          "share": 0.0157,
+          "ms": 0.54,
           "events": 1,
           "decisions": 1
         },
         "188.money.coin": {
-          "share": 0.0204,
-          "ms": 0.84,
-          "events": 1.3,
-          "decisions": 1.2
+          "share": 0.0185,
+          "ms": 0.69,
+          "events": 2.1,
+          "decisions": 1.7
         },
         "188.money.cover": {
-          "share": 0.0197,
-          "ms": 0.79,
-          "events": 1.1,
+          "share": 0.019,
+          "ms": 0.72,
+          "events": 1.2,
           "decisions": 1
         },
         "188.money.prohibition": {
-          "share": 0.024,
-          "ms": 1.07,
-          "events": 1.4,
-          "decisions": 1
+          "share": 0.0243,
+          "ms": 1,
+          "events": 1.3,
+          "decisions": 1.1
         },
         "188.money.strength": {
-          "share": 0.0154,
-          "ms": 0.53,
+          "share": 0.0153,
+          "ms": 0.52,
           "events": 1,
           "decisions": 1
         },
         "188.money.trade": {
-          "share": 0.0211,
-          "ms": 0.88,
-          "events": 1.6,
+          "share": 0.0207,
+          "ms": 0.81,
+          "events": 1.4,
           "decisions": 1.2
         },
         "188.money.treasury": {
-          "share": 0.0269,
-          "ms": 1.24,
-          "events": 1.4,
-          "decisions": 1.4
+          "share": 0.0253,
+          "ms": 1.06,
+          "events": 1.5,
+          "decisions": 1.5
         },
         "188.order.houses": {
-          "share": 0.0262,
-          "ms": 1.2,
-          "events": 10.3,
-          "decisions": 10.3
+          "share": 0.0222,
+          "ms": 0.89,
+          "events": 7.4,
+          "decisions": 7.4
         },
         "188.order.underworld": {
-          "share": 0.0446,
-          "ms": 2.35,
-          "events": 6.6,
-          "decisions": 6.1
+          "share": 0.0372,
+          "ms": 1.7,
+          "events": 4.9,
+          "decisions": 4.5
         },
         "188.order.zgroups": {
-          "share": 0.055,
-          "ms": 3,
-          "events": 28.1,
-          "decisions": 14.3
+          "share": 0.0394,
+          "ms": 1.82,
+          "events": 16.4,
+          "decisions": 7.9
         },
         "188.order.zzbodies": {
-          "share": 0.0245,
-          "ms": 1.09,
-          "events": 7.8,
-          "decisions": 1.9
+          "share": 0.0253,
+          "ms": 1.06,
+          "events": 6.2,
+          "decisions": 1.6
         },
         "188.order.zzzsentences": {
-          "share": 0.0164,
-          "ms": 0.59,
+          "share": 0.0163,
+          "ms": 0.57,
           "events": 1,
           "decisions": 1
         },
         "189.credit.year": {
-          "share": 0.0187,
-          "ms": 0.73,
+          "share": 0.0198,
+          "ms": 0.76,
           "events": 1,
           "decisions": 1
         },
         "189.finance.year": {
-          "share": 0.0224,
-          "ms": 0.96,
-          "events": 1.1,
-          "decisions": 1.1
+          "share": 0.0233,
+          "ms": 0.95,
+          "events": 1,
+          "decisions": 1
         },
         "189.order.charter": {
-          "share": 0.016,
-          "ms": 0.56,
+          "share": 0.0158,
+          "ms": 0.54,
           "events": 1,
           "decisions": 1
         },
         "189.strife.court": {
-          "share": 0.022,
-          "ms": 0.94,
-          "events": 2.8,
-          "decisions": 1.6
+          "share": 0.021,
+          "ms": 0.83,
+          "events": 2.3,
+          "decisions": 1.3
         },
         "189.strife.year": {
-          "share": 0.0229,
-          "ms": 1,
-          "events": 1.4,
-          "decisions": 1.4
+          "share": 0.0224,
+          "ms": 0.9,
+          "events": 1.6,
+          "decisions": 1.5
         },
         "189.trade.capital": {
-          "share": 0.0179,
-          "ms": 0.68,
+          "share": 0.0182,
+          "ms": 0.67,
           "events": 1,
           "decisions": 1
         },
         "189.trade.cartel": {
-          "share": 0.0155,
+          "share": 0.0156,
           "ms": 0.53,
-          "events": 1,
-          "decisions": 1
+          "events": 1.1,
+          "decisions": 1.1
         },
         "189.trade.cycle": {
-          "share": 0.018,
-          "ms": 0.69,
-          "events": 1.2,
-          "decisions": 1.2
+          "share": 0.0175,
+          "ms": 0.64,
+          "events": 1.4,
+          "decisions": 1.4
         },
         "189.trade.plan": {
           "share": 0.0157,
@@ -1607,75 +1607,75 @@
           "decisions": 1
         },
         "189.trade.rent": {
-          "share": 0.0159,
-          "ms": 0.56,
+          "share": 0.0165,
+          "ms": 0.58,
           "events": 1,
           "decisions": 1
         },
         "189.trade.smoke": {
-          "share": 0.0155,
+          "share": 0.0156,
           "ms": 0.53,
           "events": 1,
           "decisions": 1
         },
         "190.city.year": {
-          "share": 0.0262,
-          "ms": 1.2,
-          "events": 1.1,
+          "share": 0.0258,
+          "ms": 1.09,
+          "events": 1,
           "decisions": 1
         },
         "191.town.year": {
-          "share": 0.1805,
-          "ms": 10.85,
-          "events": 20.4,
+          "share": 0.1888,
+          "ms": 9.91,
+          "events": 22.3,
           "decisions": 1
         },
         "192.wild.month": {
-          "share": 0.0291,
+          "share": 0.0313,
           "ms": 1.38,
-          "events": 11,
-          "decisions": 6.8
+          "events": 11.4,
+          "decisions": 6.9
         },
         "195.design.year": {
-          "share": 0.0207,
-          "ms": 0.86,
-          "events": 2.6,
+          "share": 0.0211,
+          "ms": 0.83,
+          "events": 2.2,
           "decisions": 1
         },
         "197.people.notables": {
-          "share": 0.0253,
-          "ms": 1.14,
+          "share": 0.0265,
+          "ms": 1.12,
           "events": 3.4,
-          "decisions": 1.6
+          "decisions": 1.8
         },
         "197.people.zfaith": {
-          "share": 0.0179,
-          "ms": 0.68,
-          "events": 3.6,
-          "decisions": 1.6
+          "share": 0.0186,
+          "ms": 0.69,
+          "events": 3,
+          "decisions": 1.5
         },
         "197.space.year": {
           "share": 0.0154,
-          "ms": 0.53,
+          "ms": 0.52,
           "events": 1,
           "decisions": 1
         },
         "198.ideas.works": {
           "share": 0.0164,
-          "ms": 0.59,
-          "events": 1.6,
-          "decisions": 1
-        },
-        "198.ideas.year": {
-          "share": 0.0168,
-          "ms": 0.61,
+          "ms": 0.57,
           "events": 1.4,
           "decisions": 1
         },
+        "198.ideas.year": {
+          "share": 0.018,
+          "ms": 0.66,
+          "events": 1.2,
+          "decisions": 1
+        },
         "198.ideas.zpilgrims": {
-          "share": 0.0153,
-          "ms": 0.52,
-          "events": 1.1,
+          "share": 0.0155,
+          "ms": 0.53,
+          "events": 1.2,
           "decisions": 1
         },
         "198.space.voyage": {
@@ -1710,7 +1710,7 @@
         },
         "202.space.lanes": {
           "share": 0.0151,
-          "ms": 0.51,
+          "ms": 0.5,
           "events": 1,
           "decisions": 1
         },
@@ -1727,14 +1727,14 @@
           "decisions": 1
         },
         "205.space.farlife": {
-          "share": 0.0167,
-          "ms": 0.61,
+          "share": 0.0174,
+          "ms": 0.63,
           "events": 1,
           "decisions": 1
         },
         "206.frontier.weather": {
-          "share": 0.0152,
-          "ms": 0.51,
+          "share": 0.0153,
+          "ms": 0.52,
           "events": 1,
           "decisions": 1
         },
@@ -1770,37 +1770,37 @@
         },
         "209.frontier.written": {
           "share": 0.0151,
-          "ms": 0.51,
+          "ms": 0.5,
           "events": 1,
           "decisions": 1
         },
         "880.lessons.year": {
-          "share": 0.0223,
-          "ms": 0.96,
-          "events": 3.1,
+          "share": 0.0218,
+          "ms": 0.87,
+          "events": 2.7,
           "decisions": 1
         },
         "890.economy.ledger": {
-          "share": 0.0239,
-          "ms": 1.06,
+          "share": 0.0258,
+          "ms": 1.09,
           "events": 1,
           "decisions": 1
         },
         "900.population.ledger": {
           "share": 0.0206,
-          "ms": 0.85,
+          "ms": 0.8,
           "events": 1,
           "decisions": 1
         },
         "990.history.compact": {
-          "share": 0.0276,
-          "ms": 1.29,
+          "share": 0.0278,
+          "ms": 1.2,
           "events": 1,
           "decisions": 1
         },
         "999.checkpoint": {
-          "share": 0.0655,
-          "ms": 3.66,
+          "share": 0.0741,
+          "ms": 3.7,
           "events": 1,
           "decisions": 1
         }
@@ -1812,37 +1812,37 @@
         "acts.persons": 2059,
         "acts.switches": 2059,
         "acts.wild": 12395,
-        "belief.faiths": 11840,
-        "belief.heads": 4379,
-        "belief.missions": 2896,
-        "belief.taboos": 4480,
-        "belief.temples": 4002,
-        "city.quarters": 23314,
+        "belief.faiths": 11684,
+        "belief.heads": 4045,
+        "belief.missions": 2958,
+        "belief.taboos": 5662,
+        "belief.temples": 4362,
+        "city.quarters": 23183,
         "climate.air": 4940,
         "commands.log": 2075,
-        "court.states": 22880,
+        "court.states": 21942,
         "credit.houses": 3946,
-        "culture.abroad": 4146,
+        "culture.abroad": 3865,
         "culture.art": 6242,
-        "culture.folk": 5102,
-        "culture.languages": 8555,
-        "culture.ways": 42384,
-        "design.designs": 21806,
-        "diplomacy.councils": 6119,
-        "diplomacy.honour": 4399,
-        "diplomacy.relations": 48502,
+        "culture.folk": 5033,
+        "culture.languages": 8185,
+        "culture.ways": 42272,
+        "design.designs": 19495,
+        "diplomacy.councils": 5459,
+        "diplomacy.honour": 3716,
+        "diplomacy.relations": 29785,
         "ecology.droving": 2110,
-        "ecology.ground": 10942,
-        "ecology.herds": 9014,
-        "ecology.lands": 22699,
+        "ecology.ground": 10950,
+        "ecology.herds": 8656,
+        "ecology.lands": 22574,
         "ecology.seas": 2084,
         "ecology.stands": 2776,
-        "ecology.woods": 13084,
+        "ecology.woods": 13067,
         "economy.canals": 2072,
-        "economy.energy": 14018,
-        "economy.lodes": 3954,
-        "economy.markets": 523175,
-        "finance.realms": 6402,
+        "economy.energy": 13916,
+        "economy.lodes": 4352,
+        "economy.markets": 530362,
+        "finance.realms": 6227,
         "frontier.galactic": 2146,
         "frontier.impacts": 2190,
         "frontier.minds": 2104,
@@ -1851,88 +1851,88 @@
         "frontier.weather": 2208,
         "frontier.written": 2059,
         "hand.window": 2076,
-        "health.sickness": 14302,
-        "health.strains": 3583,
-        "history.decisions": 707345,
-        "history.events": 1923311,
-        "ideas.pilgrims": 3782,
-        "ideas.schools": 6676,
-        "ideas.works": 21138,
+        "health.sickness": 14750,
+        "health.strains": 3648,
+        "history.decisions": 621842,
+        "history.events": 1581850,
+        "ideas.pilgrims": 5010,
+        "ideas.schools": 10567,
+        "ideas.works": 17107,
         "life.crops": 7577,
-        "life.diet": 5923,
-        "life.exchange": 5748,
+        "life.diet": 5935,
+        "life.exchange": 5756,
         "life.lineage": 8026,
-        "lore.academies": 5084,
-        "lore.known": 33305,
-        "lore.lessons": 37037,
-        "lore.letters": 3360,
+        "lore.academies": 5166,
+        "lore.known": 34928,
+        "lore.lessons": 35216,
+        "lore.letters": 3403,
         "lore.lost": 2179,
-        "lore.materials": 8100,
-        "lore.rights": 3427,
-        "money.bind": 5041,
-        "money.coin": 4044,
-        "money.contraband": 5688,
-        "money.cover": 7796,
-        "money.goods": 14221,
-        "money.intox": 11617,
-        "money.intoxkinds": 5188,
-        "money.labour": 5495,
-        "money.potency": 2552,
-        "money.prohibition": 5844,
-        "money.shares": 7126,
-        "money.smuggling": 3913,
-        "money.tariffs": 3882,
-        "money.treasury": 8279,
+        "lore.materials": 8131,
+        "lore.rights": 3234,
+        "money.bind": 4931,
+        "money.coin": 3941,
+        "money.contraband": 4954,
+        "money.cover": 7638,
+        "money.goods": 14356,
+        "money.intox": 11687,
+        "money.intoxkinds": 5054,
+        "money.labour": 5484,
+        "money.potency": 2466,
+        "money.prohibition": 5323,
+        "money.shares": 7152,
+        "money.smuggling": 3587,
+        "money.tariffs": 4472,
+        "money.treasury": 7292,
         "observer.ledger": 2170,
-        "order.bodies": 124265,
-        "order.bodylands": 10426,
-        "order.bonds": 65297,
-        "order.charters": 4195,
-        "order.curriculum": 3290,
-        "order.elections": 46422,
-        "order.gangs": 6688,
-        "order.grouplands": 9072,
-        "order.groups": 117443,
-        "order.houses": 31198,
-        "order.reach": 3528,
-        "order.reachlands": 4612,
-        "order.sentences": 6072,
-        "order.underworld": 98918,
-        "order.voice": 4255,
-        "order.wants": 20694,
-        "people.notables": 128062,
-        "planet.fires": 3370,
-        "planet.floods": 3950,
+        "order.bodies": 96472,
+        "order.bodylands": 10045,
+        "order.bonds": 51977,
+        "order.charters": 3984,
+        "order.curriculum": 2917,
+        "order.elections": 35401,
+        "order.gangs": 6869,
+        "order.grouplands": 8801,
+        "order.groups": 113958,
+        "order.houses": 28040,
+        "order.reach": 3288,
+        "order.reachlands": 4578,
+        "order.sentences": 5075,
+        "order.underworld": 91764,
+        "order.voice": 3877,
+        "order.wants": 18304,
+        "people.notables": 122336,
+        "planet.fires": 3368,
+        "planet.floods": 3952,
         "planet.home": 5236,
         "planet.motion": 14108,
         "planet.rivers": 2322,
-        "planet.storms": 3517,
-        "polity.states": 18997,
-        "population.borders": 3563,
+        "planet.storms": 3514,
+        "polity.states": 16795,
+        "population.borders": 3263,
         "population.carried": 2059,
         "population.heredity": 2059,
-        "population.history": 769176,
+        "population.history": 742342,
         "population.mix": 2059,
-        "population.provinces": 277094,
-        "population.settlements": 223579,
-        "readings.commanders": 21223,
-        "readings.deaths": 350590,
+        "population.provinces": 276838,
+        "population.settlements": 224664,
+        "readings.commanders": 15594,
+        "readings.deaths": 257096,
         "readings.far": 2794,
         "readings.places": 2185,
-        "readings.years": 89399,
-        "society.care": 6799,
-        "society.dress": 5652,
-        "society.holdings": 5368,
-        "society.law": 3821,
-        "society.leisure": 5311,
-        "society.old": 6582,
-        "society.orphans": 3703,
-        "society.provision": 3966,
-        "society.roles": 5729,
-        "society.roofless": 11998,
-        "society.strain": 6024,
-        "society.table": 6613,
-        "society.unable": 5236,
+        "readings.years": 80647,
+        "society.care": 6805,
+        "society.dress": 5633,
+        "society.holdings": 5340,
+        "society.law": 3594,
+        "society.leisure": 5310,
+        "society.old": 6672,
+        "society.orphans": 3772,
+        "society.provision": 3656,
+        "society.roles": 5716,
+        "society.roofless": 12013,
+        "society.strain": 6032,
+        "society.table": 6611,
+        "society.unable": 5221,
         "space.contact": 2059,
         "space.farlife": 3784,
         "space.farreigns": 2059,
@@ -1944,33 +1944,33 @@
         "space.stars": 2059,
         "space.starwars": 2059,
         "space.trade": 2142,
-        "strife.realms": 20693,
-        "ties.spies": 2820,
+        "strife.realms": 18630,
+        "ties.spies": 2616,
         "town.asks": 2059,
-        "town.fabric": 924652,
+        "town.fabric": 1017022,
         "town.managed": 2059,
-        "town.urban": 4754,
+        "town.urban": 4780,
         "trade.capital": 2110,
-        "trade.cartel": 2752,
-        "trade.cycle": 4328,
-        "trade.demand": 6691,
+        "trade.cartel": 2726,
+        "trade.cycle": 4097,
+        "trade.demand": 6733,
         "trade.exchange": 2110,
-        "trade.plan": 4067,
-        "trade.rent": 5804,
+        "trade.plan": 3738,
+        "trade.rent": 5905,
         "trade.smoke": 2110,
-        "war.arming": 7292,
-        "war.arms": 3574,
-        "war.bonds": 3252,
+        "war.arming": 6126,
+        "war.arms": 3317,
+        "war.bonds": 3658,
         "war.fire": 2165,
-        "war.fleets": 5694,
+        "war.fleets": 5387,
         "war.godhosts": 2059,
-        "war.held": 8071,
-        "war.navy": 4104,
-        "war.occupation": 2198,
+        "war.held": 11837,
+        "war.navy": 3384,
+        "war.occupation": 2059,
         "war.shelter": 2110,
-        "war.sieges": 2123,
-        "war.ties": 12197,
-        "war.wars": 242024
+        "war.sieges": 2110,
+        "war.ties": 12672,
+        "war.wars": 211072
       }
     },
     {
@@ -1981,38 +1981,38 @@
       "window": 100,
       "world": {
         "lands": 655,
-        "realms": 473,
-        "towns": 19754,
-        "people": 15084180
+        "realms": 392,
+        "towns": 19344,
+        "people": 14281852
       },
       "totals": {
-        "yearMs": 348,
-        "p99Ms": 516,
-        "saveBytes": 22707722,
-        "heapBytes": 377043927
+        "yearMs": 317,
+        "p99Ms": 436,
+        "saveBytes": 21241751,
+        "heapBytes": 379872567
       },
       "systems": {
         "095.population.food": {
-          "share": 0.1099,
-          "ms": 27.98,
+          "share": 0.1,
+          "ms": 22.9,
           "events": 1,
           "decisions": 1
         },
         "100.population.vital": {
-          "share": 0.0528,
-          "ms": 11.46,
+          "share": 0.0544,
+          "ms": 10.87,
           "events": 1,
           "decisions": 1
         },
         "101.hand.life": {
           "share": 0.0151,
-          "ms": 0.52,
+          "ms": 0.53,
           "events": 1,
           "decisions": 1
         },
         "105.weather.rain": {
-          "share": 0.0165,
-          "ms": 0.94,
+          "share": 0.0171,
+          "ms": 1.04,
           "events": 80.2,
           "decisions": 1
         },
@@ -2029,31 +2029,31 @@
           "decisions": 1
         },
         "110.population.age": {
-          "share": 0.0381,
-          "ms": 7.2,
+          "share": 0.0401,
+          "ms": 7.12,
           "events": 1,
           "decisions": 1
         },
         "115.ecology.year": {
-          "share": 0.0181,
-          "ms": 1.41,
+          "share": 0.0195,
+          "ms": 1.68,
           "events": 1,
           "decisions": 1
         },
         "115.ecology.zseas": {
-          "share": 0.0158,
-          "ms": 0.73,
+          "share": 0.0162,
+          "ms": 0.81,
           "events": 1,
           "decisions": 1
         },
         "116.woods.year": {
-          "share": 0.0159,
-          "ms": 0.77,
+          "share": 0.0161,
+          "ms": 0.79,
           "events": 5,
           "decisions": 1
         },
         "117.herds.year": {
-          "share": 0.0157,
+          "share": 0.0158,
           "ms": 0.7,
           "events": 1,
           "decisions": 1
@@ -2065,76 +2065,76 @@
           "decisions": 1
         },
         "118.ground.year": {
-          "share": 0.0209,
-          "ms": 2.21,
+          "share": 0.0219,
+          "ms": 2.32,
           "events": 1,
           "decisions": 1
         },
         "119.life.lineage": {
-          "share": 0.0157,
-          "ms": 0.69,
+          "share": 0.0158,
+          "ms": 0.7,
           "events": 1,
           "decisions": 1
         },
         "120.population.work": {
-          "share": 0.056,
-          "ms": 12.37,
+          "share": 0.0497,
+          "ms": 9.66,
           "events": 1,
           "decisions": 1
         },
         "121.life.diet": {
-          "share": 0.0178,
-          "ms": 1.31,
+          "share": 0.0185,
+          "ms": 1.41,
           "events": 1,
           "decisions": 1
         },
         "125.economy.year": {
-          "share": 0.1103,
-          "ms": 28.11,
-          "events": 15.9,
-          "decisions": 6.4
+          "share": 0.1159,
+          "ms": 27.08,
+          "events": 17,
+          "decisions": 7.8
         },
         "126.climate.air": {
-          "share": 0.0171,
-          "ms": 1.11,
+          "share": 0.0176,
+          "ms": 1.19,
           "events": 1,
           "decisions": 1
         },
         "127.economy.canals": {
           "share": 0.0152,
-          "ms": 0.55,
+          "ms": 0.56,
           "events": 1,
           "decisions": 1
         },
         "127.lodes.year": {
-          "share": 0.0155,
-          "ms": 0.65,
-          "events": 1,
-          "decisions": 1
-        },
-        "128.planet.motion": {
           "share": 0.0156,
           "ms": 0.66,
           "events": 1,
           "decisions": 1
         },
+        "128.planet.motion": {
+          "share": 0.0156,
+          "ms": 0.65,
+          "events": 1,
+          "decisions": 1
+        },
         "129.planet.fires": {
           "share": 0.0151,
-          "ms": 0.53,
+          "ms": 0.54,
           "events": 1.2,
           "decisions": 1
         },
         "129.population.borders": {
           "share": 0.0162,
-          "ms": 0.85,
+          "ms": 0.82,
           "events": 1.1,
           "decisions": 1.1
         },
         "130.population.migrate": {
-          "share": 0.0217,
-          "ms": 2.46,
-          "events": 36.7,
-          "decisions": 36.6
+          "share": 0.0221,
+          "ms": 2.38,
+          "events": 36.1,
+          "decisions": 36.1
         },
         "135.population.mix": {
           "share": 0.015,
@@ -2149,94 +2149,94 @@
           "decisions": 1
         },
         "140.population.settle": {
-          "share": 0.0344,
-          "ms": 6.11,
-          "events": 85.6,
-          "decisions": 85.6
+          "share": 0.0364,
+          "ms": 6.13,
+          "events": 84.4,
+          "decisions": 84.4
         },
         "141.population.urban": {
-          "share": 0.0154,
-          "ms": 0.63,
+          "share": 0.0156,
+          "ms": 0.65,
           "events": 1,
           "decisions": 1
         },
         "150.knowledge.cultivation": {
-          "share": 0.0156,
-          "ms": 0.69,
+          "share": 0.0158,
+          "ms": 0.72,
           "events": 1,
           "decisions": 1
         },
         "151.life.crops": {
-          "share": 0.0162,
+          "share": 0.0164,
           "ms": 0.86,
           "events": 1,
           "decisions": 1
         },
         "152.life.exchange": {
           "share": 0.0155,
-          "ms": 0.64,
+          "ms": 0.63,
           "events": 1,
           "decisions": 1
         },
         "155.knowledge.metal": {
           "share": 0.0152,
-          "ms": 0.55,
+          "ms": 0.56,
           "events": 1.1,
           "decisions": 1
         },
         "156.lore.letters": {
-          "share": 0.0159,
-          "ms": 0.76,
+          "share": 0.0162,
+          "ms": 0.82,
           "events": 1,
           "decisions": 1
         },
         "157.lore.academies": {
-          "share": 0.0158,
-          "ms": 0.73,
+          "share": 0.016,
+          "ms": 0.76,
           "events": 1,
           "decisions": 1
         },
         "157.lore.rights": {
           "share": 0.0162,
-          "ms": 0.84,
-          "events": 2.2,
+          "ms": 0.82,
+          "events": 1.8,
           "decisions": 1
         },
         "157.lore.year": {
-          "share": 0.0565,
-          "ms": 12.52,
-          "events": 36.9,
-          "decisions": 2.7
+          "share": 0.0646,
+          "ms": 13.56,
+          "events": 37.5,
+          "decisions": 2.5
         },
         "158.lore.lost": {
-          "share": 0.0164,
-          "ms": 0.9,
+          "share": 0.0168,
+          "ms": 0.98,
           "events": 1,
           "decisions": 1
         },
         "158.lore.materials": {
-          "share": 0.0176,
-          "ms": 1.26,
+          "share": 0.0182,
+          "ms": 1.34,
           "events": 1.1,
           "decisions": 1
         },
         "160.culture.ways": {
-          "share": 0.0252,
-          "ms": 3.46,
+          "share": 0.0274,
+          "ms": 3.77,
           "events": 1.1,
           "decisions": 1
         },
         "162.culture.languages": {
-          "share": 0.0228,
-          "ms": 2.77,
-          "events": 1.9,
-          "decisions": 1.2
+          "share": 0.0236,
+          "ms": 2.76,
+          "events": 2.6,
+          "decisions": 1.3
         },
         "163.culture.abroad": {
           "share": 0.0155,
           "ms": 0.64,
-          "events": 3.9,
-          "decisions": 2
+          "events": 3.1,
+          "decisions": 1.7
         },
         "168.acts.fortunes": {
           "share": 0.015,
@@ -2257,45 +2257,45 @@
           "decisions": 1
         },
         "170.polity.year": {
-          "share": 0.0335,
-          "ms": 5.85,
-          "events": 91.1,
-          "decisions": 36.3
+          "share": 0.0359,
+          "ms": 6.02,
+          "events": 75.1,
+          "decisions": 30.2
         },
         "175.belief.year": {
-          "share": 0.022,
-          "ms": 2.53,
-          "events": 32.6,
-          "decisions": 19.5
+          "share": 0.0228,
+          "ms": 2.57,
+          "events": 32.5,
+          "decisions": 20.2
         },
         "176.belief.temples": {
-          "share": 0.0179,
-          "ms": 1.33,
+          "share": 0.0184,
+          "ms": 1.39,
           "events": 1,
           "decisions": 1
         },
         "177.culture.folk": {
-          "share": 0.0165,
-          "ms": 0.93,
+          "share": 0.0168,
+          "ms": 0.97,
           "events": 1,
           "decisions": 1
         },
         "178.culture.art": {
-          "share": 0.0155,
-          "ms": 0.65,
+          "share": 0.0156,
+          "ms": 0.67,
           "events": 1,
           "decisions": 1
         },
         "184.war.arming": {
-          "share": 0.0374,
-          "ms": 6.99,
-          "events": 9.3,
+          "share": 0.0296,
+          "ms": 4.35,
+          "events": 7.4,
           "decisions": 1
         },
         "184.war.navy": {
-          "share": 0.0173,
-          "ms": 1.18,
-          "events": 1.6,
+          "share": 0.0174,
+          "ms": 1.14,
+          "events": 1.7,
           "decisions": 1
         },
         "184.war.zfleets": {
@@ -2306,14 +2306,14 @@
         },
         "185.war.year": {
           "share": 0.059,
-          "ms": 13.25,
-          "events": 84.7,
-          "decisions": 15
+          "ms": 12.09,
+          "events": 78,
+          "decisions": 14.2
         },
         "185.war.zoccupied": {
-          "share": 0.0155,
-          "ms": 0.63,
-          "events": 3.1,
+          "share": 0.0158,
+          "ms": 0.7,
+          "events": 4.8,
           "decisions": 1
         },
         "185.war.zsieges": {
@@ -2323,134 +2323,134 @@
           "decisions": 1
         },
         "186.diplomacy.councils": {
-          "share": 0.0222,
-          "ms": 2.58,
-          "events": 1.3,
+          "share": 0.0212,
+          "ms": 2.13,
+          "events": 1.1,
           "decisions": 1
         },
         "186.diplomacy.spies": {
-          "share": 0.0192,
-          "ms": 1.71,
-          "events": 10.1,
+          "share": 0.0197,
+          "ms": 1.74,
+          "events": 10.6,
           "decisions": 1
         },
         "186.diplomacy.year": {
-          "share": 0.0404,
-          "ms": 7.85,
-          "events": 16.2,
+          "share": 0.0403,
+          "ms": 7.18,
+          "events": 10,
           "decisions": 1
         },
         "186.money.intox": {
-          "share": 0.0176,
-          "ms": 1.26,
+          "share": 0.018,
+          "ms": 1.3,
           "events": 1,
           "decisions": 1
         },
         "186.money.labour": {
-          "share": 0.0189,
-          "ms": 1.63,
-          "events": 4.7,
+          "share": 0.0192,
+          "ms": 1.6,
+          "events": 4.6,
           "decisions": 1
         },
         "186.order.voice": {
-          "share": 0.0221,
-          "ms": 2.56,
+          "share": 0.02,
+          "ms": 1.83,
           "events": 1,
           "decisions": 1
         },
         "187.order.votes": {
-          "share": 0.0165,
-          "ms": 0.93,
-          "events": 7.3,
-          "decisions": 7.3
+          "share": 0.0164,
+          "ms": 0.86,
+          "events": 5.2,
+          "decisions": 5.2
         },
         "187.order.year": {
-          "share": 0.1107,
-          "ms": 28.22,
-          "events": 4.6,
-          "decisions": 3.8
+          "share": 0.1043,
+          "ms": 24.04,
+          "events": 4.3,
+          "decisions": 3.7
         },
         "187.society.care": {
-          "share": 0.0167,
-          "ms": 1,
+          "share": 0.0173,
+          "ms": 1.12,
           "events": 1,
           "decisions": 1
         },
         "187.society.dress": {
-          "share": 0.0159,
-          "ms": 0.77,
+          "share": 0.0164,
+          "ms": 0.86,
           "events": 1,
           "decisions": 1
         },
         "187.society.law": {
-          "share": 0.0166,
-          "ms": 0.97,
+          "share": 0.0165,
+          "ms": 0.9,
           "events": 1,
           "decisions": 1
         },
         "187.society.law.holdings": {
           "share": 0.0161,
-          "ms": 0.82,
+          "ms": 0.79,
           "events": 1,
           "decisions": 1
         },
         "187.society.leisure": {
-          "share": 0.0159,
-          "ms": 0.76,
+          "share": 0.0162,
+          "ms": 0.81,
           "events": 1,
           "decisions": 1
         },
         "187.society.old": {
-          "share": 0.0159,
+          "share": 0.016,
           "ms": 0.77,
           "events": 1,
           "decisions": 1
         },
         "187.society.provision": {
-          "share": 0.0204,
-          "ms": 2.06,
-          "events": 1,
-          "decisions": 1
+          "share": 0.0195,
+          "ms": 1.69,
+          "events": 1.2,
+          "decisions": 1.2
         },
         "187.society.roles": {
-          "share": 0.0172,
-          "ms": 1.13,
+          "share": 0.0176,
+          "ms": 1.18,
           "events": 1,
           "decisions": 1
         },
         "187.society.roofless": {
-          "share": 0.0255,
-          "ms": 3.53,
+          "share": 0.0256,
+          "ms": 3.3,
           "events": 1,
           "decisions": 1
         },
         "187.society.strain": {
-          "share": 0.016,
+          "share": 0.0161,
           "ms": 0.8,
           "events": 1,
           "decisions": 1
         },
         "187.society.table": {
           "share": 0.0158,
-          "ms": 0.74,
+          "ms": 0.72,
           "events": 1,
           "decisions": 1
         },
         "187.society.unable": {
-          "share": 0.016,
-          "ms": 0.78,
-          "events": 1.1,
-          "decisions": 1.1
+          "share": 0.0162,
+          "ms": 0.81,
+          "events": 1.2,
+          "decisions": 1.2
         },
         "187.war.zheld": {
-          "share": 0.0166,
-          "ms": 0.97,
-          "events": 15.1,
-          "decisions": 3.7
+          "share": 0.0174,
+          "ms": 1.12,
+          "events": 14.4,
+          "decisions": 4
         },
         "188.health.year": {
-          "share": 0.017,
-          "ms": 1.07,
+          "share": 0.0173,
+          "ms": 1.11,
           "events": 1,
           "decisions": 1
         },
@@ -2467,194 +2467,194 @@
           "decisions": 1
         },
         "188.money.coin": {
-          "share": 0.0234,
-          "ms": 2.95,
-          "events": 23.8,
-          "decisions": 17.1
+          "share": 0.0207,
+          "ms": 2,
+          "events": 18.1,
+          "decisions": 13.1
         },
         "188.money.cover": {
-          "share": 0.0205,
-          "ms": 2.1,
+          "share": 0.0201,
+          "ms": 1.83,
           "events": 2,
           "decisions": 1
         },
         "188.money.prohibition": {
-          "share": 0.032,
-          "ms": 5.43,
-          "events": 5.1,
-          "decisions": 2.5
+          "share": 0.0318,
+          "ms": 4.92,
+          "events": 4.4,
+          "decisions": 2.1
         },
         "188.money.strength": {
-          "share": 0.0155,
-          "ms": 0.63,
+          "share": 0.0154,
+          "ms": 0.62,
           "events": 1,
           "decisions": 1
         },
         "188.money.trade": {
-          "share": 0.0215,
-          "ms": 2.38,
-          "events": 5.2,
-          "decisions": 2.6
+          "share": 0.0224,
+          "ms": 2.45,
+          "events": 4.6,
+          "decisions": 2.3
         },
         "188.money.treasury": {
-          "share": 0.0367,
-          "ms": 6.78,
-          "events": 4,
-          "decisions": 4
+          "share": 0.0324,
+          "ms": 5.08,
+          "events": 3.5,
+          "decisions": 3.5
         },
         "188.order.houses": {
-          "share": 0.0301,
-          "ms": 4.87,
-          "events": 154.4,
-          "decisions": 154.4
+          "share": 0.0278,
+          "ms": 3.87,
+          "events": 126.4,
+          "decisions": 126.4
         },
         "188.order.underworld": {
-          "share": 0.0311,
-          "ms": 5.17,
-          "events": 23.5,
-          "decisions": 20.8
+          "share": 0.0316,
+          "ms": 4.88,
+          "events": 20.6,
+          "decisions": 18.6
         },
         "188.order.zgroups": {
-          "share": 0.0682,
-          "ms": 15.91,
-          "events": 315.7,
-          "decisions": 203.8
+          "share": 0.0581,
+          "ms": 11.87,
+          "events": 229.7,
+          "decisions": 135.4
         },
         "188.order.zzbodies": {
-          "share": 0.0227,
-          "ms": 2.73,
-          "events": 58.9,
-          "decisions": 7.2
+          "share": 0.0233,
+          "ms": 2.69,
+          "events": 49.4,
+          "decisions": 6.2
         },
         "188.order.zzzsentences": {
-          "share": 0.016,
+          "share": 0.0161,
           "ms": 0.78,
           "events": 1,
           "decisions": 1
         },
         "189.credit.year": {
-          "share": 0.018,
-          "ms": 1.37,
-          "events": 1.3,
-          "decisions": 1.3
+          "share": 0.0176,
+          "ms": 1.17,
+          "events": 1,
+          "decisions": 1
         },
         "189.finance.year": {
-          "share": 0.0284,
-          "ms": 4.37,
-          "events": 2,
-          "decisions": 1.8
+          "share": 0.0283,
+          "ms": 4.01,
+          "events": 1.6,
+          "decisions": 1.6
         },
         "189.order.charter": {
-          "share": 0.0171,
-          "ms": 1.1,
+          "share": 0.0168,
+          "ms": 0.96,
           "events": 1.1,
           "decisions": 1.1
         },
         "189.strife.court": {
-          "share": 0.0254,
-          "ms": 3.52,
-          "events": 9.2,
-          "decisions": 3.4
+          "share": 0.0251,
+          "ms": 3.15,
+          "events": 10.2,
+          "decisions": 3.7
         },
         "189.strife.year": {
-          "share": 0.0317,
-          "ms": 5.35,
-          "events": 2.9,
-          "decisions": 2.9
+          "share": 0.031,
+          "ms": 4.72,
+          "events": 3.6,
+          "decisions": 3.6
         },
         "189.trade.capital": {
-          "share": 0.0174,
-          "ms": 1.21,
+          "share": 0.0176,
+          "ms": 1.2,
           "events": 1,
           "decisions": 1
         },
         "189.trade.cartel": {
-          "share": 0.0154,
-          "ms": 0.63,
+          "share": 0.0155,
+          "ms": 0.62,
           "events": 1,
           "decisions": 1
         },
         "189.trade.cycle": {
-          "share": 0.02,
-          "ms": 1.96,
-          "events": 9.6,
-          "decisions": 9.6
+          "share": 0.0192,
+          "ms": 1.61,
+          "events": 7.5,
+          "decisions": 7.5
         },
         "189.trade.plan": {
-          "share": 0.0164,
-          "ms": 0.91,
+          "share": 0.0166,
+          "ms": 0.93,
           "events": 1,
           "decisions": 1
         },
         "189.trade.rent": {
-          "share": 0.016,
-          "ms": 0.8,
+          "share": 0.0164,
+          "ms": 0.88,
           "events": 1,
           "decisions": 1
         },
         "189.trade.smoke": {
-          "share": 0.0157,
+          "share": 0.0158,
           "ms": 0.71,
           "events": 1,
           "decisions": 1
         },
         "190.city.year": {
-          "share": 0.0358,
-          "ms": 6.52,
-          "events": 2.8,
+          "share": 0.0326,
+          "ms": 5.15,
+          "events": 3,
           "decisions": 1
         },
         "191.town.year": {
-          "share": 0.1133,
-          "ms": 28.97,
-          "events": 1.2,
+          "share": 0.1067,
+          "ms": 24.66,
+          "events": 56.3,
           "decisions": 1
         },
         "192.wild.month": {
-          "share": 0.0194,
-          "ms": 1.77,
-          "events": 11.1,
+          "share": 0.0202,
+          "ms": 1.86,
+          "events": 11,
           "decisions": 3
         },
         "195.design.year": {
-          "share": 0.021,
-          "ms": 2.24,
-          "events": 2.4,
+          "share": 0.0207,
+          "ms": 2,
+          "events": 2.5,
           "decisions": 1
         },
         "197.people.notables": {
-          "share": 0.0208,
-          "ms": 2.19,
+          "share": 0.0218,
+          "ms": 2.3,
           "events": 3.4,
-          "decisions": 1.4
+          "decisions": 1.5
         },
         "197.people.zfaith": {
-          "share": 0.0188,
-          "ms": 1.61,
-          "events": 20.8,
-          "decisions": 3.7
+          "share": 0.0201,
+          "ms": 1.84,
+          "events": 20.5,
+          "decisions": 3.6
         },
         "197.space.year": {
           "share": 0.0156,
-          "ms": 0.67,
+          "ms": 0.65,
           "events": 1,
           "decisions": 1
         },
         "198.ideas.works": {
-          "share": 0.0159,
+          "share": 0.016,
           "ms": 0.76,
-          "events": 3,
+          "events": 2.6,
           "decisions": 1
         },
         "198.ideas.year": {
-          "share": 0.0157,
-          "ms": 0.72,
-          "events": 2.4,
+          "share": 0.016,
+          "ms": 0.77,
+          "events": 2.5,
           "decisions": 1.2
         },
         "198.ideas.zpilgrims": {
           "share": 0.0152,
-          "ms": 0.55,
+          "ms": 0.56,
           "events": 1.1,
           "decisions": 1
         },
@@ -2665,8 +2665,8 @@
           "decisions": 1
         },
         "199.space.contact": {
-          "share": 0.0154,
-          "ms": 0.6,
+          "share": 0.0153,
+          "ms": 0.59,
           "events": 1,
           "decisions": 1
         },
@@ -2677,14 +2677,14 @@
           "decisions": 1
         },
         "200.space.starwar": {
-          "share": 0.0151,
+          "share": 0.015,
           "ms": 0.51,
           "events": 1,
           "decisions": 1
         },
         "201.space.peoples": {
-          "share": 0.0154,
-          "ms": 0.61,
+          "share": 0.0153,
+          "ms": 0.59,
           "events": 1,
           "decisions": 1
         },
@@ -2707,8 +2707,8 @@
           "decisions": 1
         },
         "205.space.farlife": {
-          "share": 0.0156,
-          "ms": 0.66,
+          "share": 0.0155,
+          "ms": 0.62,
           "events": 1,
           "decisions": 1
         },
@@ -2731,7 +2731,7 @@
           "decisions": 1
         },
         "209.frontier.minds": {
-          "share": 0.0152,
+          "share": 0.0153,
           "ms": 0.57,
           "events": 1,
           "decisions": 1
@@ -2743,44 +2743,44 @@
           "decisions": 1
         },
         "209.frontier.uplift": {
-          "share": 0.0152,
-          "ms": 0.54,
+          "share": 0.0151,
+          "ms": 0.53,
           "events": 1,
           "decisions": 1
         },
         "209.frontier.written": {
-          "share": 0.0152,
-          "ms": 0.54,
+          "share": 0.0151,
+          "ms": 0.53,
           "events": 1,
           "decisions": 1
         },
         "880.lessons.year": {
-          "share": 0.0251,
-          "ms": 3.43,
-          "events": 9,
+          "share": 0.0259,
+          "ms": 3.38,
+          "events": 7.2,
           "decisions": 1
         },
         "890.economy.ledger": {
-          "share": 0.0232,
-          "ms": 2.88,
+          "share": 0.0241,
+          "ms": 2.91,
           "events": 1,
           "decisions": 1
         },
         "900.population.ledger": {
-          "share": 0.0192,
-          "ms": 1.71,
+          "share": 0.0202,
+          "ms": 1.86,
           "events": 1,
           "decisions": 1
         },
         "990.history.compact": {
-          "share": 0.0276,
-          "ms": 4.15,
+          "share": 0.031,
+          "ms": 4.71,
           "events": 1,
           "decisions": 1
         },
         "999.checkpoint": {
-          "share": 0.1385,
-          "ms": 36.28,
+          "share": 0.1544,
+          "ms": 37.23,
           "events": 1,
           "decisions": 1
         }
@@ -2792,37 +2792,37 @@
         "acts.persons": 2059,
         "acts.switches": 2059,
         "acts.wild": 8948,
-        "belief.faiths": 38071,
-        "belief.heads": 8899,
-        "belief.missions": 4810,
+        "belief.faiths": 36899,
+        "belief.heads": 8219,
+        "belief.missions": 4918,
         "belief.taboos": 2059,
-        "belief.temples": 9103,
-        "city.quarters": 94338,
-        "climate.air": 12151,
+        "belief.temples": 8826,
+        "city.quarters": 92852,
+        "climate.air": 12161,
         "commands.log": 2075,
-        "court.states": 163018,
-        "credit.houses": 18380,
-        "culture.abroad": 4168,
-        "culture.art": 19157,
-        "culture.folk": 14575,
-        "culture.languages": 20161,
-        "culture.ways": 191749,
-        "design.designs": 47272,
-        "diplomacy.councils": 42924,
-        "diplomacy.honour": 8332,
-        "diplomacy.relations": 303209,
+        "court.states": 139292,
+        "credit.houses": 3586,
+        "culture.abroad": 3882,
+        "culture.art": 19116,
+        "culture.folk": 14658,
+        "culture.languages": 19286,
+        "culture.ways": 192845,
+        "design.designs": 44534,
+        "diplomacy.councils": 36467,
+        "diplomacy.honour": 7081,
+        "diplomacy.relations": 254656,
         "ecology.droving": 2110,
-        "ecology.ground": 34457,
-        "ecology.herds": 20945,
-        "ecology.lands": 78947,
-        "ecology.seas": 5914,
-        "ecology.stands": 2968,
-        "ecology.woods": 52134,
+        "ecology.ground": 34396,
+        "ecology.herds": 21616,
+        "ecology.lands": 78952,
+        "ecology.seas": 5977,
+        "ecology.stands": 2969,
+        "ecology.woods": 52122,
         "economy.canals": 2072,
-        "economy.energy": 40702,
-        "economy.lodes": 12010,
-        "economy.markets": 1923725,
-        "finance.realms": 44366,
+        "economy.energy": 40645,
+        "economy.lodes": 12076,
+        "economy.markets": 1945306,
+        "finance.realms": 25199,
         "frontier.galactic": 2208,
         "frontier.impacts": 2190,
         "frontier.minds": 2104,
@@ -2833,86 +2833,86 @@
         "hand.window": 2076,
         "health.sickness": 2316,
         "health.strains": 2059,
-        "history.decisions": 2812768,
-        "history.events": 6321295,
-        "ideas.pilgrims": 3088,
-        "ideas.schools": 6257,
-        "ideas.works": 60868,
-        "life.crops": 24132,
-        "life.diet": 14582,
-        "life.exchange": 16171,
-        "life.lineage": 11665,
-        "lore.academies": 13229,
-        "lore.known": 66080,
-        "lore.lessons": 103668,
-        "lore.letters": 4183,
+        "history.decisions": 2497010,
+        "history.events": 5622863,
+        "ideas.pilgrims": 3066,
+        "ideas.schools": 6894,
+        "ideas.works": 55759,
+        "life.crops": 24251,
+        "life.diet": 14608,
+        "life.exchange": 16188,
+        "life.lineage": 11646,
+        "lore.academies": 13927,
+        "lore.known": 68828,
+        "lore.lessons": 89291,
+        "lore.letters": 4306,
         "lore.lost": 2179,
-        "lore.materials": 25735,
-        "lore.rights": 12566,
-        "money.bind": 14522,
-        "money.coin": 20489,
-        "money.contraband": 32789,
-        "money.cover": 29082,
-        "money.goods": 55036,
-        "money.intox": 45576,
-        "money.intoxkinds": 32167,
-        "money.labour": 16258,
-        "money.potency": 4562,
-        "money.prohibition": 37402,
-        "money.shares": 22344,
-        "money.smuggling": 9458,
-        "money.tariffs": 14858,
-        "money.treasury": 61902,
+        "lore.materials": 25801,
+        "lore.rights": 10806,
+        "money.bind": 14684,
+        "money.coin": 17356,
+        "money.contraband": 27419,
+        "money.cover": 27908,
+        "money.goods": 54990,
+        "money.intox": 45606,
+        "money.intoxkinds": 26972,
+        "money.labour": 16200,
+        "money.potency": 4157,
+        "money.prohibition": 31385,
+        "money.shares": 22048,
+        "money.smuggling": 8272,
+        "money.tariffs": 12762,
+        "money.treasury": 51638,
         "observer.ledger": 2170,
-        "order.bodies": 273076,
-        "order.bodylands": 46699,
-        "order.bonds": 252594,
-        "order.charters": 22750,
-        "order.curriculum": 5785,
-        "order.elections": 29482,
-        "order.gangs": 13394,
-        "order.grouplands": 46382,
-        "order.groups": 501941,
-        "order.houses": 127213,
-        "order.reach": 8624,
-        "order.reachlands": 13736,
-        "order.sentences": 18724,
-        "order.underworld": 157807,
-        "order.voice": 15404,
-        "order.wants": 154765,
-        "people.notables": 203468,
-        "planet.fires": 3409,
+        "order.bodies": 262170,
+        "order.bodylands": 45532,
+        "order.bonds": 216448,
+        "order.charters": 18709,
+        "order.curriculum": 5180,
+        "order.elections": 65256,
+        "order.gangs": 13595,
+        "order.grouplands": 46692,
+        "order.groups": 438852,
+        "order.houses": 102374,
+        "order.reach": 7550,
+        "order.reachlands": 13632,
+        "order.sentences": 16610,
+        "order.underworld": 143368,
+        "order.voice": 13403,
+        "order.wants": 128609,
+        "people.notables": 202769,
+        "planet.fires": 3408,
         "planet.floods": 2059,
         "planet.home": 2129,
         "planet.motion": 23274,
         "planet.rivers": 2059,
         "planet.storms": 2059,
-        "polity.states": 70588,
-        "population.borders": 11537,
+        "polity.states": 64079,
+        "population.borders": 10403,
         "population.carried": 2059,
         "population.heredity": 2059,
-        "population.history": 2209507,
+        "population.history": 2117442,
         "population.mix": 2059,
-        "population.provinces": 1216428,
-        "population.settlements": 744929,
-        "readings.commanders": 82226,
-        "readings.deaths": 435011,
+        "population.provinces": 1216472,
+        "population.settlements": 730270,
+        "readings.commanders": 81461,
+        "readings.deaths": 413191,
         "readings.far": 2994,
         "readings.places": 2185,
-        "readings.years": 465947,
-        "society.care": 21241,
-        "society.dress": 16610,
-        "society.holdings": 16954,
-        "society.law": 15698,
-        "society.leisure": 15667,
-        "society.old": 20470,
+        "readings.years": 389994,
+        "society.care": 21212,
+        "society.dress": 16403,
+        "society.holdings": 16819,
+        "society.law": 13615,
+        "society.leisure": 15581,
+        "society.old": 20461,
         "society.orphans": 2110,
-        "society.provision": 10373,
-        "society.roles": 17338,
-        "society.roofless": 51059,
-        "society.strain": 20491,
-        "society.table": 19382,
-        "society.unable": 15472,
+        "society.provision": 9138,
+        "society.roles": 17168,
+        "society.roofless": 51152,
+        "society.strain": 20465,
+        "society.table": 19394,
+        "society.unable": 15487,
         "space.contact": 2059,
         "space.farlife": 3533,
         "space.farreigns": 2059,
@@ -2924,33 +2924,33 @@
         "space.stars": 2059,
         "space.starwars": 2059,
         "space.trade": 2142,
-        "strife.realms": 28176,
-        "ties.spies": 5058,
+        "strife.realms": 34260,
+        "ties.spies": 4829,
         "town.asks": 2059,
-        "town.fabric": 1341401,
+        "town.fabric": 1340164,
         "town.managed": 2059,
-        "town.urban": 6072,
+        "town.urban": 6695,
         "trade.capital": 2110,
-        "trade.cartel": 2120,
-        "trade.cycle": 20297,
-        "trade.demand": 21577,
+        "trade.cartel": 2124,
+        "trade.cycle": 17322,
+        "trade.demand": 21766,
         "trade.exchange": 2110,
-        "trade.plan": 9677,
-        "trade.rent": 17718,
+        "trade.plan": 8503,
+        "trade.rent": 17551,
         "trade.smoke": 2110,
-        "war.arming": 44975,
-        "war.arms": 6017,
-        "war.bonds": 3733,
+        "war.arming": 37700,
+        "war.arms": 5352,
+        "war.bonds": 3925,
         "war.fire": 2165,
-        "war.fleets": 9220,
+        "war.fleets": 7206,
         "war.godhosts": 2059,
-        "war.held": 20760,
-        "war.navy": 5639,
-        "war.occupation": 3301,
+        "war.held": 21936,
+        "war.navy": 7662,
+        "war.occupation": 4450,
         "war.shelter": 2110,
         "war.sieges": 2110,
-        "war.ties": 15794,
-        "war.wars": 453906
+        "war.ties": 12617,
+        "war.wars": 527382
       }
     },
     {
