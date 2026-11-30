@@ -3651,7 +3651,8 @@ async function runPlanetPage(): Promise<void> {
   };
   exposed.globeArcsOnScreen = () => (scale === "globe" ? onScreen(globeArcs.places) : []);
   exposed.streaksOnScreen = () => (scale === "village" ? onScreen(village.streaksShown()) : []);
-  // (Each streak at three heights up its smoke, and whose each point is: one may be lost where the trail crosses a far haze.)
+  // (Each streak at three heights up its smoke, where it is drawn, and whose each point is: a look tool counts a streak seen
+  // where any of its points can be told from what is about it.)
   exposed.streakPointsOnScreen = () =>
     scale === "village"
       ? village.streaksShown([60, 120, 180]).flatMap((p) => {

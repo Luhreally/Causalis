@@ -412,9 +412,9 @@ async function watch(f: Forged, tag: string): Promise<void> {
     whose.includes(during?.raid.by ?? ""),
     `${tag}: said to be ${during?.raid.by}'s, not of ${whose.join(", ")}`,
   );
-  // (Each streak looked for at three heights up its smoke, seen if it can be told from what is about it at any: its trail fades
-  // where it crosses a far haze, and on harrow 348 at 601, CI 2026-11-30, the one point 180 m up fell in that fade, though the
-  // streak stood plain above and below it.)
+  // (Each streak looked for at three heights up its smoke, where it is drawn, drifted on the wind: seen if it can be told from
+  // what is about it at any. One point on its dive's bare line, as before 2026-11-30, fell on the pale sky beside the trail on
+  // harrow 348 at 601, the streak plain in the picture.)
   const points = await k<{ x: number; y: number; of: number }[]>(
       "globalThis.causalis.streakPointsOnScreen()",
     ),
