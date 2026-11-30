@@ -431,6 +431,13 @@ export class Recent<T> {
   private readonly most: number;
   /** Once full, keep what it holds and keep nothing more (READ_KEPT: a walk over more blocks than it holds still finds some). */
   private readonly keepFull: boolean;
+  /**
+   * And, once full so, the last one made past them: what goes over a block row by row (a reckoning burying what it forgot,
+   * thousands of rows) reads it once, not once a row. Until 2026-11-29 every row of a block past the 32 held read its whole
+   * part again: alien 55's reckonings from 1,440, 33 blocks in hand, took 2.1 to 2.9 s where they had taken 0.1.
+   */
+  private lastKey = -1;
+  private last: T | undefined = undefined;
 
   constructor(most = PARTS_KEPT, keepFull = false) {
     this.most = most;
@@ -444,9 +451,14 @@ export class Recent<T> {
       this.held.set(key, known);
       return known;
     }
+    if (this.lastKey === key) return this.last!;
     const made = make();
     if (this.held.size >= this.most) {
-      if (this.keepFull) return made;
+      if (this.keepFull) {
+        this.lastKey = key;
+        this.last = made;
+        return made;
+      }
       this.held.delete(this.held.keys().next().value!);
     }
     this.held.set(key, made);
@@ -455,10 +467,17 @@ export class Recent<T> {
 
   forget(key: number): void {
     this.held.delete(key);
+    if (this.lastKey === key) this.dropLast();
   }
 
   clear(): void {
     this.held.clear();
+    this.dropLast();
+  }
+
+  private dropLast(): void {
+    this.lastKey = -1;
+    this.last = undefined;
   }
 }
 
