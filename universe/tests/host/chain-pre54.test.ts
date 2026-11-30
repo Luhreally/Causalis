@@ -96,19 +96,24 @@ const KIND_ROWS = new Set([
 // beaten rulers swear oaths, a land's villages are lived in and its towns build one year in three; Earth's history moves from
 // its first realms and towns on, and with it the early camps and every page of 700. The guide to matter stays.)
 const BEFORE: Record<string, string> = {
-  tools: "33f0460c:15536",
-  stuff: "753dd742:13106",
-  ground: "aca8b52:81676",
-  deposits: "deb9cb36:97874",
-  arms: "f640e5aa:24650",
-  designs: "b09f806b:32294",
-  workshops: "c9f57ae:550028",
-  substances: "df2cebce:139228",
-  reactions: "566d7a8:72029",
+  // (Re-recorded on pop-fix's rules, dc6dce93: Earth at 700 holds 470 million where it held 170, so every page that reads its
+  // lands, towns and realms moved. Its twelve greatest towns hold 1.3 to 1.6 million where they held 0.47 to 0.67, and grew
+  // past the 8000 lots a plan draws before their smiths came (Drashaien's smithy in 490 at lot 24952; the old greatest
+  // towns' in 311 and 312, within them): their works stand past what is drawn, so the workshops read are their kilns and a
+  // few workshops, 39801 letters where 562681 were. Substances, reactions and principles say who knows them.)
+  tools: "27e25a8:14726",
+  stuff: "3c206e0a:13030",
+  ground: "bdf929aa:85846",
+  deposits: "c1d8c1ff:97865",
+  arms: "14983405:25948",
+  designs: "ddb4ad06:33428",
+  workshops: "c737e8b5:39801",
+  substances: "692f2821:139193",
+  reactions: "346e7723:72002",
   // (Its pages no longer list what only a people of the water could find: F1, canBeFoundHere.)
-  principles: "3f03186a:175163",
+  principles: "7adf61ef:178677",
   guide: "ced49326:17137",
-  camps: "b3aeee51:414097",
+  camps: "9bbd42da:491685",
 };
 
 /**
