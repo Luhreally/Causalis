@@ -166,13 +166,17 @@ export function wantDeaths(short: number): { young: number; grown: number } {
 
 /**
  * The eating a people's life table was reckoned at (rules/species.ts: every table is an upright ape's of the farming ages, its
- * young dying as farmers' young died): mostly its grain, with some wild food and some flesh and milk (est: a farming household
- * before the engines; shares of its food's energy).
+ * young dying as farmers' young died): the eating of the peoples whose deaths the tables were measured on, the bread-eating
+ * peasantries of the farming ages (Coale and Demeny's West tables), some five-sixths of their food's energy their grain, a
+ * tenth what they gathered and grew beside it, a twentieth flesh and milk (est: Allen 2001, Clark 2007; a farming land of the
+ * sim eats so, 81 to 86% grain and 5% flesh, first light 50 to 300). Until 2026-11-30 it was reckoned at 70, 15 and 15 (short
+ * 0.175 against this one's 0.30): a land eating as the tables' own people ate was reckoned short past them, its young dying
+ * 1.16 times as often for the want their tables already held, and first light at 600 came to 51 million where it comes to 124.
  */
 export const TABLE_DIET: Readonly<Record<number, number>> = {
-  [G.grain]: 0.7,
-  [G.wild]: 0.15,
-  [G.meat]: 0.15,
+  [G.grain]: 0.85,
+  [G.wild]: 0.1,
+  [G.meat]: 0.05,
 };
 
 /** How short a body of a diet goes on the eating its life table was reckoned at (dietOf over TABLE_DIET; a sea people's beds). */
