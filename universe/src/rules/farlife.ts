@@ -219,8 +219,20 @@ const EARTH_BANDS = { land: bandFit(EARTH_WARMTH, false), sea: bandFit(EARTH_WAR
  * alone gave nothing and a people at the stars was read as four hundred), and one at −5 has tropics that do.
  */
 export function landsFit(celsius: number, sea: boolean): number {
-  return Math.min(1, bandFit(celsius, sea) / (sea ? EARTH_BANDS.sea : EARTH_BANDS.land));
+  return Math.min(
+    1,
+    bandFit(Math.min(celsius, FED_WARMEST), sea) / (sea ? EARTH_BANDS.sea : EARTH_BANDS.land),
+  );
 }
+/**
+ * The warmest a world's mean is read at for what its lands grow: where its coolest band stands at the top of a garden's best
+ * (25 °C), some 44 °C. A people arose on its world, so something of it grows there: a world past this is read as one at it, a
+ * third of an ideal world's. (Until 2026-11-29 every band of a world past some 62 °C bore nothing, so its people, fed by
+ * nothing, starved to none in their first step and fell as they came to villages, 275 years on: a third to half of the
+ * peoples about every star, followed or not, since history stopped holding them up at 2f07ac5d.)
+ */
+const FED_WARMEST =
+  25 - WARMTH_CONTRAST * (1 / 3 - BANDS[BANDS.length - 1]! * BANDS[BANDS.length - 1]!);
 
 /** What a body eats, against a 60 kg body's (Kleiber's three-quarter power). */
 export const eatsAs = (kg: number): number => dmath.pow(Math.max(1, kg) / 60, 0.75);
