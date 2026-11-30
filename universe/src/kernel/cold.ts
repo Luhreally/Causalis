@@ -131,12 +131,18 @@ function savedWords(
   for (const _ of namedSteps(blocks, parts));
   const kept = new Uint8Array(words.list.length);
   for (const block of blocks) {
-    const ids = NAMED.get(block)!;
+    const ids = namedOf(block)!;
     for (let k = 0; k < ids.length; k++) kept[ids[k]!] = 1;
   }
   return words.list.map((w, id) => (kept[id] ? w : ""));
 }
-const NAMED = new WeakMap<object, Int32Array>();
+/**
+ * (What a block names, once read: kept on the block under a key of its own, not enumerable, so no copy, save or digest of it sees
+ * it, and it goes with the block. A WeakMap did as much, but no clock or collector of the platform may reach the kernel: lint.)
+ */
+const NAMED = Symbol("named");
+const namedOf = (block: object): Int32Array | undefined =>
+  (block as { [NAMED]?: Int32Array })[NAMED];
 
 /** The words a block's parts name, each part's added to `into` by one of these. */
 type Naming = readonly ((into: Set<number>) => void)[];
@@ -150,13 +156,13 @@ function* namedSteps(
   parts: (block: object) => Naming,
 ): Generator<void, void, void> {
   for (const block of blocks) {
-    if (NAMED.has(block)) continue;
+    if (namedOf(block)) continue;
     const into = new Set<number>();
     for (const part of parts(block)) {
       part(into);
       yield;
     }
-    NAMED.set(block, Int32Array.from(into));
+    Object.defineProperty(block, NAMED, { value: Int32Array.from(into) });
   }
 }
 

@@ -768,9 +768,9 @@ function intoColumns(c: Columns, f: Fabric): void {
       YEARS[2 * i] = R.v(s, 3);
       YEARS[2 * i + 1] = R.v(s, 4);
     }
-    const all = YEARS.subarray(0, 2 * R.length).sort();
+    const all = YEARS.subarray(0, 2 * R.length).sort((a, b) => a - b);
     for (let k = 0; k < all.length; k++) if (!k || all[k] !== all[k - 1]) all[kinds++] = all[k]!;
-  } else YEARS.subarray(0, kinds).sort();
+  } else YEARS.subarray(0, kinds).sort((a, b) => a - b);
   const years = YEARS.subarray(0, kinds);
   if (whole) for (let k = 0; k < kinds; k++) PLACE[years[k]!] = k;
   const placeOf = whole
