@@ -163,7 +163,7 @@ const BEGINNINGS = [
     "starwar",
     "🌌",
     "Wars among the stars",
-    `Earth, “${PAST_SEED}”, the year ${PAST_YEAR.toLocaleString("en")}: fleets over a world, beams and wreckage, and a town its raiders came down on, all as history records them. Played for you, then you in that town.`,
+    `Earth, “${PAST_SEED}”, the year ${PAST_YEAR.toLocaleString("en")}: fleets over a world of another star, beams and wreckage, and the town there its raiders came down on, its realm's halls among the stars, all as history records them. Played for you, then you in that town.`,
   ],
 ] as const;
 
@@ -311,7 +311,7 @@ export function showTitle(options: TitleOptions): void {
     const wars = choice(
       "🌌",
       "Wars among the stars",
-      `fleets over a world and a town raided, from Earth “${PAST_SEED}” in the year ${PAST_YEAR.toLocaleString("en")}`,
+      `fleets over a world of another star and a town raided there, from Earth “${PAST_SEED}” in the year ${PAST_YEAR.toLocaleString("en")}`,
       () => go(`?universe=earth&seed=${encodeURIComponent(PAST_SEED)}&year=${PAST_YEAR}&starwar=1`),
     );
     wars.classList.add("starwar-choice");

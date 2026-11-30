@@ -22,6 +22,7 @@ import {
   spaceOf,
   speedOf,
   starWarsOf,
+  starSitesOf,
   folkByRef,
   lifeOf,
   type Raid,
@@ -33,6 +34,7 @@ import { linesOf, townRoster } from "./roster.ts";
 import { PEOPLE_COLORS } from "./peoples.ts";
 import { realmColor } from "./colors.ts";
 import { hostKinds } from "./arms.ts";
+import { colonyTownRef } from "./colony.ts";
 import { peopleBody } from "./village.ts";
 import { link, stat } from "./inspect/words.ts";
 import type { QueryHandler } from "./host.ts";
@@ -320,7 +322,11 @@ function warPlan(world: World, w: StarWar, nowYear: number): StarFightPlan | nul
   };
 }
 
-/** The town a won raid on a realm came down on, with its raiders and its defenders, or null. */
+/**
+ * The town a won raid on a realm came down on, with its raiders and its defenders, or null. `halls`: the raid fell on the realm's
+ * halls among the stars (sim/space/peoples.ts strikeAt), and came down on their town there, reckoned as a town of the home world is
+ * (host/colony.ts), whose people are its land's.
+ */
 function landingOf(
   world: World,
   r: Raid,
@@ -328,14 +334,21 @@ function landingOf(
   attacker: FightSide,
   defender: FightSide,
   realm: string,
+  halls: boolean,
 ): StarLanding | null {
   const theirs = civBody(civ);
   if (!theirs) return null;
-  const peopled = populationContext(world)
-    .settlements.inProvince(r.cell)
-    .filter((s) => s.population > 0);
-  const t =
-    peopled.find((s) => s.name === realm) ?? peopled.sort((a, b) => b.population - a.population)[0];
+  const ctx = populationContext(world);
+  let t: { ref: Ref; name: string; population: number } | undefined;
+  if (halls) {
+    const there = ctx.settlements.get(colonyTownRef(r.cell));
+    t = there && there.population > 0 ? there : undefined;
+  } else {
+    const peopled = ctx.settlements.inProvince(r.cell).filter((s) => s.population > 0);
+    t =
+      peopled.find((s) => s.name === realm) ??
+      peopled.sort((a, b) => b.population - a.population)[0];
+  }
   if (!t) return null;
   return {
     town: t.ref,
@@ -376,8 +389,10 @@ function raidPlan(world: World, r: Raid, nowYear: number): StarFightPlan | null 
   const causeEv = cause ? world.events.get(cause) : undefined;
   const claim = safeWhy(world, r.event);
   const generated = homePlanet(world).generated;
-  // Against a realm's land on the home world: over the town's own ground, else a world among the stars.
-  const onRealm = !them && r.cell >= 0 && offworldSite(generated, r.cell) === null;
+  // Against a realm's land on the home world: over the town's own ground, else a world among the stars: against a realm's
+  // halls there (sim/space/peoples.ts strikeAt), over the world they stand on.
+  const onRealm = !them && r.cell >= 0 && offworldSite(generated, r.cell) === null,
+    halls = !them && r.cell >= 0 && !onRealm ? (starSitesOf(world)?.get(r.cell) ?? null) : null;
   const place: FightPlace = onRealm
     ? {
         kind: "home",
@@ -388,12 +403,13 @@ function raidPlan(world: World, r: Raid, nowYear: number): StarFightPlan | null 
     : {
         kind: "foreign",
         star: r.star,
-        planet: holdWorld(world, them ?? civ, r.star) ?? 0,
+        planet:
+          halls?.star === r.star ? halls.planet : (holdWorld(world, them ?? civ, r.star) ?? 0),
         words: "over a world among the stars",
       };
   const landing =
-    onRealm && r.won && r.dead > 0
-      ? landingOf(world, r, civ, attacker, defender, d.realm ?? "")
+    (onRealm || halls) && r.won && r.dead > 0
+      ? landingOf(world, r, civ, attacker, defender, d.realm ?? "", !onRealm)
       : null;
   return {
     id: r.event,
