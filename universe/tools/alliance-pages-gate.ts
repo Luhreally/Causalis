@@ -66,7 +66,15 @@ const plain = (x: unknown): string =>
 const wordsOf = (m: unknown): string => {
   const out: string[] = [];
   const walk = (x: unknown, key = "") => {
-    if (key === "ref" || key === "why" || key === "keys" || key === "color" || key === "swatch")
+    // (A tool block's args are what it asks the host, not words shown: the year told's subject, 48f3d042.)
+    if (
+      key === "ref" ||
+      key === "why" ||
+      key === "keys" ||
+      key === "color" ||
+      key === "swatch" ||
+      key === "args"
+    )
       return;
     if (typeof x === "string") out.push(x);
     else if (Array.isArray(x)) x.forEach((y) => walk(y));

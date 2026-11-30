@@ -1573,8 +1573,20 @@ export class PageWindow {
           const tr = el("tr", r.ref ? "row entry" : "row");
           r.cells.forEach((c, i) => {
             const td = el("td");
-            // (A number in a table fitted to the page is never broken across lines: "96,39" over "8" on a phone.)
-            if (fit && typeof r.keys?.[i] === "number") td.className = "num";
+            // (A number in a table fitted to the page is never broken across lines: "96,39" over "8" on a phone. Only a
+            // number: a cell sorted by one and told in words, an alliance member's "Coal and steam, knows 60" or "year 435 by
+            // a pact with Murnar", wraps as words do, where kept on one line it made the Members tab 642 wide in 382.)
+            if (
+              fit &&
+              typeof r.keys?.[i] === "number" &&
+              !/\s/.test(
+                c
+                  .map((x) => (typeof x === "string" ? x : x.text))
+                  .join("")
+                  .trim(),
+              )
+            )
+              td.className = "num";
             if (i === 0 && r.thumb) td.append(thumbOf(r.thumb));
             if (i === 0 && r.swatch) {
               const dot = el("span", "swatch");
