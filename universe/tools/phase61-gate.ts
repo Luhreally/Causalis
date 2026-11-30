@@ -559,7 +559,8 @@ async function soldier(
     tally0.sides.every((x) => x.standing > 0 && x.realm.length > 0),
     n(`the tally at the taking: ${JSON.stringify(tally0.sides)}`),
   );
-  // The controls as the phone shows them (and the game's own put away).
+  // The controls as the phone shows them (and the game's own put away). (Four acts shown: a fifth, the healing touch's, is
+  // there hidden unless that gift is on, since 8c0ea943.)
   const sized = await k<{
     acts: number[];
     letGo: number;
@@ -569,7 +570,7 @@ async function soldier(
   }>(`(() => {
     const hud = document.querySelector("${HUD}"), box = (e) => e.getBoundingClientRect();
     return {
-      acts: [...hud.querySelectorAll(".possess-act")].map((b) => Math.min(box(b).width, box(b).height)),
+      acts: [...hud.querySelectorAll(".possess-act:not([hidden])")].map((b) => Math.min(box(b).width, box(b).height)),
       letGo: box(hud.querySelector(".possess-letgo")).height,
       chrome: [...document.querySelectorAll("#hud > *:not(.possess-hud)")].filter((e) => getComputedStyle(e).display !== "none").length,
       tally: !hud.querySelector(".possess-tally").hidden,
@@ -1255,7 +1256,7 @@ async function creature(
   check(!!w, n(`no beast walked in: “${await toldNow()}”`));
   if (!w) return;
   const hud = await k<{ acts: number; shown: boolean }>(
-    `({ acts: document.querySelectorAll("${HUD} .possess-act").length, shown: !!document.querySelector("${HUD}") })`,
+    `({ acts: document.querySelectorAll("${HUD} .possess-act:not([hidden])").length, shown: !!document.querySelector("${HUD}") })`,
   );
   say(
     n(
@@ -1297,11 +1298,21 @@ async function creature(
   const sprint = await centre(`${HUD} .possess-sprint`);
   if (!sprint && tries < 3 && !(await walked())) return again("as it ate");
   check(!!sprint, n("no Sprint control"));
-  if (sprint) await hands.tap(sprint.x, sprint.y);
+  // (Sprint is held, since 8c0ea943: under the pointer or a finger while it runs, let go after.)
+  if (sprint) {
+    if (hands === desk) {
+      await page.mouse.move(sprint.x, sprint.y);
+      await page.mouse.down();
+    } else await finger.down(8, sprint.x, sprint.y);
+  }
   const engaged = await page
     .locator(`${HUD} .possess-sprint`)
     .getAttribute("aria-pressed", { timeout: slow(2000) })
     .catch(() => null);
+  if (sprint) {
+    if (hands === desk) await page.mouse.up();
+    else await finger.up(8);
+  }
   if (engaged === null && tries < 3 && !(await walked())) return again("as it ran");
   check(engaged === "true", n("Sprint did not engage"));
   const at0 = w ? { x: w.x, z: w.z } : null;
