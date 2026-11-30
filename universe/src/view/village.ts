@@ -6962,6 +6962,8 @@ const ROOF: Readonly<Record<string, Rgb>> = {
   mound: [0.58, 0.44, 0.28],
   open: [0.98, 0.6, 0.54],
 };
+/** The least a tent's skin is pitched at (degrees): a thatch's, on a dry land. */
+const TENT_PITCH = 35;
 /** A colour a shade darker. */
 const shade = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k];
 
@@ -6991,8 +6993,11 @@ export function houseLook(house: VillagePlan["house"], lifeLook?: string): House
     tent,
     length: form === "great-hall" ? 1.7 : long ? 1.15 : court ? 0.9 : form === "warren" ? 1.1 : 0.7,
     width: form === "great-hall" ? 1 : long ? 0.5 : court ? 0.9 : form === "warren" ? 1.1 : 0.55,
-    // A dome rises high over its walls; a flat roof not at all.
-    rise: domed ? 1.4 : Math.tan((house.pitch * Math.PI) / 180),
+    // A dome rises high over its walls; a flat roof not at all. (A tent's skin is pitched as a tent's is, whatever roof its
+    // land would build: a tent of a flat-roofed land, its skin at 3°, was drawn as a flat-topped drum.)
+    rise: domed
+      ? 1.4
+      : Math.tan(((tent ? Math.max(house.pitch, TENT_PITCH) : house.pitch) * Math.PI) / 180),
     height:
       form === "shell-tower"
         ? 3
