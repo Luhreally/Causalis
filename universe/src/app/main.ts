@@ -9944,7 +9944,16 @@ async function runPlanetPage(): Promise<void> {
       // (What was falling goes by degrees where it fell, the sky clearing with it.)
       if (weather.showing) {
         const v = viewed();
-        weather.update(null, v.at, stage.camera.getPosition(), v.distance, weatherSeconds, 1100);
+        weather.update(
+          null,
+          v.at,
+          stage.camera.getPosition(),
+          v.distance,
+          weatherSeconds,
+          1100,
+          1,
+          time.speed <= 0,
+        );
       }
       if (skyShown.cloud || skyShown.wet || skyShown.haze) skyTo(null, dt);
       // (A town under the sea, or its sky not yet read: what wet it dries by the viewer's time.)
@@ -9973,7 +9982,16 @@ async function runPlanetPage(): Promise<void> {
     const v = viewed(),
       // (Behind one possessed the flakes nearer, so larger, as a phone shows them: they were specks of 2 px.)
       held = !!stage.lookedAt && !rig.enabled;
-    weather.update(w, v.at, eye, v.distance, weatherSeconds, 1100, held ? FLAKES_HELD : 1);
+    weather.update(
+      w,
+      v.at,
+      eye,
+      v.distance,
+      weatherSeconds,
+      1100,
+      held ? FLAKES_HELD : 1,
+      !running,
+    );
     // The town wetted by the rain, by its own amount, over the game's minutes, and drying after (render/village.ts wet).
     if (scale === "village") {
       const dGame = t - wetMoment;

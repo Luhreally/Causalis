@@ -105,11 +105,14 @@ export class WeatherLayer {
   private rainShown = 0;
   private snowShown = 0;
   private drawnAt = -1;
+  /** Whether a shower was drawn as the clock was held (null: it runs): one that was stands while it is held. */
+  private stood: boolean | null = null;
 
   /** None drawn from now: the view itself changed, where a shower is let go of at once with all else it showed. */
   cut(): void {
     this.rainShown = this.snowShown = 0;
     this.drawnAt = -1;
+    this.stood = null;
     this.drops.set(0, () => {});
     this.flakes.set(0, () => {});
     this.shown = { drops: 0, flakes: 0 };
@@ -138,7 +141,8 @@ export class WeatherLayer {
   /**
    * The weather about a point the eye looks at from `distance` away (the eye itself at `eye`),
    * at `s` seconds of the viewer's time (held while the clock is): at most `most` drops or
-   * flakes, as many as it falls; none so near the eye that it would fill the view; the flakes drawn `flakes` times their size.
+   * flakes, as many as it falls; none so near the eye that it would fill the view; the flakes drawn `flakes` times their size;
+   * `held`: the clock is held.
    *
    * Each drop falls at a place of the ground's own (the owner's rule, 2026-11-21: nothing drawn moves with the camera): its
    * place is fixed on a lattice of the world the size of the shower, wrapped about the point looked at, so a pan goes over
@@ -154,13 +158,19 @@ export class WeatherLayer {
     s: number,
     most: number,
     flakes = 1,
+    held = false,
   ): void {
     // (A breath of wind: the rain slants a little, the snow drifts.)
     const lean = 0.18;
     // (Eased to the weather asked, by the viewer's own time: a shower comes on and goes by degrees, more motes or fewer,
     // the last of them growing or dwindling, none leaping.)
+    // (While the clock is held a shower drawn stands as it is, its motes neither more nor fewer: nothing of the world moves.
+    // One come to while it is held comes on as ever, there being nothing of it drawn yet.)
+    if (!held) this.stood = null;
+    else this.stood ??= this.rainShown > 0 || this.snowShown > 0;
+    const stands = !!this.stood;
     const wall = performance.now() / 1000,
-      dt = this.drawnAt < 0 ? 0 : Math.min(0.25, Math.max(0, wall - this.drawnAt)),
+      dt = this.drawnAt < 0 || stands ? 0 : Math.min(0.25, Math.max(0, wall - this.drawnAt)),
       ease = 1 - Math.exp(-dt / EASE),
       settle = (shown: number, want: number) => {
         const v = shown + (want - shown) * ease;
