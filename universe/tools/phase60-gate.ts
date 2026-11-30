@@ -557,17 +557,21 @@ async function walk(
   // (Where none is, read again a little later in the morning, a few times: first light's Nackar at 300 on the rules of
   // named-once had every craftsman at his work or more than 150 m off at half past ten, 2026-11-27.)
   const order = ["smith", "potter", "weaver", "farmer"],
-    pick = (all: Candidate[]): Candidate | undefined => {
-      const grown = all.filter((c) => !c.child && c.far >= 6 && order.includes(c.trade));
-      return (
-        grown
-          .filter((c) => c.far <= 60)
-          .sort((a, b) => order.indexOf(a.trade) - order.indexOf(b.trade) || a.far - b.far)[0] ??
-        grown.filter((c) => c.far <= 150).sort((a, b) => a.far - b.far)[0]
-      );
-    };
+    grownOf = (all: Candidate[]) =>
+      all.filter((c) => !c.child && c.far >= 6 && order.includes(c.trade)),
+    pickNear = (all: Candidate[]): Candidate | undefined =>
+      grownOf(all)
+        .filter((c) => c.far <= 60)
+        .sort((a, b) => order.indexOf(a.trade) - order.indexOf(b.trade) || a.far - b.far)[0],
+    pickFar = (all: Candidate[]): Candidate | undefined =>
+      grownOf(all)
+        .filter((c) => c.far <= 150)
+        .sort((a, b) => a.far - b.far)[0];
+  // (One a short walk from their work first, the town's time let on to find one: one far out at a field is walked a long way,
+  // and finds no one about him to speak to. On pop-fix's world, b7ae994d, the first asked was a farmer 125 m from his row:
+  // the walk off and back took fourteen minutes of CI's gate, and no one walked near him there.)
   let all = await k<Candidate[]>(`globalThis.causalis.possess.candidates()`),
-    chosen = pick(all);
+    chosen = pickNear(all);
   for (let tries = 0; !chosen && tries < 6; tries++) {
     const at = (await k<number>(`globalThis.causalis.client.status?.t ?? 0`)) + 20 * 60;
     await k(`globalThis.causalis.client.advance(${at})`);
@@ -580,8 +584,9 @@ async function walk(
       { timeout: slow(60_000) },
     );
     all = await k<Candidate[]>(`globalThis.causalis.possess.candidates()`);
-    chosen = pick(all);
+    chosen = pickNear(all);
   }
+  chosen ??= pickFar(all);
   if (!chosen) {
     const by = new Map<string, number[]>();
     for (const c of all.filter((x) => !x.child))
@@ -775,8 +780,10 @@ async function walk(
   check(turned > 0.2, n(`a drag did not turn the eye (${turned.toFixed(2)} rad)`));
   // A word to the nearest of those about him: the stick held, the word said with another finger.
   let listener: number | null = null;
+  // (The nearest drawn about him, on their way or at their work: whether a word was said to one is what counts. Only those on
+  // their way until 2026-11-30: a farmer at a far row of pop-fix's world, b7ae994d, had none.)
   const others = (s?.live?.bodies ?? [])
-    .filter((b) => b.id !== s!.agent && b.doing === "way")
+    .filter((b) => b.id !== s!.agent)
     .map((b) => ({ ...b, d: Math.hypot(b.x - s!.me!.x, b.z - s!.me!.z) }))
     .sort((a, b) => a.d - b.d);
   for (const o of others.slice(0, 4)) {
