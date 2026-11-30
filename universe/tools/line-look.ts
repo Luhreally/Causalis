@@ -45,7 +45,16 @@ const server = await preview({
   browser = await chromium.launch({
     args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11"],
   });
-const READ = hudRead([], 1),
+const READ = hudRead(
+    [
+      {
+        a: ".line-flash",
+        b: "*",
+        why: "the hurt's red at the screen's edges, the whole screen's, taking no touch: the scene's own, like the fade between scales",
+      },
+    ],
+    1,
+  ),
   /** The keys back to the line and into a colony's town, among its page's actions (whether there to press). */
   BACK_KEY =
     "[...document.querySelectorAll('.page-panel button')].some((b) => /Back to your line/.test(b.textContent ?? '') && b.offsetParent)",
@@ -578,6 +587,39 @@ for (const view of [
   );
   check(s1.guide.done.includes("steer"), "the lesson to steer ticked itself off");
   await look("03-steered", "after steering");
+
+  // —— The drop's share of the screen (asked 2026-11-29: "the cell plays in at least 70% of the screen at 430×932"): from
+  // the foot of the top's column (its bar, its goal's line and its strip; the guide's lesson, a card one may hide, left
+  // out) to the top of the acts and What now?. On a phone the checklist and the told line fold into the goal's line, and
+  // its ▾ opens them.
+  const playShare = () =>
+    k<number>(`(() => { const bottom = (s) => Math.max(0, ...[...document.querySelectorAll(s)].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().bottom));
+      const top = bottom(".line-bar, .line-clock-row, .line-strip, .line-top.open .line-told");
+      const foot = Math.min(innerHeight, ...[...document.querySelectorAll(".line-acts .line-act, .line-now")].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().top));
+      return (foot - top) / innerHeight; })()`);
+  const share = await playShare();
+  say(`the drop's share of the screen: ${Math.round(share * 100)}%`);
+  if (phone) {
+    check(
+      share >= 0.7,
+      `the cell plays in at least 70% of the screen (${Math.round(share * 100)}%)`,
+    );
+    check(
+      await k<boolean>(`!document.querySelector(".line-chips")?.offsetParent`),
+      "the checklist folded into the goal's line",
+    );
+    await press(".line-fold", "▾ the goal's fold");
+    check(
+      await k<boolean>(`!!document.querySelector(".line-chips")?.offsetParent`),
+      "▾ opens the checklist",
+    );
+    await look("03a-unfolded", "the checklist unfolded");
+    await press(".line-fold", "▴ the goal's fold");
+    check(
+      await k<boolean>(`!document.querySelector(".line-chips")?.offsetParent`),
+      "▴ folds it again",
+    );
+  }
 
   // —— Danger: a hunter beside it grips it (the ring of beads, the red edge); taken, the line goes on by itself.
   if (await k<boolean>("globalThis.causalis.lineMode.threaten()")) {

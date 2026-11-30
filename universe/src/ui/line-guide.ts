@@ -112,7 +112,16 @@ export class LineGuide {
   draw(): void {
     const n = this.kept.done.length,
       all = LESSONS.length;
-    this.button.textContent = n >= all ? "📘 Guide ✓" : `📘 Guide ${n}/${all}`;
+    // (Its word in a span of its own: a phone shows the book and the count alone, for the name's room.)
+    this.button.replaceChildren(
+      "📘 ",
+      el("span", "line-guide-word", "Guide "),
+      n >= all ? "✓" : `${n}/${all}`,
+    );
+    this.button.setAttribute(
+      "aria-label",
+      n >= all ? "The guide: all done" : `The guide: ${n} of ${all} done`,
+    );
     this.button.setAttribute("aria-label", `The guide: ${n} of ${all} done`);
     const next = this.next;
     if (this.kept.hidden || (!next && !this.ticked)) {
