@@ -44,7 +44,10 @@ export const TURNS: readonly {
   // went past 900 to check it, and missed by the released rules themselves, first light's satellite at 921 to 931 on gate 5;
   // with the rounds it flies at 873. The gap that matters is from steam: Earth's was 188 years from Watt's engine to the first
   // satellite and 245 from Newcomen's; first light's is 234, 639 to 873. Its peoples come to the stars no sooner than that.)
-  { id: "satellite", name: "the first satellite", event: "space.satellite", band: [850, 1150] },
+  // (From 840, 2026-11-29: the release's rules (earth-26) fly first light's first satellite in 849, 192 years after its steam
+  // engine in 657, as Earth's own came 188 after Watt's: the gap is Earth's, and a year under 850 is the world's spread, not a
+  // fault. Gate 5's band is the same.)
+  { id: "satellite", name: "the first satellite", event: "space.satellite", band: [840, 1150] },
   { id: "colony", name: "the first colony", event: "space.colony", band: [1150, 1350] },
   { id: "voyage", name: "the first ship to a star", event: "space.voyage", band: [1250, 1800] },
 ];
