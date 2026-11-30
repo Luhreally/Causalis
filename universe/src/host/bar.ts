@@ -171,6 +171,9 @@ function personOf(
   } catch {
     return pinned ? goneOne(want, pinName) : null;
   }
+  // (Nothing the world holds: pageOf tells it "Gone from the world" where it threw before, ccefe376.)
+  if (page.kind === "unknown" && page.title === "Gone from the world")
+    return pinned ? goneOne(want, pinName) : null;
   // (Kept, and not a person: a group, an operation, anything with a page. As it stands now.)
   if (page.kind !== "person" && page.kind !== "agent") return pinned ? keptThing(want, page) : null;
   // (A group's head kept, and another heads it now: how the one kept went, from the note of it.)
