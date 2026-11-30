@@ -553,6 +553,14 @@ function heaviest(o: RealmOrder, k: number, own: number, toward: number): Taught
   return best;
 }
 
+/** Whether a realm has come to lean any way on how a realm should be held: else its page says it has seen too little. Only reads. */
+export function believesAny(world: World, r: Polity): boolean {
+  const o = orderOf(world)?.of(r.ref),
+    belief = o ? learntOf(o) : null,
+    year = yearNow(world);
+  return !!belief && HOLD_KINDS.some((h) => Math.abs(leanOf(belief, HOLD[h], year)) >= 0.03);
+}
+
 /**
  * What a realm believes of each of its numbers, the evidence for it on the years, and whom it learned from and who from it
  * (rules/learn.ts; sim/order/holds.ts): none where it keeps no numbers. Only reads.
@@ -572,7 +580,7 @@ export function believedBlocks(world: World, r: Polity): Block[] {
     arm = armPart ? partWords(armPart) : null,
     blocks: Block[] = [];
   // (A people that has seen little says so in words: four tracks with nothing on them tell less.)
-  const little = !belief || HOLD_KINDS.every((h) => Math.abs(leanOf(belief, HOLD[h], year)) < 0.03);
+  const little = !believesAny(world, r);
   // (Of a living realm: one gone believes nothing now, and its kept pieces are told below.)
   if (little && r.ended === null)
     blocks.push({

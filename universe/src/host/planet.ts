@@ -164,6 +164,7 @@ import {
 } from "./inspect/index.ts";
 import { linesWere } from "./inspect/townlife.ts";
 import { annalsIndex, annalsRead, runTold } from "./inspect/annals.ts";
+import { believesAny } from "./inspect/lessons.ts";
 import {
   toldBase,
   toldForget,
@@ -1096,6 +1097,8 @@ function planetUniverse(name: string, prior: Prior): Universe {
                     taught: taught.length,
                     seen: seen.length,
                     year: told?.year ?? null,
+                    // (Whether what it has seen leans it any way: its Learned tab draws its beliefs, else says it saw too little.)
+                    believes: believesAny(world, p),
                   },
                 ]
               : [];

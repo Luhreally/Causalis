@@ -342,9 +342,9 @@ if (land) {
 // others, and whose fate it was; its Order tab how it is held, each number in words read off it and the people; the Years tell a
 // lesson from another's fate in its year.
 {
-  const ruled = await k<{ ref: string; taught: number; seen: number; year: number | null }[]>(
-    `globalThis.causalis.client.query({ type: "holds.taught" })`,
-  );
+  const ruled = await k<
+    { ref: string; taught: number; seen: number; year: number | null; believes: boolean }[]
+  >(`globalThis.causalis.client.query({ type: "holds.taught" })`);
   say(
     `realms that learned of rule: ${ruled.length}, ${ruled.filter((r) => r.seen).length} from another's fate`,
   );
@@ -353,6 +353,9 @@ if (land) {
   const r = [...ruled].sort(
     (a, b) =>
       +(b.year !== null) - +(a.year !== null) ||
+      // (And one whose lessons lean it some way, so its beliefs are drawn: on the release's first light at 700 the realm that saw
+      // the most of others' fates had seen as much one way as the other, and its page rightly says so in words.)
+      +b.believes - +a.believes ||
       b.seen - a.seen ||
       b.taught - a.taught ||
       (a.ref < b.ref ? -1 : 1),
