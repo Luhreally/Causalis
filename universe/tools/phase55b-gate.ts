@@ -734,7 +734,13 @@ const lineOf = (ref: string) => Number(ref.split(":")[4] ?? -1);
   let one = plain.find(({ p }) => mates(p).length >= 1) ?? plain[0];
   check(!!one, `no one of ${plan.name}'s people drawn to tap`);
   if (one) {
-    const tried = [one, ...plain.filter((x) => x !== one && mates(x.p).length >= 1)].slice(0, 5);
+    // (Those drawn with mates at home first, then any other: on the final pop-fix, 10d336ac, Shoushaevford's people at 365
+    // had none drawn with them at home, and its first, Brugror Goubrithen, stood over a fallen soldier: no other was tried.)
+    const tried = [
+      one,
+      ...plain.filter((x) => x !== one && mates(x.p).length >= 1),
+      ...plain.filter((x) => x !== one && mates(x.p).length === 0),
+    ].slice(0, 5);
     for (const who of tried) {
       await putAway();
       if (await tapOn(who)) {
