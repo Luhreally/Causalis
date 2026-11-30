@@ -203,7 +203,7 @@ export function stewardPress(world: World, place: Place, head: number, cause: st
  */
 export function stewardTaken(world: World, place: Place, on: boolean): void {
   if (!on) {
-    delete place.steward;
+    place.steward = undefined;
     return;
   }
   place.steward = { n: 0, did: {}, let: [], orders: [] };

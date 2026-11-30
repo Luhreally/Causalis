@@ -52,7 +52,7 @@ export function setPlaceMode(world: World, place: Place, mode: PlaceMode): void 
   if (was === next) return;
   // (By hand is the way of a place that says nothing.)
   if (next) place.mode = next;
-  else delete place.mode;
+  else place.mode = undefined;
   // (Its head given the town, or the town taken from them: host/steward.ts.)
   if (next === 2) stewardTaken(world, place, true);
   else if (was === 2) stewardTaken(world, place, false);
