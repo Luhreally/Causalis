@@ -979,6 +979,13 @@ async function walk(
     )
     .catch(() => undefined);
   await page.waitForTimeout(slow(1500));
+  // (Flown all the way back, however slowly the frames come: a frame steps the flight at most a tenth of a second, and in a
+  // great town drawn in software on CI the second's ease took longer than the wait. On the final pop-fix, 10d336ac, in
+  // Bikriath it was read six tenths of the way out, 51 m across on a desk and 45 on a phone.)
+  for (const by = Date.now() + slow(20_000); Date.now() < by;) {
+    if (!(await k<boolean>("!!globalThis.causalis.rig.flying"))) break;
+    await page.waitForTimeout(200);
+  }
   // (And the orbit handed back over where he stood, as much of the town across the screen as a
   // desk shows at the nearest: metres across at its target, the lens 45° high, along the screen's longer side. Since
   // 1a15a6a0 a phone held upright is handed back 90 m off, a desk 60: across a phone's narrow width that is 34 m, and 75 up it.)
