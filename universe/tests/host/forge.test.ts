@@ -70,15 +70,6 @@ test("a town that digs its own ore smelts it at the furnace by its diggings, its
     assert.match(told, new RegExp(`Charging the furnace with ${ore} and charcoal of`), told);
     assert.match(told, /working the bellows/i);
     assert.match(told, /drawing the copper from the furnace/i);
-    // Its diggers heap the ore by the furnace, for it.
-    for (const i of miners.slice(0, 2))
-      assert.match(
-        dayTold(smelting, i, day)
-          .map((l) => l.words)
-          .join(" | "),
-        /heaping it by the furnace/i,
-      );
-    // Its smiths take copper, not ore, to the forge, and hang what they make on the rack.
     // (Those a going takes off in the working day aside, as the one at the furnace is: a smith of first light's at 300 cast
     // his sickle and went to guard a family's house before he hung it, on the rules of named-once, 2026-11-28.)
     const goneOff = (i: number) =>
@@ -87,6 +78,19 @@ test("a town that digs its own ore smelts it at the furnace by its diggings, its
           (st) => !st.own && Math.min(st.to, 17 * HOUR) > Math.max(st.from, 7 * HOUR),
         ),
       );
+    // (And a digger who spent the working day watching the court, whose sittings the town's people watch: on pop-fix's rules,
+    // dc6dce93, one of its diggers spent day 109623 watching the ruler's court of Wogockar, from 8:30 to 14:00.)
+    const atCourt = (i: number) =>
+      dayTold(smelting, i, day).some((l) => /^Watching .*court/.test(l.words));
+    // Its diggers heap the ore by the furnace, for it.
+    for (const i of miners.filter((i) => !goneOff(i) && !atCourt(i)).slice(0, 2))
+      assert.match(
+        dayTold(smelting, i, day)
+          .map((l) => l.words)
+          .join(" | "),
+        /heaping it by the furnace/i,
+      );
+    // Its smiths take copper, not ore, to the forge, and hang what they make on the rack.
     for (const i of smiths.filter((i) => !goneOff(i)).slice(0, 2)) {
       const theirs = dayTold(smelting, i, day)
         .map((l) => l.words)
