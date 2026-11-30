@@ -70,6 +70,7 @@ import {
   underEmergency,
 } from "../order/charter.ts";
 import { actOn, hazardBy, struckBy } from "../acts/person.ts";
+import { fortunesOf } from "../acts/fortune.ts";
 
 export const POLITY = defineKind("pol", "realm", "minted");
 
@@ -670,6 +671,10 @@ export function polityYear(ctx: PopulationContext, t: SimTime): void {
     strength: number;
     chance: number;
   }[] = [];
+  // (No one bows to a realm under a god's curse: what it lays is seen from beyond its lands. Only a player's hand lays one, so a
+  // world no one has cursed joins as it always did.)
+  const fortunes = fortunesOf(world),
+    cursed = (p: Polity) => !!fortunes?.over(p.ref).some((f) => f.sign < 0);
   for (const q of provinces) {
     if (store.of(q.cell) || !q.total()) continue;
     // A land still aggrieved will not bow to a realm.
@@ -684,7 +689,7 @@ export function polityYear(ctx: PopulationContext, t: SimTime): void {
     for (const n of markets.seaPartners(q.cell)) near.push([n, SEA_CROSSING]);
     for (const [n, step] of near) {
       const p = store.of(n);
-      if (!p || p.ended !== null) continue;
+      if (!p || p.ended !== null || cursed(p)) continue;
       // A realm reaches three steps from its seat, and further with writing, clerks and roads.
       if ((reach(ctx, p).get(n) ?? 99) + step > 3 + loreOf(world).effect(p.seat, "reach")) continue;
       const theirs = culture.get(p.seat)!,

@@ -323,7 +323,10 @@ function pair(w: World, not: readonly Ref[] = []): [Polity, Polity] | null {
     readClean("a vassal's bonds", realmTiesTab(w, v));
     endRealm(ctx, o, w.now, { ref: v.event, role: "trigger", weight: 1 });
     w.runTo(w.now + YEAR);
-    check(!bondsOf(w).oathOf(v.ref), "an oath to one fallen still holds");
+    // (The oath to the fallen one ended; a realm may swear another within the year, to a victor: on first light from 299 under
+    // the release's war rate the vassal swore to pol:0:16 in 326 on a war's terms, its oath to the fallen pol:0:250 gone.)
+    const held = bondsOf(w).oathOf(v.ref);
+    check(held?.to !== o.ref, "an oath to one fallen still holds");
     readClean("a vassal whose overlord has fallen", realmTiesTab(w, v));
     readClean("a bloc of one who fell", blocPage(w, `bloc:${o.ref}`));
   }

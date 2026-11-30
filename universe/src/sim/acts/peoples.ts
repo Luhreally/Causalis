@@ -425,7 +425,13 @@ export function installPeopleActs(world: World, ctx: () => PopulationContext): v
         until = Math.min(f.until, t + YEAR),
         store = actsOf(world);
       grieveAll(r, -f.sign * FORTUNE * f.strength, event);
-      // (The same acts the palette lays on a land: a curse's blight and plague take, with -1; a blessing gives.)
+      // (The same acts the palette lays on a land, at the fortune's own strength: a curse's blight and plague take, with -1; a
+      // blessing gives. Laid at the strength of old whatever the fortune's, the greatest curse blighted a year's harvest and
+      // no more, and a great realm ate from its stores through five of them: harrow 348's Kraeen, of 99,100 people, came out
+      // of the greatest held five years with 73,766 and a land more. At its strength the blight is in the granaries too, the
+      // harvest lowered to (1 − k)^s and the plague's deaths raised to 1 + k·s (acts.ts ACT_REACH, strengthOf): each a share
+      // of what the land has, so a realm of any size goes hungry and sick alike, its stores no wall against it.)
+      const strong = strengthMark(f.strength);
       for (const cell of plan.harvest)
         store.add({
           command: f.command,
@@ -435,6 +441,7 @@ export function installPeopleActs(world: World, ctx: () => PopulationContext): v
           sign: f.sign,
           from: t,
           until,
+          ...strong,
         });
       for (const cell of plan.sick)
         store.add({
@@ -445,6 +452,7 @@ export function installPeopleActs(world: World, ctx: () => PopulationContext): v
           sign: f.sign,
           from: t,
           until,
+          ...strong,
         });
       const o = orderOf(world)?.of(r.ref);
       if (o && past > 0)
