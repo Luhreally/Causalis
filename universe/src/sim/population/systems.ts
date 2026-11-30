@@ -150,6 +150,7 @@ import {
   HEREDITY,
   coldFelt,
   girlsOf,
+  youngBySex,
   heightsToll,
   landPressure,
   statureAsked,
@@ -1206,6 +1207,8 @@ function vitalMonthRead(ctx: PopulationContext, t: SimTime): void {
     // (Read once a month: the sicknesses settled among each land's young, health/health.ts endemicOf.)
     health = healthOf(world),
     boyRisk = life.boyRisk ?? 1,
+    // (Each sex's young's share of the table's deaths of the young: rules/species.ts youngBySex.)
+    bySex = youngBySex(life),
     lore = loreOf(world),
     // (A world of more than one people: sim/population/mix.ts. Null on any other, and nothing below reads it.)
     mixed = mixOf(world),
@@ -1315,7 +1318,7 @@ function vitalMonthRead(ctx: PopulationContext, t: SimTime): void {
         (mix ? mix.deaths[b]! : 1) *
         (made ? made.deaths[b]! : 1) *
         // (The young of those who sire die the more as the sexes' bodies differ: rules/species.ts boyRiskOf.)
-        (sex === MALE && life.bands[b]! < life.adulthood ? boyRisk : 1) *
+        (life.bands[b]! < life.adulthood ? (sex === MALE ? bySex.sire : bySex.bear) : 1) *
         (killed > 0 && youngBand(life, b) ? 1 + killed / Math.max(1e-4, life.mortality[b]!) : 1),
       dyingIn = (b: number, sex = FEMALE) =>
         sex === MALE && life.bands[b]! < life.adulthood && boyRisk !== 1

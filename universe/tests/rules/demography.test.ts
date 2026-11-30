@@ -18,6 +18,7 @@ import {
   matedShare,
   pairingOf,
   sexesMustDiffer,
+  youngBySex,
   youngLost,
 } from "../../src/rules/index.ts";
 
@@ -83,4 +84,20 @@ test("a match as often as a house has children to give, by the alliance's worth;
   assert.ok(matchChanceOf(2.9, 30, 0.6, 0.4, 6) < some);
   assert.equal(sexesMustDiffer(true, true), true);
   assert.equal(sexesMustDiffer(false, true), false);
+});
+
+test("the apes' table's deaths of the young are shared between the sexes; a table made for its bearers keeps theirs", () => {
+  const by = youngBySex(HUMANLIKE),
+    g = HUMANLIKE.girls!;
+  assert.ok(
+    Math.abs(g * by.bear + (1 - g) * by.sire - 1) < 1e-12,
+    "their mean by the sexes' shares at birth is the table's",
+  );
+  assert.ok(
+    Math.abs(by.sire / by.bear - HUMANLIKE.boyRisk!) < 1e-12,
+    "the sires' young die boyRisk times the bearers'",
+  );
+  const made = lifeHistoryOf(CLADES.find((c) => c.id === "ape")!.body, 1.2, 1);
+  if (made !== HUMANLIKE) assert.deepEqual(youngBySex(made), { bear: 1, sire: made.boyRisk ?? 1 });
+  assert.deepEqual(youngBySex({ ...HUMANLIKE, boyRisk: 1 }), { bear: 1, sire: 1 });
 });
