@@ -118,7 +118,9 @@ const LIVES: readonly {
       blood: "iron-sulfur",
       membrane: "azotosome",
       pigment: "polyimine",
-      store: "acetylene",
+      // (Rich in silicon and poor in carbon, its life is of silicon's chains since 3aef6df7: it stores a silane, not
+      // acetylene, which it still eats as it falls from the haze.)
+      store: "tetrasilane",
     },
   },
 ];
@@ -403,7 +405,9 @@ const beastOf = (seed: string, prior: Prior) =>
     check(!!met, `no one met in ${plan.name}`);
     if (met) {
       await opened(`${met.ref}#body`);
-      const bones = (await factOn("Bones")) ?? "",
+      // (A people in a shell is told its shell, of the same stuff: alien 84's people are clawed and shelled on alien-30's
+      // world, where they had bones.)
+      const bones = (await factOn("Bones")) ?? (await factOn("Shell")) ?? "",
         blood = (await factOn("Blood")) ?? "";
       say(
         `    ${met.name}'s Body tab: bones “${bones.slice(0, 60)}…”; blood “${blood.slice(0, 60)}…”`,
