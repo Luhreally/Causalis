@@ -2521,7 +2521,18 @@ export class TownBuilder {
    * Lots that have lain their years in ash: homes again while its people want them (its edge lets its own fall
    * in time, if that leaves it too many), open ground if not.
    */
-  rise(f: Fabric, people: number, top: number, edge: number, design: number): void {
+  rise(
+    f: Fabric,
+    people: number,
+    top: number,
+    edge: number,
+    design: number,
+    /**
+     * Wary of floods (grow's `dry`): no home rises on its flood ground, which lies open when its years in ash are up. Only the
+     * greatest fire lays ash over ground no home stood on (flatten); until 2026-11-29 a wary town rose on all of it.
+     */
+    dry = false,
+  ): void {
     // (A great city has thousands of runs and hundreds that rise in a year: its runs are gone over once, each due
     // one's lots told in its place, and its open lots once. Runs never share a lot, so a burned run let go is all a
     // cut would do, and what goes on its lots stands over nothing.)
@@ -2538,7 +2549,20 @@ export class TownBuilder {
     }
     const opened: [number, number][] = [],
       out: number[] = [],
-      n = f.next;
+      n = f.next,
+      quarter = dry ? quartersOf(townSeed(f.town)) : null,
+      flood = (p: number) => {
+        const b = Math.floor(p / 8);
+        return b >= HEART_BLOCKS && quarter!(b) === QUARTER.water;
+      },
+      // (Where lots from p on stop being flood ground, or start to: no further than b.)
+      turns = (p: number, b: number) => {
+        if (!quarter) return b;
+        const wet = flood(p);
+        let q = Math.floor(p / 8) * 8 + 8;
+        while (q < b && flood(q) === wet) q += 8;
+        return Math.min(q, b);
+      };
     let room = people / 0.6 - housingOf(f);
     const lay = (what: number, a: number, b: number, level: number, d: number) => {
       const run = this.made(f, what, a, b, level, d),
@@ -2582,11 +2606,12 @@ export class TownBuilder {
           continue;
         }
         if (clear <= p) for (clear = p + 1; clear < b && !under[clear - a];) clear++;
-        const to = room > 0 ? lotLevel(p, n, top, edge) : -1,
+        const lim = Math.min(clear, turns(p, b)),
+          to = room > 0 && !(quarter && flood(p)) ? lotLevel(p, n, top, edge) : -1,
           k =
             to < 0
-              ? clear - p
-              : Math.min(sameLevel(p, clear, n, top, edge, to) - p, Math.ceil(room / HOLDS[to]!));
+              ? lim - p
+              : Math.min(sameLevel(p, lim, n, top, edge, to) - p, Math.ceil(room / HOLDS[to]!));
         if (run >= 0 && to !== level) done(p);
         if (run < 0) {
           run = p;
@@ -3254,7 +3279,9 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
     builder.settle(f);
     if (store.ashen.has(f)) {
       const top = topIn(cell, k, people);
-      builder.rise(f, people, top, edgeLevel(top, city), designIn(cell));
+      let dry = wary.get(cell);
+      if (dry === undefined) wary.set(cell, (dry = floodWary(world, cell, year)));
+      builder.rise(f, people, top, edgeLevel(top, city), designIn(cell), dry && f.next < DRY_MOST);
     }
     const fallen = sacked.get(cell);
     if (fallen && ctx.settlements.kept(cell).every((o) => o.population <= people))
