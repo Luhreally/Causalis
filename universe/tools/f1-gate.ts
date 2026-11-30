@@ -297,13 +297,51 @@ const over = (i: number) =>
   Math.max(firing[i - 2]?.flashes ?? Infinity, firing[i + 2]?.flashes ?? Infinity);
 let best = 2;
 for (let i = 2; i < firing.length - 2; i++) if (over(i) > over(best)) best = i;
-const top = firing[best]!;
+let top = firing[best]!,
+  overBest = over(best);
+// (A muzzle's flash stands a tenth of a second after its shot, and twenty-five moments three seconds apart can all fall
+// between volleys: on the release's wren 455 at 1753, a fight at the walls by muskets borne in chariots, no more than 7
+// flashes stand up at once, and the twenty-five moments showed at most 7 flash pixels over their neighbours. Where none
+// stands out, the moment the battle itself has most flashes up, read every quarter second and about the busiest every
+// twenty-fifth, is looked at against the pictures six seconds either side of it: 7 up at 30.96 s, 16 pixels over them.)
+if (overBest < 8) {
+  let most = -1,
+    at = 2;
+  const upAt = (s: number) =>
+    k<number>(
+      `(() => { globalThis.causalis.battleAt(${s}, 0); return globalThis.causalis.battle?.()?.flashes ?? 0; })()`,
+    );
+  // (Every quarter second, then about the eight busiest every twenty-fifth.)
+  const coarse: { s: number; n: number }[] = [];
+  for (let s = 2; s <= 74; s += 0.25) coarse.push({ s, n: await upAt(s) });
+  for (const c of coarse.sort((a, b) => b.n - a.n || a.s - b.s).slice(0, 8))
+    for (let s = c.s - 0.24; s <= c.s + 0.24; s += 0.04) {
+      const n = await upAt(s);
+      if (n > most) {
+        most = n;
+        at = s;
+      }
+    }
+  const peak = await scrubTo(at);
+  if (shots) writeFileSync(join(shots, "flashes-peak.png"), peak.png);
+  const beside = Math.max(
+    (await scrubTo(Math.max(1, at - 6))).flashes,
+    (await scrubTo(at + 6)).flashes,
+  );
+  say(
+    `the moment with most flashes up: ${most} at ${at.toFixed(2)} s, ${peak.flashes} flash pixels, ${beside} beside it`,
+  );
+  if (peak.flashes - beside > overBest) {
+    top = peak;
+    overBest = peak.flashes - beside;
+  }
+}
 say(
-  `flashes on the screen: ${quiet.flashes} at 1 s; ${firing.map((f) => `${f.s.toFixed(0)} s ${f.flashes}`).join(", ")}; the most over the pictures about it, ${over(best)} at ${top.s} s; the debug battle() counts ${top.state?.flashes ?? "none (not shown)"} there`,
+  `flashes on the screen: ${quiet.flashes} at 1 s; ${firing.map((f) => `${f.s.toFixed(0)} s ${f.flashes}`).join(", ")}; the most over the pictures about it, ${over(best)} at ${firing[best]!.s} s; the debug battle() counts ${top.state?.flashes ?? "none (not shown)"} there`,
 );
 check(
-  over(best) >= 8,
-  `no moment of the fight's 2–74 s shows 8 flashes more than the pictures six seconds either side (the most, ${over(best)} at ${top.s} s)`,
+  overBest >= 8,
+  `no moment of the fight's 2–74 s shows 8 flashes more than the pictures six seconds either side (the most, ${overBest} at ${top.s} s)`,
 );
 if (shots) writeFileSync(join(shots, "flashes.png"), top.png);
 
