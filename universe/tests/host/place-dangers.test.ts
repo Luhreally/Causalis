@@ -406,9 +406,12 @@ test("a lean year is told on those it takes: the long in want starve, by the wor
   // (The first land with a town of some tens whose food falls short within twelve years, found on an unwatched copy. Of
   // some hundreds until pop-fix's rules, dc6dce93: first light eats as the farming ages' peasantries ate, and from 151 to 162
   // its lean years fall only on lands of a few hundred at its rim, the greatest of their towns of 24.)
+  // (The leanest such year from 151 to 190, not the first by 162: on the final pop-fix, 10d336ac, a river waters its valley's
+  // fields at any rain, and to 162 the only lean land was town:0:1103's in 161, fed 798 in a thousand, two short of lean,
+  // where in 24 days no one of its 81 had gone long enough in want to starve. Its next are in 168, 186 and 187: 619, 491, 377.)
   const ahead = copy(base());
-  let pick: { town: string; year: number } | null = null;
-  for (let y = 151; y <= 162 && !pick; y++) {
+  let pick: { town: string; year: number; fed: number } | null = null;
+  for (let y = 151; y <= 190; y++) {
     ahead.runTo(y * YEAR + 1);
     const c = populationContext(ahead);
     for (const p of c.provinces.all()) {
@@ -417,10 +420,11 @@ test("a lean year is told on those it takes: the long in want starve, by the wor
           .inProvince(p.cell)
           .filter((x) => c.settlements.held(x.ref) && x.population > 20)
           .sort((a, b) => b.population - a.population)[0];
-      if (!pick && rec && rec.year === y - 1 && rec.fed < 800 && s) pick = { town: s.ref, year: y };
+      if (rec && rec.year === y - 1 && rec.fed < 800 && s && rec.fed < (pick?.fed ?? Infinity))
+        pick = { town: s.ref, year: y, fed: rec.fed };
     }
   }
-  assert.ok(pick, "a land of this world has a lean year by 162");
+  assert.ok(pick, "a land of this world has a lean year by 190");
   const town = pick!.town,
     s = ctx.settlements.get(town as never)!;
   w.runTo(pick!.year * YEAR - 20 * DAY);
