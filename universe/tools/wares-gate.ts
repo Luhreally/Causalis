@@ -24,7 +24,7 @@ import { preview } from "vite";
 import { chromium, type Page } from "playwright";
 import { YEAR, rulesetId, saveWorld, seedFromText, type World } from "../src/kernel/index.ts";
 import { ALIEN, EARTH } from "../src/host/planet.ts";
-import { GOODS, G } from "../src/rules/index.ts";
+import { FUEL_NOUNS, GOODS, G } from "../src/rules/index.ts";
 import {
   homePlanet,
   marketGoodRef,
@@ -350,8 +350,13 @@ if (town && best) {
   say(`${town.name}'s board: ${rows.join(", ")}`);
   check(rows.length >= 6, `the board has ${rows.length} rows`);
   check(
+    // (The fuel class is named by what fills it, rules/fuels.ts FUEL_NOUNS, since 2026-11-24: a town that burns wood sells
+    // "Firewood" in it. On pop-fix's world the board's town, Vaikaiston, did.)
     rows.every(
-      (r) => GOODS.some((g) => r.toLowerCase().startsWith(g.name)) || /arsenic|tin/i.test(r),
+      (r) =>
+        GOODS.some((g) => r.toLowerCase().startsWith(g.name)) ||
+        Object.values(FUEL_NOUNS).some((n) => r.toLowerCase().startsWith(n)) ||
+        /arsenic|tin/i.test(r),
     ),
     `the board's rows are no longer the broad goods: ${rows.join(", ")}`,
   );
