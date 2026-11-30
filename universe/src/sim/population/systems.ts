@@ -159,7 +159,7 @@ import {
   heightsLost,
   heightsTollOf,
   longerLived,
-  matedShare,
+  matedAmong,
   MONSOON,
   monsoonOf,
   clockSlips,
@@ -1214,7 +1214,14 @@ function vitalMonthRead(ctx: PopulationContext, t: SimTime): void {
     mixed = mixOf(world),
     // (Its star and the Frontier over each land: the home world's lands' read once, frontier/hooks.ts frontierReader.)
     under = underStarReader(ctx),
-    frontier = frontierReader(ctx);
+    frontier = frontierReader(ctx),
+    // (Each land's grown sires and bearers, read the first time any is asked this month: before any land's births and deaths.)
+    grown = new Map<number, readonly [number, number] | null>(),
+    grownBefore = (cell: number) => {
+      if (!grown.size)
+        for (const q of ctx.provinces.all()) grown.set(q.cell, q.total() ? grownOf(q, life) : null);
+      return grown.get(cell) ?? null;
+    };
   const markets = marketsOf(world),
     acts = actsOf(world),
     month = periodIndex(t, MONTH),
@@ -1330,19 +1337,16 @@ function vitalMonthRead(ctx: PopulationContext, t: SimTime): void {
       windowed = handOf(world).composition(p.cell, year, ctx.life),
       rest = (r: number, o: number) =>
         p.counts.get(r, o) - (windowed ? windowed[r * COLS + o]! : 0);
-    let expected = 0,
-      bearers = 0,
-      sires = 0;
+    let expected = 0;
     for (let b = 0; b < BANDS; b++) {
       if (!(life.fertility[b]! > 0)) continue;
       let women = p.counts.rowSum(row(FEMALE, b));
       if (windowed) for (let o = 0; o < COLS; o++) women -= windowed[row(FEMALE, b) * COLS + o]!;
       expected += women * life.fertility[b]!;
-      bearers += women;
-      sires += p.counts.rowSum(row(MALE, b));
     }
-    // (A land short of grown sires bears the less, as far as its births wait on a mate: rules/demography.ts matedShare.)
-    const mated = matedShare(kin.pairing, sires, bearers, kin.even),
+    // (Births wait on a mate as far as the sexes stand short among this land and those in reach of it, as they stood before the
+    // month's births and deaths: rules/demography.ts matedAmong.)
+    const mated = matedNear(ctx, p.cell, grownBefore),
       births = roundKeyed((expected * fertility * mated) / 12, world.rng.real(BIRTHS, key, t));
     if (births) {
       const [girls, boys] = multinomial(
@@ -1712,14 +1716,8 @@ export function landDemography(
   if (!p) return null;
   const life = ctx.life,
     kin = peopleKin(ctx.generated);
-  let bearers = 0,
-    sires = 0;
-  for (let b = 0; b < BANDS; b++)
-    if (life.fertility[b]! > 0) {
-      bearers += p.counts.rowSum(row(FEMALE, b));
-      sires += p.counts.rowSum(row(MALE, b));
-    }
-  const taken = takenIn(ctx, p, yearOfMoment(ctx.world.now), kin.generation),
+  const [sires, bearers] = grownOf(p, life),
+    taken = takenIn(ctx, p, yearOfMoment(ctx.world.now), kin.generation),
     // (Of what its land asks of a body, what its people have taken to the least.)
     adapted = Math.min(taken.cold, taken.heat, taken.air),
     made = ctx.generated.life.people
@@ -1727,7 +1725,10 @@ export function landDemography(
       : ctx.generated.climate.temperature[cell]!;
   return {
     sires: bearers > 0 ? sires / bearers : 1,
-    mated: matedShare(kin.pairing, sires, bearers, kin.even),
+    mated: matedNear(ctx, cell, (c) => {
+      const q = ctx.provinces.get(c);
+      return q && q.total() ? grownOf(q, life) : null;
+    }),
     adapted,
     heights:
       ctx.medium === "land" ? heightsToll(ctx.generated.tectonics.elevation[cell]!, taken.air) : 1,
@@ -2016,6 +2017,55 @@ type Option = {
 };
 
 /** Migration, yearly: every move is planned from the year's opening state, then made. */
+/**
+ * The lands in reach of a land's people (those they move to, and find their mates in): its neighbours, and for a people of the
+ * water the shelves a reach of barren deep sea away (as far as a people of the land crosses a strait).
+ */
+export function landsInReach(ctx: PopulationContext, cell: number): number[] {
+  const g = ctx.generated,
+    reach: number[] = [];
+  for (let k = g.grid.offsets[cell]!; k < g.grid.offsets[cell + 1]!; k++) {
+    const m = g.grid.neighbours[k]!;
+    if (livableFor(ctx, m)) reach.push(m);
+    else if (ctx.medium === "water")
+      for (let j = g.grid.offsets[m]!; j < g.grid.offsets[m + 1]!; j++) {
+        const far = g.grid.neighbours[j]!;
+        if (far !== cell && !reach.includes(far) && livableFor(ctx, far)) reach.push(far);
+      }
+  }
+  return reach;
+}
+
+/** A land's grown sires and bearers, as [sires, bearers] (the bands its table bears in). */
+function grownOf(p: Province, life: LifeHistory): [number, number] {
+  let sires = 0,
+    bearers = 0;
+  for (let b = 0; b < BANDS; b++)
+    if (life.fertility[b]! > 0) {
+      bearers += p.counts.rowSum(row(FEMALE, b));
+      sires += p.counts.rowSum(row(MALE, b));
+    }
+  return [sires, bearers];
+}
+
+/**
+ * The share of a land's births born as the sexes stand among it and the lands in reach of it (rules/demography.ts matedAmong),
+ * each land read by `grown` (as its counts stood before the month changed any).
+ */
+function matedNear(
+  ctx: PopulationContext,
+  cell: number,
+  grown: (cell: number) => readonly [number, number] | null,
+): number {
+  const kin = peopleKin(ctx.generated),
+    lands: (readonly [number, number])[] = [];
+  for (const c of [cell, ...landsInReach(ctx, cell)]) {
+    const x = grown(c);
+    if (x) lands.push(x);
+  }
+  return matedAmong(kin.pairing, lands, kin.even);
+}
+
 export function migrateYear(ctx: PopulationContext, t: SimTime): void {
   const { world, generated: g, history } = ctx,
     year = yearOfMoment(t),
@@ -2083,16 +2133,7 @@ export function migrateYear(ctx: PopulationContext, t: SimTime): void {
     const options: Option[] = [];
     // Their neighbours — and, for a people of the water, the shelves a reach of barren
     // deep sea away (as far as a people of the land crosses a strait).
-    const reach: number[] = [];
-    for (let k = g.grid.offsets[p.cell]!; k < g.grid.offsets[p.cell + 1]!; k++) {
-      const m = g.grid.neighbours[k]!;
-      if (livableFor(ctx, m)) reach.push(m);
-      else if (ctx.medium === "water")
-        for (let j = g.grid.offsets[m]!; j < g.grid.offsets[m + 1]!; j++) {
-          const far = g.grid.neighbours[j]!;
-          if (far !== p.cell && !reach.includes(far) && livableFor(ctx, far)) reach.push(far);
-        }
-    }
+    const reach = landsInReach(ctx, p.cell);
     for (const m of reach) {
       // (What a land feeds, as its own people were fed in its leanest month of the year gone: one whose harvests failed feeds
       // a newcomer no better than its own. Read by its ground alone, a land starving under five years of the greatest drought

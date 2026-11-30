@@ -73,6 +73,28 @@ export function evenOf(life: LifeHistory): number {
 }
 
 /**
+ * Of a land's births, the share born as the sexes stand among the lands its people find their mates in (its own and those in
+ * reach of it, each as [grown sires, grown bearers]): a land is no closed market, and those short of mates at home find them next
+ * door. So the young dead and the men gone of one land alone, as many short here as over there, cut no births; a shortfall over
+ * all of them (a war's dead, a generation lost) does. (Until 2026-11-30 each land was read by itself: first light's lands stood
+ * at 0.945 to 1.05 sires to a bearer, 5% to 95%, around their balance, its mean births 0.98 of what they were, the short lands cut
+ * and the long ones given nothing, 15% of its people by 200.)
+ */
+export function matedAmong(
+  pairing: Pairing,
+  lands: readonly (readonly [number, number])[],
+  even: number,
+): number {
+  let sires = 0,
+    bearers = 0;
+  for (const [s, b] of lands) {
+    sires += s;
+    bearers += b;
+  }
+  return matedShare(pairing, sires, bearers, even);
+}
+
+/**
  * Of a land's births, the share born as its sexes now stand (0 … 1): where it has fewer grown sires to a bearer than its table
  * bears at, as many fewer as its births wait on a mate. More sires bear no more.
  */
