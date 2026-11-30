@@ -211,11 +211,11 @@ import { CraftsLayer, type BoardsAt, type ClampAt, type LoomAt, type WheelAt } f
 import { FoundryLayer, type FoundryAt } from "./foundry.ts";
 import { FloorLayer, type FloorAt } from "./floor.ts";
 import { BlazeLayer } from "./blaze.ts";
-import { RaidLayer } from "./raid.ts";
+import { RaidLayer, smokeAt } from "./raid.ts";
 import { GraveyardLayer } from "./graveyard.ts";
 import { MemorialLayer } from "./memorial.ts";
 import { CourtLayer } from "./court.ts";
-import { DIVE_SEEN, courtCaseAt, courtSitting, diveAt, type RaidNow } from "../view/index.ts";
+import { DIVE_SEEN, courtCaseAt, courtSitting, type RaidNow } from "../view/index.ts";
 import { WoundsLayer, bandageOn, propAt, type WornPiece } from "./wounds.ts";
 import { LittersLayer, litterApart, litterHeld } from "./litters.ts";
 import { FolkPoses, nearReach, redrawn } from "./folk.ts";
@@ -4517,17 +4517,18 @@ export class VillageScene {
   }
 
   /** Where rockets' streaks are now, the head and part way up, in the village's units (W3's look tools). */
-  streaksShown(): { x: number; y: number; z: number }[] {
-    const d = [0, 0, 0];
-    return this.town.raid(this.lastT).streaks.map((k) => {
-      // (Part way up the smoke it left: as far up its way from its head as the smoke goes, at most 180 m.)
-      diveAt(Math.min(k.head + 180, DIVE_SEEN), d);
-      return {
-        x: (k.ax - Math.sin(k.yaw) * d[0]!) * 0.1,
-        y: (k.ay + d[1]!) * 0.1,
-        z: (k.az - Math.cos(k.yaw) * d[0]!) * 0.1,
-      };
-    });
+  streaksShown(up: readonly number[] = [180]): { x: number; y: number; z: number; of: number }[] {
+    const d = [0, 0, 0, 0, 0, 0];
+    return this.town.raid(this.lastT).streaks.flatMap((k, of) =>
+      // (Part way up the smoke it left: as far up its way from its head as the smoke goes, at most `up` metres; for a look
+      // tool, at each of several heights, each told whose streak it is on.)
+      // (Where it is drawn, drifted on the wind and risen as it has hung: render/raid.ts smokeAt. Until 2026-11-30 its dive's own
+      // line, which on a world of lesser pull, its rockets slower down and their smoke older, stood off the trail drawn.)
+      up.map((m) => {
+        smokeAt(k, Math.min(k.head + m, DIVE_SEEN), d);
+        return { x: d[3]! * 0.1, y: d[4]! * 0.1, z: d[5]! * 0.1, of };
+      }),
+    );
   }
 
   blazeShown(): {

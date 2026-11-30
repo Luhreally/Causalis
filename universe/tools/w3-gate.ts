@@ -412,9 +412,20 @@ async function watch(f: Forged, tag: string): Promise<void> {
     whose.includes(during?.raid.by ?? ""),
     `${tag}: said to be ${during?.raid.by}'s, not of ${whose.join(", ")}`,
   );
-  const sky = await seenAt(
-    await k<{ x: number; y: number }[]>("globalThis.causalis.streaksOnScreen()"),
-  );
+  // (Each streak looked for at three heights up its smoke, seen if it can be told from what is about it at any: its trail fades
+  // where it crosses a far haze, and on harrow 348 at 601, CI 2026-11-30, the one point 180 m up fell in that fade, though the
+  // streak stood plain above and below it.)
+  const points = await k<{ x: number; y: number; of: number }[]>(
+      "globalThis.causalis.streakPointsOnScreen()",
+    ),
+    streaks = [...new Set(points.map((p) => p.of))],
+    sky = { seen: 0, of: 0 };
+  for (const s of streaks) {
+    const at = await seenAt(points.filter((p) => p.of === s));
+    if (!at.of) continue;
+    sky.of++;
+    if (at.seen > 0) sky.seen++;
+  }
   say(`${tag}: ${sky.seen} of ${sky.of} streaks where the screen shows sky can be told from it`);
   check(
     sky.of > 0 && sky.seen === sky.of,

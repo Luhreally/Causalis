@@ -1255,6 +1255,7 @@ type Exposed = {
   landRelief?: () => unknown;
   townFlora?: () => unknown;
   streaksOnScreen?: () => { x: number; y: number }[];
+  streakPointsOnScreen?: () => { x: number; y: number; of: number }[];
   warsInPlace?: () => {
     marks: {
       ref: string;
@@ -3650,6 +3651,14 @@ async function runPlanetPage(): Promise<void> {
   };
   exposed.globeArcsOnScreen = () => (scale === "globe" ? onScreen(globeArcs.places) : []);
   exposed.streaksOnScreen = () => (scale === "village" ? onScreen(village.streaksShown()) : []);
+  // (Each streak at three heights up its smoke, and whose each point is: one may be lost where the trail crosses a far haze.)
+  exposed.streakPointsOnScreen = () =>
+    scale === "village"
+      ? village.streaksShown([60, 120, 180]).flatMap((p) => {
+          const s = stage.camera.camera!.worldToScreen(rig.target.clone().set(p.x, p.y, p.z));
+          return s.z > 0 ? [{ x: s.x, y: s.y, of: p.of }] : [];
+        })
+      : [];
   // Where a spot of the globe is on the screen (for the look tools: to zoom at a thing).
   exposed.spotOnScreen = (spot: number) => {
     const frame = client.latestFrame("globe");

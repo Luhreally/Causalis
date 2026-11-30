@@ -234,6 +234,34 @@ function glowing(color: Rgb, opacity: number, glow: number): pc.StandardMaterial
 }
 
 /** A share of [0, 1) by two whole numbers, for a hit's own scatter. */
+/**
+ * Where a rocket's smoke stands, `sigma` metres along its dive, as drawn (metres): left as its head went by, it has drifted on
+ * the wind and risen as long as it has hung there, `wobble` aside. Into out[3 … 5] (x, y, z), its dive's own reading in out[0 … 2]
+ * (diveAt). The look tools read the same, so a streak is looked for where it is drawn.
+ */
+export function smokeAt(
+  k: {
+    readonly ax: number;
+    readonly ay: number;
+    readonly az: number;
+    readonly yaw: number;
+    readonly since: number;
+    readonly stop: number;
+    readonly speed: number;
+  },
+  sigma: number,
+  out: number[],
+  wobble = 0,
+): number[] {
+  diveAt(sigma, out);
+  const age = Math.max(0, k.since + (sigma - k.stop) / k.speed),
+    drift = WIND * age;
+  out[3] = k.ax - Math.sin(k.yaw) * out[0]! + WIND_X * drift + wobble;
+  out[4] = k.ay + out[1]! + 0.6 * age;
+  out[5] = k.az - Math.cos(k.yaw) * out[0]! + WIND_Z * drift - wobble * 0.5;
+  return out;
+}
+
 function share(a: number, b: number): number {
   let h = (Math.imul(a | 0, 0x9e3779b1) ^ Math.imul((b | 0) + 0x7f4a7c15, 0x85ebca6b)) >>> 0;
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0;
@@ -278,7 +306,7 @@ export class RaidLayer {
   private readonly greatSkirt: InstancedBatch;
   /** Which age's machines are drawn now. */
   private age: keyof typeof LOOKS = "first";
-  private readonly d = [0, 0, 0];
+  private readonly d = [0, 0, 0, 0, 0, 0];
   /** What was last drawn (the look tools). */
   shown = { flyers: 0, falling: 0, bursts: 0, streaks: 0, great: 0, marks: 0, markedNow: 0 };
   /** The greatest fire now (the look tools; the page's flash reads it too). */
@@ -619,15 +647,13 @@ export class RaidLayer {
         sigma = k.stop + (j + 0.5) * len,
         age = k.since + (sigma - k.stop) / k.speed;
       if (sigma < k.head || age < 0 || age > STREAK_HANGS) return none(out);
-      diveAt(sigma, d);
+      smokeAt(k, sigma, d, (share(k.key, j) - 0.5) * age * 0.9);
       const fade = age > STREAK_HANGS * 0.65 ? (STREAK_HANGS - age) / (STREAK_HANGS * 0.35) : 1,
         top = j >= TRAIL - 3 ? (TRAIL - j) / 4 : 1,
-        wide = (TRAIL_WIDE + 4 * Math.sqrt(age)) * fade * top * (0.75 + 0.5 * share(k.key, 40 + j)),
-        drift = WIND * age,
-        wobble = (share(k.key, j) - 0.5) * age * 0.9;
-      out[0] = (k.ax - Math.sin(k.yaw) * d[0]! + WIND_X * drift + wobble) * M;
-      out[1] = (k.ay + d[1]! + 0.6 * age) * M;
-      out[2] = (k.az - Math.cos(k.yaw) * d[0]! + WIND_Z * drift - wobble * 0.5) * M;
+        wide = (TRAIL_WIDE + 4 * Math.sqrt(age)) * fade * top * (0.75 + 0.5 * share(k.key, 40 + j));
+      out[0] = d[3]! * M;
+      out[1] = d[4]! * M;
+      out[2] = d[5]! * M;
       out[3] = out[4] = wide * M;
       out[5] = (len * 1.3 + age * 0.4) * M;
       out[6] = k.yaw;
