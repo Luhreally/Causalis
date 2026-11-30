@@ -490,9 +490,17 @@ async function watch(f: Forged, tag: string): Promise<void> {
     "globalThis.causalis.blaze()",
   );
   say(`${tag}: played again ${JSON.stringify(again?.raid)}`);
-  check(
-    (await machinesSeen()).seen > 0 || (again?.raid.falling ?? 0) + (again?.raid.bursts ?? 0) > 0,
-    `${tag}: nothing of the raid to be seen played again`,
+  // (Read until something of it is seen: on CI's slower frames the film is a few seconds behind, and its three machines
+  // may still be off the open sky, or over ground of their own shade, when the first look is taken: alien 2's were, twice.)
+  await until(
+    `${tag}: something of the raid to be seen played again`,
+    async () => {
+      const r = (
+        await k<{ raid: { falling: number; bursts: number } } | null>("globalThis.causalis.blaze()")
+      )?.raid;
+      return (r?.falling ?? 0) + (r?.bursts ?? 0) > 0 || (await machinesSeen()).seen > 0;
+    },
+    slow(30000),
   );
   await until(
     `${tag}: the raid's loads played again`,
