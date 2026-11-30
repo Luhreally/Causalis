@@ -496,7 +496,17 @@ async function watch(f: Forged, tag: string): Promise<void> {
     slow(60000),
   );
   await k(`globalThis.causalis.closePage?.()`);
-  await k(`globalThis.causalis.faceSpot(${strike.cell}, 2.1)`);
+  // (Faced at the point of the globe it fell on, as the globe's map of the wars gives it: the land's own number is no point of
+  // the globe's grid. Until 2026-11-30 the gate faced that number, as the globe drew its ways from such numbers.)
+  const way = (
+    await ask<{ wars: { raids?: { event: string; rocket?: { from: number; to: number } }[] }[] }>(
+      "wars.map",
+    )
+  ).wars
+    .flatMap((w) => w.raids ?? [])
+    .find((r) => r.event === strike.event)?.rocket;
+  check(!!way, `${tag}: the rockets' way not on the globe's map of the wars`);
+  await k(`globalThis.causalis.faceSpot(${way?.to ?? 0}, 2.1)`);
   await settle(2500);
   const onGlobe = await seenAt(
     await k<{ x: number; y: number }[]>("globalThis.causalis.globeArcsOnScreen()"),
