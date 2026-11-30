@@ -500,6 +500,25 @@ body.lining > *:not(#app) {
 .line-para {
   margin: 0 0 8px;
 }
+/* An age passing (2026-11-30): its figures, and its chronicle's newest headlines, kept to a few lines each. */
+.line-age-figures {
+  font-size: 13px;
+  color: #ffe9a8;
+}
+.line-age-told {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: 12px;
+  color: #c9dbff;
+}
+.line-age-told li {
+  margin: 0 0 4px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
 .line-para.small,
 .line-card-small {
   font-size: 12px;

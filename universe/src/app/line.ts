@@ -1949,8 +1949,37 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         [key("Stop", () => (stop = true), true)],
         "help:year",
       ),
-      line = progress.querySelector("p")!;
+      line = progress.querySelector("p")!,
+      // (What the years hold, as they pass: its people and lands, the world's age, and its chronicle's headlines, the
+      // newest first, so the player watches its story and not a bar. Asked 2026-11-30: an age is a minute and more.)
+      figures = el("p", "line-age-figures", ""),
+      told = el("ul", "line-age-told"),
+      realmRef = stars0?.realm?.ref ?? storyWorld?.realm?.ref ?? null;
+    line.after(figures, told);
     layer(progress);
+    let toldTo = yearNow();
+    const tell = async () => {
+      const [w, list] = await Promise.all([
+        d.client.query<LineStory | null>({ type: "line.story", args }).catch(() => null),
+        realmRef
+          ? d.client
+              .query<{ years: { year: number; headline: string }[] }>({
+                type: "told.list",
+                args: { subject: realmRef, most: 6 },
+              })
+              .catch(() => null)
+          : null,
+      ]);
+      figures.textContent = `${stage?.icon ?? ""} The age of ${stage?.name ?? "its world"} · ${(w?.people ?? 0).toLocaleString("en")} people${w?.realm ? ` · ${w.realm.lands} ${w.realm.lands === 1 ? "land" : "lands"}` : ""}${st?.wants.length ? ` · for the stars it lacks ${st.wants.length}` : ""}`;
+      const fresh = (list?.years ?? []).filter((y) => y.year > toldTo && !/^—/.test(y.headline));
+      if (fresh.length) toldTo = Math.max(...fresh.map((y) => y.year));
+      for (const y of fresh.sort((a, b) => a.year - b.year)) {
+        const li = el("li", "", `${y.year}: ${y.headline}`);
+        told.prepend(li);
+      }
+      while (told.children.length > AGE_TOLD) told.lastElementChild!.remove();
+    };
+    await tell();
     const t0 = performance.now();
     while (years < AGE_YEARS && !stop) {
       await d.client.advance((d.client.status?.t ?? 0) + YEAR).catch(() => undefined);
@@ -1963,6 +1992,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         d.client.query<LineStars | null>({ type: "line.stars", args }),
       ]);
       if (!st?.realm) break;
+      await tell();
       if (
         (stage && stage0 && stage.id !== stage0.id) ||
         st.wants.length < wants0 ||
@@ -2022,6 +2052,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   /** The years an age may run at most, read every so many years; the ages let pass, for the play tools. */
   const AGE_YEARS = 300,
     AGE_EVERY = 5,
+    /** Headlines of its chronicle kept in view as an age passes. */
+    AGE_TOLD = 5,
     ageLog: { years: number; secs: number; age: string; wants: number }[] = [];
   const passYear = async () => {
     const was = storyCouncil;

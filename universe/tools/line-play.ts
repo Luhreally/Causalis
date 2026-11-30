@@ -496,6 +496,8 @@ for (const view of [
       await page.waitForTimeout(500);
       const t = await shownText();
       if (!/passes…/.test(t)) break;
+      // (What the player watches meanwhile, now and then.)
+      if (i % 40 === 39) say(`${secs().toFixed(0)} s: AGE watching: ${t}`);
     }
     const took = secs() - t0;
     ageWait += took;
