@@ -122,8 +122,11 @@ test("the greatest drought or blight held five years starves a well-stocked land
     // but three in a hundred are those it sent away, a lean land left for a better. On the rules of named-once, 2026-11-28, a
     // faint drought of five years on first light's land 206 at 220 sent 4 in a hundred of it off and starved none: its born,
     // its come and its dead were a land let be's within 2 in a hundred.)
+    // (Those sent away counted net of those who came back to it: on the final pop-fix, 10d336ac, first light's land 1807 sent
+    // 1,392 off in its five dry years and took 694 back, and with them in its count it was 53 off a land let be of 17,424.)
     assert.ok(
-      Math.abs(faint.people + (faint.left - none.left) - none.people) < none.people * 0.03,
+      Math.abs(faint.people + (faint.left - faint.came) - (none.left - none.came) - none.people) <
+        none.people * 0.03,
       say,
     );
     assert.ok(faint.dead <= none.dead * 1.03, say);
