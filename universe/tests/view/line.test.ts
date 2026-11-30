@@ -480,3 +480,32 @@ test("a speck an eater will reach first is drawn dim, and What now? sends the ce
     "the drop itself is not marked: only what is drawn",
   );
 });
+
+test("What now? points to a step's goal that is a place to go, when the cell is not starving", () => {
+  const gates = cellGates(WATER, RUNGS, 3700, 0.9),
+    base = {
+      moved: true,
+      ate: 0,
+      energy: worth(first.size),
+      t: first,
+      choosing: false,
+      food: { d: 12, dx: -10, dy: 2 },
+      threat: null,
+      gates,
+      my: 3700,
+      rungs: RUNGS,
+      basking: false,
+      light: 0.2,
+      toward: { words: "Swim up into the lit water", dx: 0, dy: -70 },
+    };
+  assert.match(
+    whatNow(base),
+    /Swim up into the lit water: 70 µm above you, where the arrow points/,
+  );
+  assert.match(
+    whatNow({ ...base, energy: 0.3 * worth(first.size) }),
+    /to your left/,
+    "starving: food first",
+  );
+  assert.match(whatNow({ ...base, toward: null }), /to your left/);
+});

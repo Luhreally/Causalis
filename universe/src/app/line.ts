@@ -470,7 +470,18 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     count(g.tally, "eat", ate);
     count(gen?.tally, "eat", ate);
     if (drop.habitat !== "soil" && c.y < FIELD_H / 3) count(g.tally, "lit", ate);
-    if (drop.habitat !== "soil" && c.y < FIELD_H / 4) g.tally.rise = 1;
+    if (drop.habitat !== "soil" && c.y < FIELD_H / 4 && !g.tally.rise) {
+      g.tally.rise = 1;
+      // (Come up into the lit water as the step asked: what drifts down from the light there is a meal's worth, as a dare
+      // met is, so the climb pays for itself and never fights eating.)
+      if (g.goals.some((x) => x.id === "rise")) {
+        const cell = heldCell(drop, hand);
+        if (cell) cell.energy += 0.35 * worth(traits.size);
+        noises.play("grow");
+        hud.pop();
+        hud.say("🌤️ Into the lit water: what drifts down from the light here is a meal's worth");
+      }
+    }
     if (hand.dart > 0 && gen && gen.dare.id === "clean" && !gen.met && !gen.missed) {
       gen.missed = true;
       hud.say("Dare missed: you darted. A new one comes with your next generation", false);
@@ -1199,6 +1210,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             : "Your band forages on",
     );
     hud.goals(g && !taught ? chipsOf(g.goals, g.tally) : []);
+    hud.toward(null);
     hud.cell(st.words, st.full);
     // (Sow only once its goals are met: before, it says what is left.)
     const offers = band.offers(),
@@ -2235,6 +2247,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         : "Your world's own day",
     );
     hud.goals(g && ch ? chipsOf(g.goals, g.tally, g.gen) : []);
+    hud.toward(null);
     // (Its meter toward young: full when it may court, as the meadow's own rule has it (fed and grown); it pops then.)
     const offers = beast.offers(),
       court = offers.find((o) => /court/i.test(o.label)),
@@ -2824,6 +2837,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           : "✨ Your world's first bodies: earned",
     );
     hud.goals(g && st ? chipsOf(g.goals, g.tally, g.gen) : []);
+    hud.toward(choosing ? null : towardNow());
     if (c) {
       const w = worth(traits.size);
       // (The meter: from empty as a daughter newly divided, with its worth, to full at twice it.)
@@ -2881,13 +2895,31 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       energy: c?.energy ?? 0,
       t: traits!,
       choosing: !!choosing,
-      food: c && drop ? foodOf(drop, c) : null,
+      food: c && drop && hand ? freeFoodOf(drop, c, hand.speed) : null,
       threat: c && drop ? threatOf(drop, c) : null,
       gates: gatesNow(),
       my,
       rungs,
       basking: !!hand?.bask,
       light: c && drop ? lightAt(drop, c.y) : 0,
+      toward: towardNow(),
+    };
+  };
+  /**
+   * The step's goal that is a place to go and not yet met, from where the cell is: up into the lit water (its line, a
+   * quarter of the way down the drop for "rise", a third for "lit": cellCount's). Null: none, or already there.
+   */
+  const towardNow = (): { words: string; dx: number; dy: number } | null => {
+    const g = saga?.goal,
+      c = drop && hand ? heldCell(drop, hand) : null;
+    if (!g || g.stage !== "cell" || !c || !drop || drop.habitat === "soil") return null;
+    const open = (id: string) => g.goals.some((x) => x.id === id && !met(x, g.tally));
+    const line = open("rise") ? FIELD_H / 4 : open("lit") ? FIELD_H / 3 : null;
+    if (line === null || c.y < line) return null;
+    return {
+      words: open("rise") ? "Swim up into the lit water" : "Feed up in the lit water",
+      dx: 0,
+      dy: line - 2 - c.y,
     };
   };
 

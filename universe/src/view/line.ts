@@ -921,6 +921,11 @@ export type CellNow = {
   readonly rungs: readonly LineRung[];
   readonly basking: boolean;
   readonly light: number;
+  /**
+   * A goal of the step that is a place to go, not yet met (the lit water above, from a vent below), and how far that way
+   * it is (µm across the screen and down it; null: none open, or already there).
+   */
+  readonly toward?: { readonly words: string; readonly dx: number; readonly dy: number } | null;
 };
 
 const side = (dx: number, dy: number) =>
@@ -941,6 +946,9 @@ export function whatNow(n: CellNow): string {
   const w = worth(n.t.size);
   if (n.energy >= 2 * w) return "You are full: press Divide.";
   if (!n.moved) return "Drag on the left half of the screen to swim (or W A S D).";
+  // (A place the step asks for, when the cell is not starving: the arrow at the drop's edge points the way.)
+  if (n.toward && n.energy >= 0.6 * w)
+    return `${n.toward.words}: ${Math.round(Math.hypot(n.toward.dx, n.toward.dy))} µm ${side(n.toward.dx, n.toward.dy)}, where the arrow points. It counts toward your next step${n.food ? ", and there is food on the way" : ""}.`;
   if (n.t.light && !n.basking && n.light > 0.3)
     return "You can live by light here: press Bask and hold still near the surface.";
   const g = n.gates;
