@@ -529,7 +529,7 @@ export function farmingShare(ctx: PopulationContext, p: Province): number {
       heatYield(ctx, p.cell) *
       darkFields(ctx.world, p.cell) *
       // (Its crop, as tame and as fitted to it as it is; the world's veil, and its own ash and flood: exactly 1 on a land
-      // sowing its own, tamed, under a clear sky, its river in its banks.)
+      // sowing its own wild plant, under a clear sky, its river in its banks; its crop tamed, more.)
       cropsGive(ctx.world, p.cell) *
       // (Its gardens' fruit by its carriers' numbers: ecology.ts carriedFields. Exactly 1 where they stand as they did.)
       carriedFields(ctx, p.cell) *
@@ -834,7 +834,7 @@ function foodLand(
       // (Under the soot of a great fire, W5: exactly 1 under a clear sky.)
       darkFields(world, p.cell) *
       // (Its crop, as tame and as fitted to it as it is; the world's veil, and its own ash and flood: exactly 1 on a land
-      // sowing its own, tamed, under a clear sky, its river in its banks.)
+      // sowing its own wild plant, under a clear sky, its river in its banks; its crop tamed, more.)
       cropsGive(world, p.cell) *
       carriedFields(ctx, p.cell) *
       pestsLeft(world, p.cell) *
