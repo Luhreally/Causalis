@@ -512,7 +512,11 @@ async function watch(f: Forged, tag: string): Promise<void> {
 
 try {
   await watch(worldWithStrike("earth", "first light", 450, arg("--earth")), "earth");
-  await watch(worldWithStrike("alien", "harrow 348", 400, arg("--alien")), "alien");
+  // (Harrow 348 at 600 from 2026-11-29: since the release's nature round (the merge c3220bab) it is a world of a few
+  // thousand at 300 and 400 where it was hundreds of thousands, and no rockets fell there at 400 however its pair was given
+  // the means; at 600 they do. Its first rocket reaches 1,959 km, far enough to be seen on the globe, where alien 41's 516
+  // km at 400 was not.)
+  await watch(worldWithStrike("alien", "harrow 348", 600, arg("--alien")), "alien");
 } catch (e) {
   problems.push(`${(e as Error).message}\n${(e as Error).stack ?? ""}`);
 }
