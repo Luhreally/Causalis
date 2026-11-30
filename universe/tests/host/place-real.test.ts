@@ -535,8 +535,10 @@ test("a town's trades lean to where its land's buildings of each work stand; its
         if (o !== OCC.forager) settled += land.counts.get(r, o);
       }
     leaned++;
-    // (A town with more than its share of its land's markets holds more than its share by head of its traders.)
-    if (lean[OCC.trader]! > 1.5 && all >= 40 && town / people > all / settled) more++;
+    // (A town with more than its share of its land's markets holds more than its share by head of its traders. Leaning
+    // past 1.5 until pop-fix's rules, dc6dce93: first light's lands at 150 count 8 to 10 in a hundred of their settled
+    // people traders, where they counted 2, and a market's room holds the less of them; its market towns lean 1.03 to 1.10.)
+    if (lean[OCC.trader]! > 1 && all >= 40 && town / people > all / settled) more++;
     if (leaned >= 60) break;
   }
   assert.ok(leaned > 10, `${leaned} towns lean`);
