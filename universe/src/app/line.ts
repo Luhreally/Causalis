@@ -434,7 +434,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (c && hap.id === "swarm") driftIn("swarm", c, n);
     if (hap.words)
       hud.say(`${hap.words}. Dare: ${dare.words}`, hap.id !== "lean" && hap.id !== "hunter");
-    else if (n > 0) hud.say(`Generation ${n + 1}'s dare: ${dare.words}`);
+    // (Every generation's dare told, the first's too: folded on a phone, its chip alone would say only its count.)
+    else hud.say(`🎲 Generation ${n + 1}'s dare: ${dare.words}`);
   };
   /** Lives come in from the water beyond, some way off, as lives drift in: a hunter that could take it, or small cells. */
   const driftIn = (what: "hunter" | "swarm", c: { x: number; y: number }, n: number) => {
