@@ -830,8 +830,11 @@ async function run(f: Forged): Promise<void> {
 }
 
 try {
-  // (A young world where a people of the stars already sails under a sky a fleet reaches: most of them have far thicker air.)
-  const seed = arg("--seed") ?? "lumen 285",
+  // (A young world where a people of the stars already sails under a sky a fleet reaches: most of them have far thicker air.
+  // Alien 9 from 2026-11-29: lumen 285's thin-aired people (0.96 bar, 58 °C) no longer reaches the stars since its life is
+  // read off its own world (2f07ac5d), and of 27 alien worlds read at 320 only alien 9's people at 2.3 bar is one a fleet's
+  // fire reaches and does not unmake.)
+  const seed = arg("--seed") ?? "alien 9",
     universe = arg("--universe") ?? "alien";
   await run(forge(universe, seed, 320, arg("--far")));
 } catch (e) {
