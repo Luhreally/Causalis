@@ -965,7 +965,17 @@ export class LandLayer {
           cut: true,
         });
     });
-    this.works.set(sites.slice(0, MOST_GANGS), g, onGround, !!plan.undersea);
+    // (Past the most drawn, those stopped and cut kept before the gangs at work, each in the roads' order: they are fewer, and
+    // what a road's page sends the eye to see. Until 2026-11-30 the first in the roads' order were drawn whatever they were,
+    // and on pop-fix's world, b7ae994d, first light's land 1549 at 300 had 24, its two stopped the 23rd and 24th: neither
+    // drawn, and gate 101 found no stopped road to go to.)
+    const standing = (w: WorksSite) => w.stopped || w.cut;
+    this.works.set(
+      [...sites.filter(standing), ...sites.filter((w) => !standing(w))].slice(0, MOST_GANGS),
+      g,
+      onGround,
+      !!plan.undersea,
+    );
     // Ways worn between camps and hamlets, by feet: those no road has been laid along.
     if (!plan.undersea && plan.camps?.length)
       for (const [a, b] of campTracks(plan.camps, plan.towns, plan.roads, g.size)) {
