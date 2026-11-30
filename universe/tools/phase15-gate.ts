@@ -246,15 +246,18 @@ const people = await q<{ cell: number; centre: number; people: number }[]>("peop
     });
   const kept = await open(`${h.ref}#things`, "a household's things", "What it keeps"),
     words = await window_();
+  // (One it has: a land short of a good last year leaves some of its households without one, listed with what was short, and
+  // that thing's page tells only that there is none. Under the release's rules first light's most peopled land at 300 had too
+  // little pottery, and this household's first pot was one of those.)
   const model = await q<{ tabs: { id: string; blocks: { items?: { ref?: string }[] }[] }[] }>(
       "page",
       { ref: h.ref },
     ),
-    thing = model.tabs
+    things = model.tabs
       .find((t) => t.id === "things")!
       .blocks.flatMap((b) => b.items ?? [])
-      .map((i) => i.ref ?? "")
-      .find((r) => r.startsWith("thing:"))!;
+      .filter((i) => (i.ref ?? "").startsWith("thing:")),
+    thing = (things.find((i) => JSON.stringify(i).includes("made in year")) ?? things[0])!.ref!;
   const opened = await open(thing, "a thing's page", "It lasts"),
     page_ = await window_();
   const person = await open(
