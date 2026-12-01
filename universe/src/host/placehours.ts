@@ -95,7 +95,7 @@ export function setPlaceHours(place: Place, id: number, signs: string | null): v
   if (row.some((x) => x !== HOURS.as)) (place.hours ??= new Map()).set(id, row);
   else {
     place.hours?.delete(id);
-    if (place.hours && !place.hours.size) delete place.hours;
+    if (place.hours && !place.hours.size) place.hours = undefined;
   }
 }
 
@@ -111,7 +111,7 @@ export function setPlaceOwn(place: Place, id: number, kind: number, to: number |
   if (packed) (place.own ??= new Map()).set(id, packed);
   else {
     place.own?.delete(id);
-    if (place.own && !place.own.size) delete place.own;
+    if (place.own && !place.own.size) place.own = undefined;
   }
   if (kind === OWN.healing && ((was >> shift) & 7) !== ((packed >> shift) & 7))
     place.healer = undefined;

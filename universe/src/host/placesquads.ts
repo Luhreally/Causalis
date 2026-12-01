@@ -686,7 +686,7 @@ export function placeSquadQueries(): Readonly<Record<string, QueryHandler>> {
     return (typeof a?.ref === "string" ? placesOf(world)?.get(a.ref) : undefined) ?? null;
   };
   const kept = (place: Place, x: PlaceSquads): void => {
-    if (!x.posts.length && !x.leads.length) delete place.squads;
+    if (!x.posts.length && !x.leads.length) place.squads = undefined;
     else place.squads = x;
   };
   return {

@@ -1631,6 +1631,85 @@ export type Place = {
 };
 
 /**
+ * A place with every field it may come to hold, in the order of its type, those it does not hold undefined. Every place
+ * is made and loaded through this, and none of its fields is deleted but set to undefined, so a place has the one
+ * shape all its life: the code that reads it is fitted to that shape, not thrown off at each field a day brings it
+ * (asked 2026-11-29: tick and tierWorth were deoptimized at their `place.pins` read some 400 times in a week, the
+ * place's shape changing as it took fields on mid-tick).
+ */
+function placeShaped(p: Place): Place {
+  const out: { [K in keyof Required<Place>]: Place[K] | undefined } = {
+    town: p.town,
+    cell: p.cell,
+    key: p.key,
+    entered: p.entered,
+    t: p.t,
+    used: p.used,
+    nextId: p.nextId,
+    nextHouse: p.nextHouse,
+    people: p.people,
+    houses: p.houses,
+    bldgs: p.bldgs,
+    matched: p.matched,
+    base: p.base,
+    flow: p.flow,
+    log: p.log,
+    moves: p.moves,
+    dead: p.dead,
+    ordered: p.ordered,
+    sites: p.sites,
+    sited: p.sited,
+    figRef: p.figRef,
+    figId: p.figId,
+    figName: p.figName,
+    ills: p.ills,
+    seen: p.seen,
+    plague: p.plague,
+    counts: p.counts,
+    tolls: p.tolls,
+    gone: p.gone,
+    fire: p.fire,
+    wars: p.wars,
+    war: p.war,
+    day: p.day,
+    madeDay: p.madeDay,
+    usedDay: p.usedDay,
+    cameDay: p.cameDay,
+    ripe: p.ripe,
+    due: p.due,
+    rite: p.rite,
+    mode: p.mode,
+    steward: p.steward,
+    healer: p.healer,
+    herbs: p.herbs,
+    tended: p.tended,
+    breaks: p.breaks,
+    held: p.held,
+    works: p.works,
+    arts: p.arts,
+    mourned: p.mourned,
+    gates: p.gates,
+    pins: p.pins,
+    deep: p.deep,
+    vital: p.vital,
+    past: p.past,
+    ledger: p.ledger,
+    hours: p.hours,
+    own: p.own,
+    answers: p.answers,
+    owe: p.owe,
+    fights: p.fights,
+    kills: p.kills,
+    towns: p.towns,
+    hand: p.hand,
+    areas: p.areas,
+    squads: p.squads,
+    standins: p.standins,
+  };
+  return out as Place;
+}
+
+/**
  * U18. The town's stand-ins for what is its land's to decide (the round's gap audit: "research, digging and beasts are
  * read only; lore and lodes are the world's"), each the town's own and none its world's (host/placestandins.ts says each):
  *   Training. Its keepers set to it (OWN.training) work their hours at the flock gentling its beasts to the halter, and
@@ -2634,106 +2713,108 @@ export class PlaceStore implements StateStore {
       const h = raw.houses as Omit<Houses, "n">,
         b = raw.bldgs as Buildings,
         town = raw.town as Ref;
-      this.places.push({
-        town,
-        cell: raw.cell as number,
-        key: hashString(`place ${town}`),
-        entered: raw.entered as number,
-        t: raw.t as number,
-        used: raw.used as number,
-        nextId: raw.nextId as number,
-        nextHouse: raw.nextHouse as number,
-        people,
-        houses: {
-          n: h.key.length,
-          key: [...h.key],
-          home: [...h.home],
-          fifth: [...h.fifth],
-          means: [...h.means],
-          members: [...h.members],
-          pantry: [...h.pantry],
-          grief: h.grief ? [...h.grief] : h.key.map(() => -1),
-          fresh: h.fresh ? [...h.fresh] : h.key.map(() => -1),
-          lost: h.lost ? [...h.lost] : h.key.map(() => -1),
-          kind: h.kind ? [...h.kind] : h.key.map(() => 0),
-        },
-        bldgs: {
-          lot: [...b.lot],
-          kind: [...b.kind],
-          start: [...b.start],
-          stock: [...b.stock],
-          site: b.site ? [...b.site] : b.lot.map(() => 0),
-        },
-        matched: structuredClone(raw.matched as Matched),
-        base: [...(raw.base as number[])],
-        flow: [...(raw.flow as number[])],
-        log: (raw.log as PlaceHap[]).map((x) => ({ ...x })),
-        moves: [...((raw.moves as number[] | undefined) ?? [])],
-        dead: [...((raw.dead as number[] | undefined) ?? [])],
-        ordered: (raw.ordered as string | undefined) ?? "",
-        sites: ((raw.sites as PlaceSite[] | undefined) ?? []).map((x) => ({ ...x })),
-        sited: (raw.sited as string | undefined) ?? "",
-        figRef: [...((raw.figRef as string[] | undefined) ?? [])],
-        figId: [...((raw.figId as number[] | undefined) ?? [])],
-        figName: [...((raw.figName as string[] | undefined) ?? [])],
-        ills: [...((raw.ills as string[] | undefined) ?? [])],
-        // (A save from before strikes were read: none before the moment it was kept at.)
-        seen: (raw.seen as number | undefined) ?? (raw.t as number),
-        plague: (raw.plague as string | undefined) ?? "",
-        counts: [...((raw.counts as number[] | undefined) ?? [])],
-        tolls: [...((raw.tolls as number[] | undefined) ?? [])],
-        gone: [...((raw.gone as number[] | undefined) ?? [])],
-        fire: [...((raw.fire as number[] | undefined) ?? [])],
-        wars: [...((raw.wars as string[] | undefined) ?? [])],
-        war: (raw.war as number | undefined) ?? Math.floor((raw.t as number) / YEAR),
-        day: (raw.day as number | undefined) ?? 0,
-        madeDay: [
-          ...((raw.madeDay as number[] | undefined) ?? new Array<number>(GOOD_COUNT).fill(0)),
-        ],
-        usedDay: [
-          ...((raw.usedDay as number[] | undefined) ?? new Array<number>(GOOD_COUNT).fill(0)),
-        ],
-        cameDay: [
-          ...((raw.cameDay as number[] | undefined) ?? new Array<number>(GOOD_COUNT).fill(0)),
-        ],
-        ripe: [...((raw.ripe as number[] | undefined) ?? new Array<number>(GOOD_COUNT).fill(0))],
-        due: [...((raw.due as number[] | undefined) ?? [])],
-        rite: [...((raw.rite as number[] | undefined) ?? [])],
-        ...(raw.mode ? { mode: raw.mode as number } : {}),
-        ...(raw.steward ? { steward: structuredClone(raw.steward as Steward) } : {}),
-        ...(raw.healer ? { healer: raw.healer as number } : {}),
-        ...(raw.herbs ? { herbs: raw.herbs as number } : {}),
-        ...(raw.tended ? { tended: [...(raw.tended as number[])] } : {}),
-        ...(raw.breaks ? { breaks: [...(raw.breaks as number[])] } : {}),
-        ...(raw.held ? { held: [...(raw.held as number[])] } : {}),
-        ...(raw.works ? { works: [...(raw.works as number[])] } : {}),
-        ...(raw.gates ? { gates: [...(raw.gates as string[])] } : {}),
-        ...(raw.arts ? { arts: [...(raw.arts as number[])] } : {}),
-        ...(raw.mourned ? { mourned: [...(raw.mourned as number[])] } : {}),
-        ...(raw.pins ? { pins: [...(raw.pins as number[])] } : {}),
-        ...(raw.vital ? { vital: [...(raw.vital as number[])] } : {}),
-        // (A save from before U13 keeps no fights.)
-        ...(raw.fights ? { fights: fightsLoaded(raw.fights as PlaceFights) } : {}),
-        // (A save from before U14 keeps no killings.)
-        ...(raw.kills ? { kills: killsLoaded(raw.kills as PlaceKills) } : {}),
-        // (A save from before U15 keeps nothing of town to town.)
-        ...(raw.towns ? { towns: townsLoaded(raw.towns as PlaceTowns) } : {}),
-        // (A save from before U9 keeps neither: its history begins empty, at its next day's turn.)
-        ...pastLoaded(raw.past),
-        ...(Array.isArray(raw.ledger)
-          ? {
-              ledger: (raw.ledger as PlaceOrderLine[]).map((x) => ({
-                ...x,
-                ...(x.ids ? { ids: [...x.ids] } : {}),
-              })),
-            }
-          : {}),
-        ...(raw.deep
-          ? { deep: deepLoaded(raw.deep as { n: number[]; stuffs: string[]; ops?: number[] }) }
-          : {}),
-        // (A save from before U10 keeps neither: no hours set, and none of the town's own work.)
-        ...setLoaded(raw),
-      });
+      this.places.push(
+        placeShaped({
+          town,
+          cell: raw.cell as number,
+          key: hashString(`place ${town}`),
+          entered: raw.entered as number,
+          t: raw.t as number,
+          used: raw.used as number,
+          nextId: raw.nextId as number,
+          nextHouse: raw.nextHouse as number,
+          people,
+          houses: {
+            n: h.key.length,
+            key: [...h.key],
+            home: [...h.home],
+            fifth: [...h.fifth],
+            means: [...h.means],
+            members: [...h.members],
+            pantry: [...h.pantry],
+            grief: h.grief ? [...h.grief] : h.key.map(() => -1),
+            fresh: h.fresh ? [...h.fresh] : h.key.map(() => -1),
+            lost: h.lost ? [...h.lost] : h.key.map(() => -1),
+            kind: h.kind ? [...h.kind] : h.key.map(() => 0),
+          },
+          bldgs: {
+            lot: [...b.lot],
+            kind: [...b.kind],
+            start: [...b.start],
+            stock: [...b.stock],
+            site: b.site ? [...b.site] : b.lot.map(() => 0),
+          },
+          matched: structuredClone(raw.matched as Matched),
+          base: [...(raw.base as number[])],
+          flow: [...(raw.flow as number[])],
+          log: (raw.log as PlaceHap[]).map((x) => ({ ...x })),
+          moves: [...((raw.moves as number[] | undefined) ?? [])],
+          dead: [...((raw.dead as number[] | undefined) ?? [])],
+          ordered: (raw.ordered as string | undefined) ?? "",
+          sites: ((raw.sites as PlaceSite[] | undefined) ?? []).map((x) => ({ ...x })),
+          sited: (raw.sited as string | undefined) ?? "",
+          figRef: [...((raw.figRef as string[] | undefined) ?? [])],
+          figId: [...((raw.figId as number[] | undefined) ?? [])],
+          figName: [...((raw.figName as string[] | undefined) ?? [])],
+          ills: [...((raw.ills as string[] | undefined) ?? [])],
+          // (A save from before strikes were read: none before the moment it was kept at.)
+          seen: (raw.seen as number | undefined) ?? (raw.t as number),
+          plague: (raw.plague as string | undefined) ?? "",
+          counts: [...((raw.counts as number[] | undefined) ?? [])],
+          tolls: [...((raw.tolls as number[] | undefined) ?? [])],
+          gone: [...((raw.gone as number[] | undefined) ?? [])],
+          fire: [...((raw.fire as number[] | undefined) ?? [])],
+          wars: [...((raw.wars as string[] | undefined) ?? [])],
+          war: (raw.war as number | undefined) ?? Math.floor((raw.t as number) / YEAR),
+          day: (raw.day as number | undefined) ?? 0,
+          madeDay: [
+            ...((raw.madeDay as number[] | undefined) ?? new Array<number>(GOOD_COUNT).fill(0)),
+          ],
+          usedDay: [
+            ...((raw.usedDay as number[] | undefined) ?? new Array<number>(GOOD_COUNT).fill(0)),
+          ],
+          cameDay: [
+            ...((raw.cameDay as number[] | undefined) ?? new Array<number>(GOOD_COUNT).fill(0)),
+          ],
+          ripe: [...((raw.ripe as number[] | undefined) ?? new Array<number>(GOOD_COUNT).fill(0))],
+          due: [...((raw.due as number[] | undefined) ?? [])],
+          rite: [...((raw.rite as number[] | undefined) ?? [])],
+          ...(raw.mode ? { mode: raw.mode as number } : {}),
+          ...(raw.steward ? { steward: structuredClone(raw.steward as Steward) } : {}),
+          ...(raw.healer ? { healer: raw.healer as number } : {}),
+          ...(raw.herbs ? { herbs: raw.herbs as number } : {}),
+          ...(raw.tended ? { tended: [...(raw.tended as number[])] } : {}),
+          ...(raw.breaks ? { breaks: [...(raw.breaks as number[])] } : {}),
+          ...(raw.held ? { held: [...(raw.held as number[])] } : {}),
+          ...(raw.works ? { works: [...(raw.works as number[])] } : {}),
+          ...(raw.gates ? { gates: [...(raw.gates as string[])] } : {}),
+          ...(raw.arts ? { arts: [...(raw.arts as number[])] } : {}),
+          ...(raw.mourned ? { mourned: [...(raw.mourned as number[])] } : {}),
+          ...(raw.pins ? { pins: [...(raw.pins as number[])] } : {}),
+          ...(raw.vital ? { vital: [...(raw.vital as number[])] } : {}),
+          // (A save from before U13 keeps no fights.)
+          ...(raw.fights ? { fights: fightsLoaded(raw.fights as PlaceFights) } : {}),
+          // (A save from before U14 keeps no killings.)
+          ...(raw.kills ? { kills: killsLoaded(raw.kills as PlaceKills) } : {}),
+          // (A save from before U15 keeps nothing of town to town.)
+          ...(raw.towns ? { towns: townsLoaded(raw.towns as PlaceTowns) } : {}),
+          // (A save from before U9 keeps neither: its history begins empty, at its next day's turn.)
+          ...pastLoaded(raw.past),
+          ...(Array.isArray(raw.ledger)
+            ? {
+                ledger: (raw.ledger as PlaceOrderLine[]).map((x) => ({
+                  ...x,
+                  ...(x.ids ? { ids: [...x.ids] } : {}),
+                })),
+              }
+            : {}),
+          ...(raw.deep
+            ? { deep: deepLoaded(raw.deep as { n: number[]; stuffs: string[]; ops?: number[] }) }
+            : {}),
+          // (A save from before U10 keeps neither: no hours set, and none of the town's own work.)
+          ...setLoaded(raw),
+        }),
+      );
       readingsLoaded(this.places.at(-1)!, raw);
       if (unskilled) UNSKILLED.add(this.places.at(-1)!);
       if (!cols.taught || raw.untaught === true) UNTAUGHT.add(this.places.at(-1)!);
@@ -2936,8 +3017,8 @@ function townsLoaded(raw: PlaceTowns): PlaceTowns {
 function pruneSet(place: Place): void {
   for (const map of [place.hours, place.own])
     if (map) for (const id of [...map.keys()]) if (placeIndexOf(place, id) < 0) map.delete(id);
-  if (place.hours && !place.hours.size) delete place.hours;
-  if (place.own && !place.own.size) delete place.own;
+  if (place.hours && !place.hours.size) place.hours = undefined;
+  if (place.own && !place.own.size) place.own = undefined;
 }
 
 /** Kept beside a world that has towns (host/planet.ts): empty, and nothing of it asked, until a town is entered. */
@@ -6238,13 +6319,13 @@ export function placeDigHands(world: World, place: Place, hands: number): string
 /** U18. Its lode given up: its crew go back to their own work; what they brought up is the town's still. */
 export function placeDigDrop(world: World, place: Place): string | null {
   if (!place.standins?.dig) return "no lode is in hand";
-  delete place.standins.dig;
+  place.standins.dig = undefined;
   crewSites(world, place, frameOf(world, place.cell));
   return null;
 }
 /** U18. One set to train its beasts, or to teach, set anew: its teacher chosen again at its next tick. */
 export function standinsSet(place: Place, kind: number): void {
-  if (kind === OWN.teaching && place.standins) delete place.standins.teacher;
+  if (kind === OWN.teaching && place.standins) place.standins.teacher = undefined;
 }
 
 /**
@@ -6297,7 +6378,7 @@ function makePlace(world: World, s: Settlement): Place | null {
     key = hashString(`place ${s.ref}`);
   // (A town whose land keeps no table of its people, a colony's on another body: nothing to keep one by one.)
   if (n <= 0) return null;
-  const place: Place = {
+  const place: Place = placeShaped({
     town: s.ref,
     cell: s.cell,
     key,
@@ -6350,7 +6431,7 @@ function makePlace(world: World, s: Settlement): Place | null {
     ripe: new Array<number>(GOOD_COUNT).fill(0),
     due: [],
     rite: [],
-  };
+  });
   // Its households, each in a home: as many as a hearth's mouths make of its people, the homes filled from its heart.
   // (Each home takes of them by its beds: so many households as its share of all the beds read.)
   const homes = homesFor(world, s.ref, n),
@@ -10927,7 +11008,7 @@ function areasDay(place: Place): void {
     return true;
   });
   if (keep.length === a.keep.length) return;
-  if (!keep.length && !a.list.length) delete place.areas;
+  if (!keep.length && !a.list.length) place.areas = undefined;
   else place.areas = { list: a.list, keep };
   // (Where those now let go meant to go is said no more.)
   if (!place.areas?.keep.length) SKIPPED.delete(place);
@@ -11074,7 +11155,7 @@ function wearWorks(world: World, place: Place): void {
     )
       keep.push(...w.slice(k, k + 7));
   if (keep.length) place.works = keep;
-  else delete place.works;
+  else place.works = undefined;
 }
 /**
  * Whether a town keeps its feast day as a feast: a feast is of what it has to spare (rules/leisure.ts), and it has
@@ -11243,7 +11324,7 @@ function breakSpent(cx: TickCx, i: number): boolean {
     list = place.breaks!;
   if (t < list[k + 2]!) return false;
   list.splice(k, 3);
-  if (!list.length) delete place.breaks;
+  if (!list.length) place.breaks = undefined;
   breakOf!.clear();
   if (place.breaks) for (const [id, at] of byId(place.breaks, 3)) breakOf!.set(id, at);
   remember(place, i, THOUGHT.catharsis, 20);
@@ -11288,7 +11369,7 @@ function heldTurn(cx: TickCx, i: number, h: number, fk: Frame): boolean {
     list = place.held!;
   if (t >= list[k + 1]!) {
     list.splice(k, 3);
-    if (!list.length) delete place.held;
+    if (!list.length) place.held = undefined;
     heldOf!.clear();
     if (place.held) for (const [id, at] of byId(place.held, 3)) heldOf!.set(id, at);
     note(place, HAP.freed, p.id[i]!);
@@ -12190,7 +12271,7 @@ export function placePin(place: Place, id: number, until: number | null): void {
   if (at >= 0) list.splice(at, 2);
   if (until !== null && placeIndexOf(place, id) >= 0) list.push(id, until);
   if (list.length) place.pins = list;
-  else delete place.pins;
+  else place.pins = undefined;
 }
 /** Those followed by word whose time has run or who are gone, let go of (each day). */
 function prunePins(place: Place): void {
@@ -12200,7 +12281,7 @@ function prunePins(place: Place): void {
     if ((list[k + 1]! < 0 || list[k + 1]! > place.t) && placeIndexOf(place, list[k]!) >= 0)
       keep.push(list[k]!, list[k + 1]!);
   if (keep.length) place.pins = keep;
-  else delete place.pins;
+  else place.pins = undefined;
 }
 
 function tick(world: World, place: Place, f: Frame): void {
@@ -13363,13 +13444,13 @@ function oweBy(place: Place, answer: number, n: number): void {
   const owe = (place.owe ??= [0, 0]),
     k = answer === ANSWER.away ? 0 : 1;
   owe[k] = Math.max(0, owe[k]! + n);
-  if (!owe[0] && !owe[1]) delete place.owe;
+  if (!owe[0] && !owe[1]) place.owe = undefined;
 }
 /** Its answers of parties whose day is more than a day gone let go of (U11). */
 function answersPruned(place: Place, day: number): void {
   for (const k of [...place.answers!.keys()])
     if (Number(k.slice(k.lastIndexOf("#") + 1)) < day - 1) place.answers!.delete(k);
-  if (!place.answers!.size) delete place.answers;
+  if (!place.answers!.size) place.answers = undefined;
 }
 /**
  * Whether one its land's count brings to live in it is turned away as they come (liveDue): first as the parties answered
@@ -13382,7 +13463,7 @@ function comeTurned(world: World, place: Place): boolean {
     const k = owe[0]! > 0 ? 0 : owe[1]! > 0 ? 1 : -1;
     if (k >= 0) {
       owe[k]!--;
-      if (!owe[0] && !owe[1]) delete place.owe;
+      if (!owe[0] && !owe[1]) place.owe = undefined;
       return k === 0;
     }
   }
@@ -13412,7 +13493,7 @@ export function answerGate(
   if ((was ?? null) === answer) return null;
   if (answer === null) {
     place.answers?.delete(key);
-    if (place.answers && !place.answers.size) delete place.answers;
+    if (place.answers && !place.answers.size) place.answers = undefined;
   } else (place.answers ??= new Map()).set(key, answer);
   // (Their day's turn passed: their line was told then, by what was answered; told again by this answer.)
   if (x.day * DAY <= place.t) {

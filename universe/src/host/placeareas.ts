@@ -301,7 +301,7 @@ export function placeAreaQueries(): Readonly<Record<string, QueryHandler>> {
           .filter((x) => x.area !== k)
           .map((x) => (x.area > k ? { ...x, area: x.area - 1 } : x));
         place.areas = { list, keep: left };
-        if (!list.length && !left.length) delete place.areas;
+        if (!list.length && !left.length) place.areas = undefined;
         return { ok: true, area: k };
       }
       const town = townsOf(world).get(place.town),
@@ -369,7 +369,7 @@ export function placeAreaQueries(): Readonly<Record<string, QueryHandler>> {
           x.who !== who || (held !== undefined ? x.while !== held : !!x.while && area !== null),
       );
       if (area !== null) keep.push({ who, area, t: place.t, ...(held ? { while: held } : {}) });
-      if (!list.length && !keep.length) delete place.areas;
+      if (!list.length && !keep.length) place.areas = undefined;
       else place.areas = { list, keep };
       // (Yours, in a town its head runs: its desk lists it, with Give back.)
       const s = place.steward,
