@@ -794,7 +794,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
 
   // —— What opens over the drop ———————————————————————————————————————————————————————————————————————————————————————
 
-  const layer = (e: HTMLElement | null) => hud.layerOpen(e);
+  const layer = (e: HTMLElement | null) => {
+    // (A card opened puts away a step's banner: the two stood over each other on a phone, the cell stage's last step
+    // and its payoff card, 2026-12-01, the play tool.)
+    if (e) for (const b of hud.element.querySelectorAll(".line-step-up")) b.remove();
+    hud.layerOpen(e);
+  };
   const openPage = (ref: string) => {
     if (hud.layer.firstElementChild !== pages.element) layer(pages.element);
     pages.open(ref);
