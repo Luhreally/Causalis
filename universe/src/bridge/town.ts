@@ -225,6 +225,12 @@ export type TownPlan = {
    */
   readonly beyond?: readonly (readonly number[])[];
   readonly civics: readonly TownCivic[];
+  /**
+   * Its buildings standing on its lots past those drawn, on the lots they truly stand on (absent: none): drawn as themselves
+   * on its sprawl's blocks, which give them their lots (view/town.ts farOf). Its fusion works and vats are drawn at the rim
+   * of what is drawn instead (host/town.ts rimWorks).
+   */
+  readonly farCivics?: readonly TownCivic[];
   readonly walls: {
     readonly start: number;
     readonly end: number;

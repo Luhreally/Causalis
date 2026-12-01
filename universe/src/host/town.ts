@@ -356,6 +356,26 @@ export function townPlan(
         })),
       ...rimWorks(f, lots),
     ],
+    // (Those standing past the drawn, on their own lots in its sprawl: a great city's smithies, workshops and mills, 4,653
+    // of them in 326 towns of first light at 600 past the 8,000 lots a desk draws, were drawn nowhere.)
+    ...(() => {
+      const far = f.civics.filter(
+        (c) =>
+          c.fell === null &&
+          c.at + c.lots > lots &&
+          c.at + c.lots <= f.next &&
+          c.kind !== "fusion" &&
+          c.kind !== "vats",
+      );
+      return far.length
+        ? {
+            farCivics: far.map((c) => ({
+              ...plainCivic(c),
+              ...(shutFor(world, cell, c.kind) ? { shut: true } : {}),
+            })),
+          }
+        : {};
+    })(),
     // (Walls raised about more lots than are drawn, a great city's, are drawn out in its sprawl: bridge/town.ts wallsOut.)
     walls: f.walls
       ? {
