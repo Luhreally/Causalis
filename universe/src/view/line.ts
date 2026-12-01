@@ -725,6 +725,7 @@ export type LessonId =
   | "move"
   | "young"
   | "pack"
+  | "build"
   | "home"
   | "now"
   | "hunt"
@@ -903,6 +904,14 @@ export const LESSONS: readonly {
     words:
       "Walk your band to its grain and camp there. 🏠 Raise three homes by it, a day's work each, and 🌾 Reap the grain once it ripens. Then 🏘️ Settle: the years go on to meet your band, and its land's first village is founded.",
     show: ".line-act-1",
+  },
+  {
+    id: "build",
+    stage: "band",
+    title: "Grow your village",
+    words:
+      "Once your village is founded, press 🏗️ Build and choose what it raises next: 🏠 a home (room for four more, and a child comes a day sooner when the store is full), 🌾 a field (half a day of food as seed, then three days of food every three days), or 🏛️ its leaders' hall, which its rise needs. Grow it by three, raise the hall, and 👑 Rise.",
+    show: ".line-acts",
   },
   {
     id: "realm",

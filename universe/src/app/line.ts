@@ -1228,6 +1228,39 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       ),
     );
   };
+  /** What its village raises next (2026-12-02): a home, a field or its hall, chosen; the village's growth shown. */
+  const buildCard = () => {
+    if (!band) return;
+    const offers = band.buildOffers(),
+      l = band.led,
+      g = l?.grown(),
+      b = band.band;
+    const keys = offers.map((o) => {
+      const k = key(`${o.icon} ${o.label}`, () => {
+        const r = band!.build(o.id);
+        layer(null);
+        hud.say(r.words, r.good);
+        if (r.good) {
+          noises.play("pop");
+          guide.did("build");
+        }
+      });
+      k.disabled = !o.can;
+      k.title = o.words;
+      return k;
+    });
+    layer(
+      card(
+        "What does the village raise next?",
+        [
+          `Your village: ${g ? `${g.homes} more ${g.homes === 1 ? "home" : "homes"}, ${g.fields} more ${g.fields === 1 ? "field" : "fields"}` : ""}${l && l.hallBuilt() >= 1 ? ", its hall" : ""}; ${b?.people.length ?? 0} people, ${(b?.food ?? 0).toFixed(1)} days of food.`,
+          ...offers.map((o) => `${o.icon} ${o.label}: ${o.words}.`),
+        ],
+        [...keys, key("Not now", () => layer(null), true)],
+        "help:rise",
+      ),
+    );
+  };
   const leaveBand = () => {
     band?.leave();
     leading = false;
@@ -1249,6 +1282,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         else if (r === "sow" && left.length)
           hud.say(`Before your land can sow: ${andWords(left.map((x) => bare(x.words)))}`, false);
         else if (r === "sow") sowCard();
+        else if (r === "build") buildCard();
         else {
           if (r.good && /hunters go/.test(r.words)) guide.did("hunt");
           hud.say(r.words, r.good);
@@ -1311,6 +1345,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       // (Rising: kills counted as told; children born since its village; its hall.)
       g.tally.grew = l.born - bornAtVillage;
       g.tally.hall = l.hallBuilt() >= 1 ? 1 : 0;
+      const grown = l.grown();
+      g.tally.grow = grown.homes + grown.fields;
     } else if (g) {
       // (Settling: camped by its grain once, its homes raised, its harvest reaped.)
       g.tally.camp = Math.max(g.tally.camp ?? 0, l.settledAt(b) ? 1 : 0);
@@ -1448,6 +1484,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     layer(null);
     if (!band?.led || !saga) return;
     band.led.settling = true;
+    // (Its seed come up and its land taught, by play or the god's hand: those lessons are behind it.)
+    guide.did("seed");
+    guide.did("sow");
     saga.goal = { stage: "band", step: 1, goals: settleGoals(), tally: {}, gen: null };
     hud.say("Walk your band to its grain: look at its stalks, then 🚶 Walk on", true);
   };
@@ -1526,9 +1565,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!band?.led || !saga) return;
     band.led.settling = false;
     band.led.rising = true;
+    // (Come by the god's hand, its walk to its grain and its homes not played: as one played to it has them.)
+    if (band.band && band.meadow) band.led.settledByHand(band.band, band.meadow);
+    for (const id of ["seed", "sow", "village"] as const) guide.did(id);
     bornAtVillage = band.led.born;
     saga.goal = { stage: "band", step: 2, goals: riseGoals(), tally: {}, gen: null };
-    hud.say("Lead its rise: hunt, keep it growing, and raise its leaders' hall (🏛️ Hall)", true);
+    hud.say("Lead its rise: hunt, grow its village and raise its leaders' hall (🏗️ Build)", true);
   };
   /**
    * Risen: the years go on to meet it, a year at a time, until a realm holds its land (the world's own rule: a market
@@ -3781,7 +3823,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         ? stepsNow()[g.step]?.name
         : g.stage === "body"
           ? chaptersNow()[g.step]?.name
-          : "Sowing";
+          : (["Sowing", "its village", "its rise to a realm"][g.step] ?? "your next step");
     return {
       id: next.id,
       words:
@@ -5388,6 +5430,14 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       "⚔️ Raid one: where your grown outnumber the grown of theirs that would stand against you, your band takes some of their food; where they are too many, one of yours falls. Either way they are your foes, and now and then raid your camp by night for food.",
       "What your line's bodies were carries over: a line that kept together (a pack, friends of other kinds) feasts for one day of food, not two; a line that hunted (two kills or more) raids with each grown standing for one and a half. The neighbours' page says which.",
       "What your band did with its neighbours is kept in your line's story.",
+    ],
+  ],
+  "help:rise": [
+    "Your village rising",
+    [
+      "Your band's village is founded: its people live by their grain now. Grow it, and its leaders come to rule the lands about.",
+      "🏗️ Build: choose what the village raises next. 🏠 A home is a day's work by daylight: room for four more people, and a child comes a day sooner when the store has stood full (from three days to one, with three more homes). 🌾 A field takes half a day of the store as seed and gives three days of food every three days, reaped by the band itself at first light. 🏛️ Its leaders' hall is two days' work: where they meet to rule.",
+      "The goals bar counts its growth (three more homes or fields), its kills and its children. With them met and its hall raised, 👑 Rise: the years go on to meet its leaders, and its realm begins.",
     ],
   ],
   "help:band": [

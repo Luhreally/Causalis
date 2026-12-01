@@ -34,6 +34,18 @@ const RIPE_DAYS = 3,
   HALL_R = 5.6,
   HALL_DAYS = 2,
   HARVEST = 6;
+/**
+ * Its village growing, once founded (2026-12-02, asked: "a settlement that grows by the player's choices"): so many more
+ * homes it may raise beyond its first, each room for four more and a child a day the sooner (FULL_DAYS less one, to one);
+ * so many fields more it may sow beside the first, each a field's room (m), a day's seed of its store to sow, and so many
+ * days' food each time it ripens, reaped by the band itself at first light and sown again.
+ */
+export const MORE_HOMES = 3,
+  MORE_FIELDS = 3;
+const FIELD_R = 3.2,
+  FIELD_SEED = 0.5,
+  FIELD_YIELD = 3,
+  HOME_ROOM = 4;
 /** Their places about the fire, as view/band.ts lays them (ROOM, ROW): a body's room on a ring, and from ring to ring (m). */
 const ROOM = 2.1,
   ROW = 2.6;
@@ -121,6 +133,8 @@ export class LedBand {
   raising = -1;
   /** Its village founded, its people rise to rule the lands about: its leaders' hall raised (app/line.ts, a realm). */
   rising = false;
+  /** Fields its village sowed beside its first, rising: where, their room (m), the day last sown, how often reaped. */
+  fields: { x: number; z: number; r: number; sown: number; yields: number }[] = [];
   private readonly leaf: number[] = [];
 
   constructor(b: BandState, grain: boolean) {
@@ -185,7 +199,18 @@ export class LedBand {
   private night(b: BandState): void {
     this.full = b.food >= FULL ? this.full + 1 : 0;
     this.lean = b.food <= 0.05 ? this.lean + 1 : 0;
-    if (this.full >= FULL_DAYS && b.people.length < this.most) {
+    // (Its own fields, ripe: reaped at first light and sown again.)
+    for (const f of this.fields)
+      if (b.day - f.sown >= RIPE_DAYS) {
+        f.sown = b.day;
+        f.yields++;
+        b.food += FIELD_YIELD;
+        b.news.push(
+          `A field of the village is reaped and sown again: ${FIELD_YIELD} days of food stored.`,
+        );
+      }
+    const fullDays = Math.max(1, FULL_DAYS - this.moreHomes());
+    if (this.full >= fullDays && b.people.length < this.most + HOME_ROOM * this.moreHomes()) {
       this.full = 0;
       this.born++;
       const mother = b.people.find((p) => p.kin === "grown" && !p.hunter) ?? b.people[0]!,
@@ -212,7 +237,7 @@ export class LedBand {
         };
       b.people.push(child);
       b.news.push(
-        `A child is born to the band, fed well these three days: they are ${b.people.length} now.`,
+        `A child is born to the band, fed well these ${fullDays === 1 ? "days" : `${fullDays} days`}: they are ${b.people.length} now.`,
       );
     }
     if (this.lean >= LEAN_DAYS && b.people.length > 4) {
@@ -261,6 +286,64 @@ export class LedBand {
     return { done: this.homes.filter((h) => h.built >= 1 && !h.hall).length, of: HOMES };
   }
 
+  /** Homes raised beyond its first, its village growing. */
+  moreHomes(): number {
+    return Math.max(0, this.homesDone().done - HOMES);
+  }
+
+  /** What its village has grown to, rising: homes beyond its first, fields beyond its first, and the most of each. */
+  grown(): { homes: number; fields: number; most: number } {
+    return { homes: this.moreHomes(), fields: this.fields.length, most: MORE_HOMES + MORE_FIELDS };
+  }
+
+  /**
+   * A field sown beside its first, its village growing (by day; a day's seed out of its store): null, or why not. Its
+   * ground found as a home's is, clear of all else.
+   */
+  sowField(b: BandState, m: MeadowState): string | null {
+    if (!this.rising) return "its village sows more fields once it is founded";
+    if (!this.settledAt(b)) return "the band is not camped by its grain";
+    if (this.fields.length >= MORE_FIELDS) return `its ${MORE_FIELDS} more fields are sown`;
+    const hour = bandHour(b);
+    if (hour < OUT || hour >= HOME) return "they sow by day";
+    if (b.food < FIELD_SEED + 0.5) return "too little in its store to spare the seed";
+    const at = this.groundFor(b, m, FIELD_R);
+    if (!at) return "there is no clear ground about the camp for a field";
+    b.food -= FIELD_SEED;
+    this.fields.push({ x: at.x, z: at.z, r: FIELD_R, sown: b.day, yields: 0 });
+    b.news.push(`A new field is sown by the village: it ripens in ${RIPE_DAYS} days.`);
+    return null;
+  }
+
+  /** Clear ground about the camp for a thing of room `r` (m): the first of a ring of places, as homes are put. */
+  private groundFor(
+    b: BandState,
+    m: MeadowState,
+    r0: number,
+  ): { x: number; z: number; a: number } | null {
+    const r = r0 * b.spread,
+      ring =
+        Math.max(0, ...b.shelters.map((s) => Math.hypot(s.x - b.camp.x, s.z - b.camp.z))) +
+        3.4 * b.spread +
+        r +
+        1;
+    for (let k = 0; k < 48; k++) {
+      const a = (k * 2.39996) % (2 * Math.PI),
+        d = ring + 2 * Math.floor(k / 12) * r,
+        x = b.camp.x + Math.sin(a) * d,
+        z = b.camp.z + Math.cos(a) * d;
+      if (Math.abs(x) > MEADOW_W / 2 - r - 2 || Math.abs(z) > MEADOW_H / 2 - r - 2) continue;
+      if (m.pond && Math.hypot(x - m.pond.x, z - m.pond.z) < m.pond.r + r + 2) continue;
+      if (m.shrubs.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + r + 1)) continue;
+      if (b.shelters.some((s) => Math.hypot(s.x - x, s.z - z) < 3.4 * b.spread + r)) continue;
+      if (this.homes.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + r + 1)) continue;
+      if (this.fields.some((f) => Math.hypot(f.x - x, f.z - z) < f.r + r + 1)) continue;
+      if (this.sprouted && Math.hypot(this.sprouted.x - x, this.sprouted.z - z) < 6 + r) continue;
+      return { x, z, a };
+    }
+    return null;
+  }
+
   /** Its leaders' hall, so far built (of 1; 0: not begun). */
   hallBuilt(): number {
     return this.homes.find((h) => h.hall)?.built ?? 0;
@@ -276,7 +359,8 @@ export class LedBand {
     if (this.raising >= 0)
       return `a ${this.homes[this.raising]!.hall ? "hall" : "home"} is being raised already`;
     if (hall && this.homes.some((h) => h.hall)) return "its hall stands";
-    if (!hall && this.homesDone().done >= HOMES) return "its homes stand";
+    if (!hall && this.homesDone().done >= HOMES + (this.rising ? MORE_HOMES : 0))
+      return this.rising ? `its village has room for no more homes here` : "its homes stand";
     const r = (hall ? HALL_R : HOME_R) * b.spread,
       ring =
         Math.max(0, ...b.shelters.map((s) => Math.hypot(s.x - b.camp.x, s.z - b.camp.z))) +
@@ -293,11 +377,34 @@ export class LedBand {
       if (m.shrubs.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + r + 1)) continue;
       if (b.shelters.some((s) => Math.hypot(s.x - x, s.z - z) < 3.4 * b.spread + r)) continue;
       if (this.homes.some((h) => Math.hypot(h.x - x, h.z - z) < h.r + r + 1)) continue;
+      if (this.fields.some((f) => Math.hypot(f.x - x, f.z - z) < f.r + r + 1)) continue;
       this.homes.push({ x, z, yaw: a + Math.PI, r, built: 0, ...(hall ? { hall } : {}) });
       this.raising = this.homes.length - 1;
       return null;
     }
     return `there is no clear ground about the camp for a ${hall ? "hall" : "home"}`;
+  }
+
+  /**
+   * Settled by the god's hand (begun at a later stage, 2026-12-01): its grain come up where it camps, its first homes
+   * raised and its first harvest in, as one who played to it has; so a village begun at by the hand can grow as one
+   * played to it can (before, it had no grain by it and could raise nothing). Nothing done where it settled already.
+   */
+  settledByHand(b: BandState, m: MeadowState): void {
+    if (this.sprouted && this.homesDone().done >= HOMES) return;
+    b.going = null;
+    this.sprouted ??= { x: b.camp.x + 4 * b.spread, z: b.camp.z };
+    for (let k = 0; k < HOMES && this.homesDone().done < HOMES; k++) {
+      if (this.raise(b, m) !== null) break;
+      this.homes[this.raising]!.built = 1;
+      this.raising = -1;
+    }
+    this.field ??= {
+      x: this.sprouted.x,
+      z: this.sprouted.z,
+      sown: b.day - RIPE_DAYS,
+      reaped: true,
+    };
   }
 
   /** Its field reaped, ripe: so many days' food for the band. Null, or why not. */

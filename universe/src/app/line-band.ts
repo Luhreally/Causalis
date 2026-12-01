@@ -9,7 +9,14 @@ import type { CampNear } from "../bridge/index.ts";
 import { BandLayer, MeadowScene, type Stage } from "../render/index.ts";
 import { LineBandMarks } from "../render/line-band.ts";
 import type { HudOffer } from "../ui/line-hud.ts";
-import { LedBand, orderHunt, orderWalk, takeable } from "../view/band-led.ts";
+import {
+  LedBand,
+  MORE_FIELDS,
+  MORE_HOMES,
+  orderHunt,
+  orderWalk,
+  takeable,
+} from "../view/band-led.ts";
 import {
   MEADOW_STEP,
   bandHour,
@@ -174,10 +181,87 @@ export class LineBand {
       t: this.time,
       homes: this.led.homes,
       reaped: !!this.led.field?.reaped,
+      fields: this.led.fields.map((f) => ({ x: f.x, z: f.z, r: f.r, ripe: (b.day - f.sown) / 3 })),
     });
     const cam = this.stage.camera;
     cam.setPosition(this.look.x * M, UP, this.look.z * M + BACK);
     cam.lookAt(this.look.x * M, 0, this.look.z * M);
+  }
+
+  /**
+   * What its village could raise next, rising (2026-12-02): a home, a field or its hall, each with what it does and what
+   * it costs, or why it cannot be. Chosen on its own card (app/line.ts).
+   */
+  buildOffers(): {
+    id: "home" | "field" | "hall";
+    icon: string;
+    label: string;
+    can: boolean;
+    words: string;
+  }[] {
+    const b = this.band,
+      l = this.led;
+    if (!b || !l || !l.rising) return [];
+    const at = l.settledAt(b),
+      busy = l.raising >= 0,
+      g = l.grown(),
+      day = isDay(bandHour(b));
+    return [
+      {
+        id: "home",
+        icon: "🏠",
+        label: "A home",
+        can: at && !busy && g.homes < MORE_HOMES,
+        words:
+          g.homes >= MORE_HOMES
+            ? "Its village has room for no more homes here"
+            : `Room for four more, and a child comes a day the sooner when its store is full (${g.homes} of ${MORE_HOMES} raised). A day's work by daylight`,
+      },
+      {
+        id: "field",
+        icon: "🌾",
+        label: "A field",
+        can: at && day && g.fields < MORE_FIELDS && b.food >= 1,
+        words:
+          g.fields >= MORE_FIELDS
+            ? "Its fields are all sown"
+            : !day
+              ? "They sow by day"
+              : b.food < 1
+                ? "Too little in its store to spare the seed"
+                : `Half a day of its store as seed: 3 days of food each time it ripens, every 3 days, reaped by the band itself (${g.fields} of ${MORE_FIELDS} sown)`,
+      },
+      {
+        id: "hall",
+        icon: "🏛️",
+        label: "Its hall",
+        can: at && !busy && l.hallBuilt() === 0,
+        words:
+          l.hallBuilt() >= 1
+            ? "Its leaders' hall stands"
+            : l.hallBuilt() > 0
+              ? "Its hall is being raised"
+              : "Where its leaders meet to rule the lands about: two days' work by daylight. Its rise needs it",
+      },
+    ];
+  }
+
+  /** One of its village's builds begun: what came of it, in words. */
+  build(id: "home" | "field" | "hall"): { words: string; good: boolean } {
+    const b = this.band!,
+      m = this.meadow!,
+      l = this.led!,
+      day = isDay(bandHour(b)),
+      why = id === "field" ? l.sowField(b, m) : l.raise(b, m, id === "hall");
+    return why
+      ? { words: `${why[0]!.toUpperCase()}${why.slice(1)}`, good: false }
+      : {
+          words:
+            id === "field"
+              ? "The village sows a new field"
+              : `The village raises ${id === "hall" ? "its leaders' hall" : "a new home"}${day ? "" : " at first light"}`,
+          good: true,
+        };
   }
 
   /** The beast nearest the spot looked at that the hunters could take (its id), or null. */
@@ -237,17 +321,20 @@ export class LineBand {
       const at = l.settledAt(b),
         building = l.homes[l.raising],
         hall = l.hallBuilt();
+      const grown = l.grown();
       return [
         hunt,
         {
-          icon: "🏛️",
-          label: "Hall",
-          can: at && !building && hall === 0,
+          icon: "🏗️",
+          label: "Build",
+          can: at && !building && this.buildOffers().some((o) => o.can),
           words: building
-            ? `Its hall is being raised: ${Math.round(building.built * 100)}% built${day ? "" : ", again at first light"}`
-            : hall >= 1
-              ? "Its leaders' hall stands"
-              : "Raise its leaders' hall by its homes: two days' work by daylight",
+            ? `${building.hall ? "Its hall" : "A home"} is being raised: ${Math.round(building.built * 100)}% built${day ? "" : ", again at first light"}`
+            : !at
+              ? "The band is not camped by its grain"
+              : !this.buildOffers().some((o) => o.can)
+                ? `Nothing more to raise now (${grown.homes + grown.fields} of ${grown.most} grown${hall >= 1 ? ", its hall stands" : ""}): fields are sown by day`
+                : `Choose what its village raises next: a home, a field or its hall (${grown.homes + grown.fields} of ${grown.most} grown${hall >= 1 ? ", its hall stands" : ""})`,
         },
         {
           icon: l.grass ? "🍇" : "🌾",
@@ -360,7 +447,7 @@ export class LineBand {
   }
 
   /** The hand's act (its place among the four): what came of it, in words; null if it is the sowing, for the page. */
-  act(i: number): { words: string; good: boolean } | "sow" | "settle" | "rise" {
+  act(i: number): { words: string; good: boolean } | "sow" | "settle" | "rise" | "build" {
     const b = this.band!,
       m = this.meadow!,
       l = this.led!;
@@ -368,13 +455,7 @@ export class LineBand {
       why
         ? { words: `${why[0]!.toUpperCase()}${why.slice(1)}`, good: false }
         : { words: done, good: true };
-    if (l.rising && i === 1)
-      return said(
-        l.raise(b, m, true),
-        isDay(bandHour(b))
-          ? "The band raises its leaders' hall"
-          : "The band raises its leaders' hall at first light",
-      );
+    if (l.rising && i === 1) return "build";
     if (l.rising && i === 3)
       return l.hallBuilt() >= 1 ? "rise" : { words: "First its leaders' hall", good: false };
     if (l.settling && i === 1 && l.settledAt(b))

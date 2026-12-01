@@ -399,6 +399,7 @@ for (const view of [
     homeSeen = false,
     homeWarned = "",
     stageTimes: string[] = [],
+    builds = 0,
     noKeyHead = "",
     noKeyAt = 0,
     stepWatch = false,
@@ -862,12 +863,36 @@ for (const view of [
       await closeTop();
     }
     if (b.rising && !b.realm) {
-      const hallKey = act(/Hall/),
+      const buildKey = act(/Build/),
         rise = act(/Rise/);
-      for (const [o, what] of [
-        [rise, "rise"],
-        [hallKey, "hall"],
-      ] as const)
+      // (Its village grown by a choice on the Build card: its hall first, then a field by day, else a home.)
+      if (buildKey?.can && !(rise?.can && !open("grow"))) {
+        await hold([]);
+        await pressAct(buildKey);
+        await page.waitForTimeout(600);
+        const card = await shownText();
+        const chose =
+          (await tapText(".line-layer .line-card-go:not([disabled])", /Its hall/)) ??
+          (await tapText(".line-layer .line-card-go:not([disabled])", /A field/)) ??
+          (await tapText(".line-layer .line-card-go:not([disabled])", /A home/)) ??
+          (await tapText(".line-layer button", /Not now/));
+        await page.waitForTimeout(400);
+        // (Its village seen as it grows: its new homes and fields drawn, not only counted.)
+        if (chose && !/Not now/.test(chose) && ++builds <= 8) {
+          await page.waitForTimeout(builds > 6 ? 30000 : 0);
+          // (Looked at from its camp, its village about it.)
+          await k(
+            `(() => { const m = globalThis.causalis.lineMode, s = m.band(); if (s?.sprouted) m.bandLook(s.sprouted.x, s.sprouted.z); })()`,
+          );
+          await page.waitForTimeout(1200);
+          await shot(`rising-build-${builds}`);
+        }
+        say(
+          `${secs().toFixed(0)} s: BUILD chose ${String(chose).trim()}; told: ${await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`)}; the card: ${card.slice(0, 260)}; tally ${JSON.stringify(g?.tally ?? {})}`,
+        );
+        return;
+      }
+      for (const [o, what] of [[rise, "rise"]] as const)
         if (o?.can) {
           await hold([]);
           await pressAct(o);
