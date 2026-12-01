@@ -925,6 +925,21 @@ export class LineCreature {
     return "set";
   }
 
+  /**
+   * The play tools' setting (never the hand's): a hunter of it in its meadow brought near it, a few strides off, so that
+   * its mark is seen where none came by in the play's own time (on land the more). "set", else why not.
+   */
+  huntNear(): string {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null;
+    if (!m || !held) return "no body";
+    const hunter = m.beasts.find((o) => o.doing !== "coming" && huntsIt(m.kinds[o.kind]!, held.k));
+    if (!hunter) return "no hunter of it in its meadow";
+    hunter.x = held.b.x + 9;
+    hunter.z = held.b.z + 3;
+    return "set";
+  }
+
   /** Its home, from it (m), for the strip and the play tools (null: none). */
   homeFrom(): { dx: number; dz: number; d: number; rests: number } | null {
     const m = this.meadow,

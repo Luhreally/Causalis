@@ -5662,6 +5662,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       beastHome: () => beast?.homeFrom() ?? null,
       /** The look tools' setting: a hunter near its home, a young one there, it away (what a threatened home tells). */
       threatenHome: () => beast?.threatenHome() ?? "no body",
+      huntNear: () => beast?.huntNear() ?? "no body",
       /** The look tools' setting: how its bodies lived, as its saga keeps it (a line that came home to rest, say). */
       setWay: (w: { home?: number; pack?: number; friends?: number; kills?: number }) => {
         if (!saga) return false;
