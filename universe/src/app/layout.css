@@ -42,6 +42,13 @@
 .menu-open[hidden] {
   display: none !important;
 }
+/* (Where it stands in the rail's column — a phone on its side — it is the column's first.) */
+.corner-tools .menu-open {
+  order: -1;
+}
+.menu-open .word {
+  display: none;
+}
 .menu-open.on {
   color: #032b24;
   border-color: #0b7a62;
@@ -63,6 +70,41 @@
   }
 }
 
+/* A phone held upright: the ☰ at the screen's foot, under the thumb, over the people bar's fold at the right (the rail
+   ends above it: ui/corner-rail.ts reads it as one of the windows at the foot). It is the rail's own child still, so it
+   waits wherever the rail waits: under a page, a card, a sheet, the god's hand open, a life lived. */
+@media (max-width: 640px) {
+  .corner-tools .menu-open:not([hidden]) {
+    position: fixed;
+    z-index: 2;
+    right: calc(8px + env(safe-area-inset-right, 0px));
+    bottom: calc(8px + var(--safe-bottom) + 44px + 4px);
+  }
+}
+/* A desk: the ☰ in words over the rail's head, at the corner under the bar, where the eye looks for a menu; the rail
+   begins under it (ui/corner-rail.ts reads where the rail stands, and how far left the two reach). */
+@media (min-width: 641px) and (min-height: 521px) {
+  .corner-tools .menu-open:not([hidden]) {
+    position: fixed;
+    z-index: 3;
+    right: 8px;
+    top: calc(var(--bar-bottom, 72px) + 8px);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px;
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+  .menu-open .word {
+    display: inline;
+  }
+  body.layout-new #hud > .corner-tools {
+    top: calc(var(--bar-bottom, 72px) + 8px + 34px + 4px);
+  }
+}
+
 /* The world's bar: its signs are the Menu's now. A desk keeps the Chronicle and the Ledger, in words, where they were;
    what the bar says of a save or a way back to the galaxy stays. */
 body.layout-new .world-menu > .link:not([data-menu="chronicle"], [data-menu="ledger"]) {
@@ -71,20 +113,6 @@ body.layout-new .world-menu > .link:not([data-menu="chronicle"], [data-menu="led
 @media (max-width: 640px), (max-height: 520px) {
   body.layout-new .world-menu > .link {
     display: none;
-  }
-  /* (The world's numbers on one line, pushed sideways where a world has more than six: the bar a line shorter.) */
-  body.layout-new.bar-open .bar .world-stats {
-    display: flex;
-    overflow: auto hidden;
-    scrollbar-width: none;
-  }
-  body.layout-new .bar .world-stats > .stat-chip {
-    flex: 1 0 auto;
-    min-width: 56px;
-    border-right: 1px solid rgba(160, 188, 240, 0.28);
-  }
-  body.layout-new .bar .world-stats > .stat-chip:last-child {
-    border-right: 0;
   }
 }
 
@@ -245,8 +273,11 @@ body.menu-up #hud > :not(.menu-hub) {
   margin: 0 0 8px;
   line-height: 1.4;
 }
-.menu-page button.line {
+.menu-page :is(button.line, button.act) {
   min-height: 44px;
+}
+.menu-page {
+  max-width: 36rem;
 }
 .menu-page .kept-delete {
   min-width: 44px;
@@ -262,6 +293,42 @@ body.menu-up #hud > :not(.menu-hub) {
   }
   .menu-sheet {
     width: 100%;
+  }
+  /* (Its first page two rows abreast, by sign and name: the whole of it in sight at once, the game's rows and the help
+     lowest, nearest the thumb. What a row is, in words, is told where it is found by name, and on a desk.) */
+  .menu-groups > .menu-group:not(.menu-layout) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  .menu-groups > .menu-group > h3 {
+    grid-column: 1 / -1;
+    margin: 2px 0 0;
+  }
+  .menu-groups .menu-row {
+    margin: 0;
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  .menu-groups .menu-row-words {
+    display: none;
+  }
+}
+/* A desk: the sheet under the Menu's sign, its groups in two columns, all of it in sight. */
+@media (min-width: 641px) and (min-height: 521px) {
+  .menu-sheet {
+    width: min(48rem, 100%);
+  }
+  .menu-groups {
+    columns: 2;
+    column-gap: 14px;
+  }
+  .menu-groups > .menu-group {
+    break-inside: avoid;
+  }
+  .menu-row {
+    min-height: 44px;
   }
 }
 

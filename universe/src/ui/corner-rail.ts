@@ -19,7 +19,15 @@ import { el } from "./why.ts";
 const TOOLS =
   ".menu-open, .colonies-button, .strikes-button, .free-buttons > button, .alert, .search-open, .outliner-open, .log-open, .brush-toggle, .sound-button";
 /** What stands at the screen's foot: the rail, the news and the windows at the right end above it. */
-const FEET = "#hud > .people-bar, .mapmodes, #hud > .palette, #hud > .palette-toggle";
+const FEET =
+  "#hud > .people-bar, .mapmodes, #hud > .palette, #hud > .palette-toggle, .corner-tools > .menu-open";
+/**
+ * The Menu's sign where it stands out of the rail's column (the New layout, app/layout.css): at the screen's foot on a
+ * phone held upright, under the thumb and over the people bar's fold, where it is one of the windows the rail ends above;
+ * over the rail's head on a desk, in words, where the rail begins under it. Either way it takes none of the rail's rows.
+ */
+const docked = (e: Element) =>
+  e.classList.contains("menu-open") && getComputedStyle(e).position === "fixed";
 /**
  * Where the shown scale's bar ends, read from the bar itself (as main.ts marks `--bar-bottom`): a
  * foot measured before that is marked took the lens row under the bar for the screen's foot, and a
@@ -118,8 +126,14 @@ export class CornerRail {
     const H = innerHeight;
     let foot = GAP;
     for (const f of document.querySelectorAll<HTMLElement>(FEET)) {
-      if (!shown(f) || f.closest(".corner-tools")) continue;
+      if (
+        !shown(f) ||
+        (f.classList.contains("menu-open") ? !docked(f) : f.closest(".corner-tools"))
+      )
+        continue;
       const r = f.getBoundingClientRect();
+      // (Over the rail's head, on a desk, it is no window at the foot.)
+      if (f.classList.contains("menu-open") && r.top < H / 2) continue;
       if (r.width < 2 || r.height < 2 || r.right <= x0 || r.left >= x1 || r.top < below) continue;
       foot = Math.max(foot, H - r.top + GAP);
     }
@@ -144,8 +158,15 @@ export class CornerRail {
       this.fold(H - railFoot - top, cols);
     }
     // (Where the rail ends at the left, for the windows that stand beside it; and the feet.)
+    // (And the Menu's sign over the rail's head, on a desk, where it is wider than the rail's one column.)
     const r = this.element.getBoundingClientRect(),
-      left = shown(this.element) && r.width > 0 ? Math.max(60, Math.round(W - r.left + 8)) : 60,
+      head = this.element.querySelector<HTMLElement>(":scope > .menu-open"),
+      headBox = head && shown(head) && docked(head) ? head.getBoundingClientRect() : null,
+      edge = Math.min(
+        shown(this.element) && r.width > 0 ? r.left : W,
+        headBox && headBox.top < H / 2 ? headBox.left : W,
+      ),
+      left = edge < W ? Math.max(60, Math.round(W - edge + 8)) : 60,
       rightFoot = this.foot(W - left - 22 * rem - 4, W - left, bar),
       leftFoot = this.foot(8, Math.min(8 + 20 * rem, W - left), bar);
     for (const [name, v] of [
@@ -166,7 +187,7 @@ export class CornerRail {
     this.more.hidden = true;
     const tools = shown(this.element)
       ? [...this.element.querySelectorAll<HTMLElement>(TOOLS)].filter(
-          (t) => !this.wrap.contains(t) && shown(t),
+          (t) => !this.wrap.contains(t) && shown(t) && !docked(t),
         )
       : [];
     if (!tools.length) {
@@ -180,7 +201,10 @@ export class CornerRail {
     if (tools.length > holds) {
       this.more.hidden = false;
       const alerts = tools.filter((t) => t.classList.contains("alert")).reverse(),
-        rest = tools.filter((t) => !t.classList.contains("alert")).reverse();
+        // (The Menu's sign, where it stands in the column, is never folded: it is the way to everything else.)
+        rest = tools
+          .filter((t) => !t.classList.contains("alert") && !t.classList.contains("menu-open"))
+          .reverse();
       for (const t of [...alerts, ...rest].slice(0, tools.length - (holds - 1))) {
         t.classList.add("folded");
         this.folded.push(t);

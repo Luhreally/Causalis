@@ -184,7 +184,9 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
   };
   /** Words of the Menu cut short: a name or its words wider than its box. */
   const clipped = () =>
-    k<string[]>(`[...document.querySelectorAll(".menu-sheet :is(.menu-row-name, .menu-row-words, .menu-title, h3, .layout-choice)")]
+    k<
+      string[]
+    >(`[...document.querySelectorAll(".menu-sheet :is(.menu-row-name, .menu-row-words, .menu-title, h3, .layout-choice)")]
       .filter((e) => e.getClientRects().length && (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1))
       .map((e) => e.textContent.trim().slice(0, 40))`);
   const hold = () => k("globalThis.causalis?.client?.setSpeed?.(0)").catch(() => undefined);
@@ -241,8 +243,7 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
     const signs = await k<string[]>(
       `[...document.querySelectorAll(".bar .world-menu .link")].filter((b) => b.getClientRects().length).map((b) => b.title)`,
     );
-    for (const [name] of SIGNS)
-      check(`Classic's bar has its sign “${name}”`, signs.includes(name));
+    for (const [name] of SIGNS) check(`Classic's bar has its sign “${name}”`, signs.includes(name));
     await shot("classic-globe");
     classic = {
       ledger: await tabsOf("world:ledger"),
@@ -254,6 +255,7 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
     say(
       `${view.name}: Classic: the Ledger ${classic.ledger.tabs.length} tabs in ${classic.ledger.sections.length} sections, the Chronicle ${classic.chronicle.tabs.length}, a realm ${classic.realm.tabs.length}`,
     );
+    say(`${view.name}: the Ledger's: ${classic.ledger.tabs.join(", ")}`);
     check("the Ledger's tabs read", classic.ledger.tabs.length >= 20);
     check("the Chronicle's tabs read", classic.chronicle.tabs.length >= 6);
     await openPage("world:ledger#wars");
@@ -330,13 +332,13 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
       help.filter((h) => h.startsWith("guide:")).length >= 6,
     );
     for (const c of await clipped()) fail(`Help: cut short: “${c}”`);
-    for (const row of help.filter((h) => h.startsWith("guide:") || h === "how" || h === "controls")) {
+    for (const row of help.filter(
+      (h) => h.startsWith("guide:") || h === "how" || h === "controls",
+    )) {
       await must(row, press(`.menu-page .menu-row[data-menu="${row}"]`));
-      check(
-        `${row} says something`,
-        await seen(".menu-page :is(.menu-lines li, .key-line)"),
-      );
-      if (row === "controls" || row === "guide:hand") await look(`new-${row.replace(":", "-")}`, true);
+      check(`${row} says something`, await seen(".menu-page :is(.menu-lines li, .key-line)"));
+      if (row === "controls" || row === "guide:hand")
+        await look(`new-${row.replace(":", "-")}`, true);
       await must("Back", press(".menu-head .nav-back"));
       check(`Back from ${row} is Help`, await seen('.menu-page .menu-row[data-menu="walk"]'));
     }
@@ -370,14 +372,13 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
     // Found by name: a row of the Menu, and a tab of the world's pages, opened at one tap.
     await page.fill(".menu-field", "volume");
     await settle(300);
-    check(
-      "“volume” finds Settings",
-      await seen('.menu-found .menu-row[data-menu="settings"]'),
-    );
+    check("“volume” finds Settings", await seen('.menu-found .menu-row[data-menu="settings"]'));
     await page.fill(".menu-field", "sickness");
     await must(
       "“sickness” finds the Ledger's tab",
-      until("the tab found", () => seen('.menu-found .menu-row[data-menu="tab:world:ledger#sickness"]')),
+      until("the tab found", () =>
+        seen('.menu-found .menu-row[data-menu="tab:world:ledger#sickness"]'),
+      ),
     );
     await look("new-menu-found", true);
     for (const c of await clipped()) fail(`the Menu's finds: cut short: “${c}”`);
@@ -392,7 +393,10 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
       return out;
     })()`);
     for (const name of found) fail(`the Menu's field does not find the tab “${name}”`);
-    await must("the tab found pressed", press('.menu-found .menu-row[data-menu="tab:world:ledger#sickness"]'));
+    await must(
+      "the tab found pressed",
+      press('.menu-found .menu-row[data-menu="tab:world:ledger#sickness"]'),
+    );
     await must(
       "the Ledger at Sickness",
       until("the Ledger at Sickness", () =>
@@ -424,24 +428,47 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
       say(
         `${view.name}: New: ${what}: ${now.length} tabs in ${fresh[what].sections.length} groups (${fresh[what].sections.join(", ")})`,
       );
+      if (fresh[what].sections.includes("More"))
+        say(
+          `${view.name}: New: ${what}: in More: ${await k<string>(`[...document.querySelectorAll(".page-window .tab-section")].find((b) => b.textContent.trim() === "More")?.dataset.tabs ?? ""`)}`,
+        );
     }
     check("New's Chronicle is in groups", fresh.chronicle.sections.length >= 2);
     if (realm) check("New's realm page is in groups", fresh.realm.sections.length >= 3);
+    check("no group of New's realm page is left as More", !fresh.realm.sections.includes("More"));
     await openPage("world:chronicle");
     await look("new-chronicle");
+    // The field that finds a tab by name, over a page of nine tabs or more: the Ledger's, a realm's.
+    await openPage("world:ledger");
     check("New's long page has the field that finds a tab", await seen(".page-window .tab-find"));
-    await page.fill(".page-window .tab-find", "rec");
+    await page.fill(".page-window .tab-find", "sick");
     await settle(300);
-    await shot("new-chronicle-find");
+    await look("new-ledger-find");
     await must("the tab found", press(".page-window .tabs .tab"));
+    await settle(600);
     check(
       "the tab found by name is open",
-      (await k<string>(`document.querySelector(".page-window .tab.on")?.textContent.trim() ?? ""`)) ===
-        "Records",
+      (await k<string>(
+        `document.querySelector(".page-window .tab.on")?.textContent.trim() ?? ""`,
+      )) === "Sickness",
+    );
+    check(
+      "and its group's row is shown again, the field emptied",
+      (await seen(".page-window .tab-sections .tab-section.on")) &&
+        (await k<string>(`document.querySelector(".page-window .tab-find").value`)) === "",
     );
     if (realm) {
       await openPage(realm);
       await look("new-realm");
+      await page.fill(".page-window .tab-find", "treas");
+      await settle(300);
+      check(
+        "a realm's Treasury is found by name",
+        (await k<string>(
+          `document.querySelector(".page-window .tabs .tab")?.textContent.trim() ?? ""`,
+        )) === "Treasury",
+      );
+      await page.fill(".page-window .tab-find", "");
     }
   });
 
@@ -507,6 +534,11 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
     );
     await settle(2000);
     await hold();
+    // (A land's card, if one opened with it, put by: on a phone a card has the foot of the screen, and the rail waits.)
+    await k(
+      `document.querySelector("#hud > .panel:not([hidden]) > .inspector:not([hidden], .page-window) .close")?.click()`,
+    );
+    await settle(400);
     check("the Menu is on the rail over a land", await seen(".corner-tools .menu-open"));
     await must("the Menu", press(".corner-tools .menu-open"));
     await look("new-menu-land", true);
@@ -515,7 +547,10 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
       await seen('.menu-row[data-menu="the-sky"][aria-disabled="true"]'),
     );
     await must("Settings", press('.menu-row[data-menu="settings"]'));
-    check("the settings open over a land", await until("the settings", () => seen(".menu-page .layout-choice")));
+    check(
+      "the settings open over a land",
+      await until("the settings", () => seen(".menu-page .layout-choice")),
+    );
     await k("globalThis.causalis.menu.close()");
   });
 

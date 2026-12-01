@@ -191,7 +191,6 @@ const LANDING_YEAR = 1500;
 /** The farthest year a world may be begun at. */
 const MOST_YEAR = 6000;
 
-
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,

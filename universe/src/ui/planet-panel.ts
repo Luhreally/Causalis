@@ -1358,12 +1358,7 @@ export class PlanetPanel {
    * The settings drawn into a box of any window's (the world's own page, or the Menu's); `alive` says whether the box
    * still shows them. `controls` false leaves the keys out (the Menu lists them under Help, once).
    */
-  settingsInto(
-    facts: HTMLElement,
-    note: HTMLElement,
-    alive: () => boolean,
-    controls = true,
-  ): void {
+  settingsInto(facts: HTMLElement, note: HTMLElement, alive: () => boolean, controls = true): void {
     const WORDS: Record<QualityChoice, string> = {
         auto: "Auto — as fine as this device holds smoothly, stepping down if it drags",
         low: "Low — the plainest drawing, for old or tired devices",

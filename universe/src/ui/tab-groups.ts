@@ -14,14 +14,14 @@ const GROUPS: Readonly<Record<string, Groups>> = {
     ["Compared", ["centuries", "records", "lives"]],
   ],
   realm: [
-    ["The realm", ["overview", "lands", "rulers", "leaders", "court", "houses", "history"]],
+    ["The realm", ["overview", "lands", "rulers", "leaders", "court", "houses", "time", "history"]],
     ["Rule", ["order", "powers", "laws", "institutions", "strife", "fears"]],
-    ["War", ["army", "wars", "diplomacy", "compare"]],
+    ["War & ties", ["army", "wars", "diplomacy", "ties", "compare"]],
     ["Wealth", ["stores", "treasury", "money", "credit", "labour"]],
-    ["People", ["culture", "lore", "learned", "groups", "underworld"]],
+    ["People", ["culture", "songs", "lore", "learned", "groups", "underworld"]],
   ],
   land: [
-    ["The land", ["overview", "land", "ground", "life", "realm", "history", "origins"]],
+    ["The land", ["overview", "land", "ground", "life", "realm", "time", "history", "origins"]],
     ["People", ["people", "health", "lives", "lore", "learned", "lost"]],
     ["Wealth", ["economy", "making", "energy", "wealth", "stores", "debt"]],
     ["Order", ["institutions", "bonds", "underworld"]],

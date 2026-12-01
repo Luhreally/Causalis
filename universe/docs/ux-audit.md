@@ -100,7 +100,7 @@ Read from `src/ui/planet-panel.ts`, `src/ui/corner-rail.ts`, `src/ui/inspector.t
 | A2  | **Help is four things in four places.** "Help" restarts a six-step walk and nothing else; "How to play" is only on the title screen (leave the world to read it); the controls are the last section of Settings; the book of concepts is its own sign.           | scattered    |
 | A3  | **"Save" and "Saves"** stand side by side as 💾 and 📂 with no words on a phone; Saves has its own "Save this world now".                                                                                                                                        | duplicate    |
 | A4  | **The controls are told twice**: Settings' "Controls", and a line of the title's How to play.                                                                                                                                                                   | duplicate    |
-| A5  | **A realm's page has 26 tabs in one flat run**, a land's 22: on a phone five or six stacked rows of tabs before any content (P15). The Ledger's 30 were already put in 6 sections on 2026-11-16; these never were.                                              | too long     |
+| A5  | **A realm's page has 28 tabs in one flat run** (up to 30), a land's up to 23: on a phone five or six stacked rows of tabs before any content (P15). The Ledger's 30 were already put in 6 sections on 2026-11-16; these never were.                                              | too long     |
 | A6  | **The Chronicle's 8 tabs** wrap to three rows on a phone (P15).                                                                                                                                                                                                 | too long     |
 | A7  | **No way to find a tab by name.** The rail's search finds things of the world (a realm, a town), not pages or tabs: "where is sickness?" has no answer but opening sections one by one.                                                                          | buried       |
 | A8  | **World pages with no entry of their own**: Alliances (only from the alliances lens's key), What it can do (only the wordless stage chip), How life began (only from the sky's page). All three always exist.                                                    | buried       |
@@ -137,7 +137,7 @@ each is built by its own function from different records (`wealthBlocks`, `treas
 | How to play                        | leave to the title, then 1     | the same                          | 3 (☰, Help, How to play)        |
 | Controls                           | 1 (2), then scroll six sections | 3 to 4, then scroll               | 3 (☰, Help, Controls)           |
 | A Ledger tab by name ("Sickness")  | 3 (📊, Nature, Sickness)        | 5 to 6                            | 2 and typing (☰, type, the row) |
-| A realm's Treasury                 | the page, then find it in 26   | the same                          | the page, Wealth, Treasury      |
+| A realm's Treasury                 | the page, then find it in 28   | the same                          | the page, Wealth, Treasury      |
 
 On a phone the rail waits while a page or a card has the screen (as it always has): close it, then ☰.
 
@@ -147,8 +147,8 @@ Nothing is removed from the game; Classic shows all of it where it was.
 
 | Classic                                                         | New                                                                                                                                                 |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 15 wordless signs in the world's bar, world view only           | ☰ first on the corner's rail, at every scale. A desk's bar keeps "Chronicle" and "Ledger" in words (P18: the two most opened, far from the Menu).   |
-| —                                                               | The Menu: a sheet (at a phone's foot) with a field to find anything, and four named groups of worded rows, each 48 tall.                            |
+| 15 wordless signs in the world's bar, world view only           | One ☰ at every scale. On a phone held upright it stands at the foot, right, over the people bar's fold (P9); on a desk "☰ Menu" in words at the corner under the bar, over the rail (P3); on a phone on its side, first in the rail. A desk's bar keeps "Chronicle" and "Ledger" in words (P18: the two most opened, far from the Menu). |
+| —                                                               | The Menu: a sheet with a field to find anything and four named groups of worded rows, 48 tall on a phone. A phone shows its first page two rows abreast by sign and name, all of it in sight; a desk in two columns with a line of words under each name. |
 | 📜 📊 📈 🧪 🌳 🌀                                                 | **The world**: Chronicle, Ledger, Numbers, What it can do, Alliances, Matter, Tree of life, How life began, The law                                 |
 | ☀️ 🌱 (and 🔍 on the rail)                                       | **Go**: The sky, Its beginning, Find by name                                                                                                        |
 | 💾 📂 ⚙️ ⛶ 🏠                                                    | **Game**: Save now, Saves, Settings, Full screen, Main menu                                                                                         |
@@ -156,11 +156,10 @@ Nothing is removed from the game; Classic shows all of it where it was.
 | Settings and Saves in the world's card                          | Pages of the Menu's sheet, with Back and Forward; Esc goes back                                                                                     |
 | Settings: Sound, Quality, Speed, View, Blood, The world's hand, Controls | The same with **Layout** first and Controls moved to Help. (Classic's Settings gains Layout first, so there is a way back.)                 |
 | The Chronicle: 8 tabs in a run                                  | 3 groups: The story (Story, The Years, Events), Ages & firsts (Ages, Firsts), Compared (Centuries, Records, Lives)                                  |
-| A realm: 26 tabs in a run                                       | 5 groups: The realm, Rule, War, Wealth, People                                                                                                      |
-| A land: 22 tabs in a run                                        | 4 groups: The land, People, Wealth, Order                                                                                                           |
-| The Ledger: 30 tabs in 6 sections                               | The same 6 sections                                                                                                                                 |
+| A realm: 28 tabs in a run                                       | 5 groups: The realm, Rule, War & ties, Wealth, People                                                                                               |
+| A land: up to 23 tabs in a run                                  | 4 groups: The land, People, Wealth, Order                                                                                                           |
+| The Ledger: 30 tabs in 6 sections (29 shown until a world has a sky to tell) | The same 6 sections                                                                                                                                 |
 | —                                                               | "Find a tab…" over the tabs of any page with 9 or more; the Menu's field finds any tab of the Ledger, Chronicle, Numbers, Matter and What it can do |
-| A phone's world numbers wrap to two lines past six              | One line, pushed sideways                                                                                                                           |
 
 A tab a page gains later that no group names stands in a last group, "More": none can be lost.
 
@@ -183,6 +182,8 @@ town mode's lessons, its "?" pages and its What now?, and Live a Line's, are one
   and a regrouping wants the owner's eye on which lenses belong together.
 - **The speeds and the lenses stay at the top of a phone.** Moving them to the foot means moving the people bar and the
   god's hand, which every mode's chrome is measured against (`--rail-foot`, `--left-foot`).
+- **A phone's world numbers** still wrap to a second line past six. One line pushed sideways was tried and cut the
+  seventh number short at the screen's edge; a bar that keeps its height wants smaller chips, for the owner's eye.
 - **Town mode and Live a Line** share the rail and the page window, so they get the Menu and the grouped tabs; their
   own chrome is untouched.
 - The other agent's touch work (viewport, `touch-action`, safe areas, long-press) is untouched: `index.html` and the

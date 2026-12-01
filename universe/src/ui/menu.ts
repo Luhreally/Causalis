@@ -171,12 +171,13 @@ export class Menu {
 
   constructor(rail: HTMLElement, hud: HTMLElement, host: MenuHost) {
     this.host = host;
-    this.button.append(el("span", undefined, "☰"));
+    this.button.append(el("span", undefined, "☰"), el("span", "word", "Menu"));
     this.button.title = "Menu (M)";
     this.button.setAttribute("aria-label", "Menu: the world's books, saves, settings, help");
     this.button.setAttribute("aria-haspopup", "dialog");
     this.button.onclick = () => (this.element.hidden ? this.open() : this.close());
-    // (First on the rail: what folds behind the ⋯ folds from the rail's foot up, so the Menu never does.)
+    // (First on the rail: what folds behind the ⋯ folds from the rail's foot up, so the Menu never does. On a phone held
+    // upright it stands at the screen's foot instead, under the thumb: app/layout.css.)
     rail.prepend(this.button);
     const close = el("button", "close", "×"),
       head = el("header", "menu-head");
@@ -211,8 +212,9 @@ export class Menu {
       if (typing(e) || e.ctrlKey || e.metaKey || e.altKey || layoutNow() !== "new") return;
       if (e.key.toLowerCase() === "m") {
         e.preventDefault();
-        if (this.element.hidden) this.open();
-        else this.close();
+        // (Only where its sign shows: a life lived, a realm ruled and the films have the screen to themselves.)
+        if (!this.element.hidden) this.close();
+        else if (this.button.getClientRects().length) this.open();
       }
     });
     const mark = () => {
@@ -326,7 +328,7 @@ export class Menu {
             id: "ledger",
             icon: "📊",
             name: "Ledger",
-            words: "realms, wealth, wars, order, culture and nature, side by side",
+            words: "realms, wealth, wars and more, side by side",
             also: "compare tables list",
             run: page("world:ledger"),
           },
@@ -342,7 +344,7 @@ export class Menu {
             id: "what-it-can-do",
             icon: "🧭",
             name: "What it can do",
-            words: "the age it has come to, why, and what its next asks",
+            words: "the age it has come to, and what the next asks",
             also: "stage age means measures road next progress",
             run: page("world:means"),
           },
@@ -350,7 +352,7 @@ export class Menu {
             id: "alliances",
             icon: "🤝",
             name: "Alliances",
-            words: "every alliance, the greatest first, and who stands with whom",
+            words: "who stands with whom, the greatest first",
             also: "blocs leagues pacts diplomacy",
             run: page("world:alliances"),
           },
@@ -374,7 +376,7 @@ export class Menu {
             id: "how-life-began",
             icon: "🧫",
             name: "How life began",
-            words: "its dawn here, what it runs on, and beside another world's",
+            words: "its dawn here, and what it runs on",
             also: "biochemistry origin cells",
             run: page("world:life"),
           },
@@ -395,7 +397,7 @@ export class Menu {
             id: "the-sky",
             icon: "☀️",
             name: "The sky",
-            words: "out to the star's worlds, and the stars beyond",
+            words: "the star's worlds, and the stars beyond",
             also: "system galaxy space planets",
             world: true,
             run: () => {
@@ -407,7 +409,7 @@ export class Menu {
             id: "its-beginning",
             icon: "🌱",
             name: "Its beginning",
-            words: "this world's making, from the galaxy's birth to its first people",
+            words: "its making, from the galaxy's birth",
             also: "genesis origin dawn",
             run: () => h.genesis(),
           },
@@ -415,8 +417,8 @@ export class Menu {
             id: "find",
             icon: "🔍",
             name: "Find by name",
-            words: "a realm, a town, a faith, a war, a beast, someone",
-            also: "search",
+            words: "a realm, a town, a war, a beast, someone",
+            also: "search faith tongue person",
             run: () => {
               this.close();
               h.search();
@@ -441,7 +443,7 @@ export class Menu {
             id: "saves",
             icon: "📂",
             name: "Saves",
-            words: "load a kept world, delete one, keep or open a file",
+            words: "load or delete a kept world; files",
             also: "load open export import delete",
             run: () => this.show({ id: "saves", title: TITLES.saves }),
           },
@@ -449,7 +451,7 @@ export class Menu {
             id: "settings",
             icon: "⚙️",
             name: "Settings",
-            words: "layout, sound, quality, the view, blood, the world's own hand",
+            words: "layout, sound, quality, the view, and more",
             also: "options graphics volume music disasters plagues gore speed",
             run: () => this.show({ id: "settings", title: TITLES.settings }),
           },
@@ -489,7 +491,7 @@ export class Menu {
             id: "help",
             icon: "❓",
             name: "Help",
-            words: "what next, the guided walk, how to play, controls, every guide, the book of concepts",
+            words: "the walk, how to play, controls, guides, concepts",
             also: "tutorial guide lessons keys what now concepts glossary",
             run: () => this.show({ id: "help", title: TITLES.help }),
           },
@@ -505,12 +507,19 @@ export class Menu {
     b.dataset.menu = e.id;
     text.append(
       el("span", "menu-row-name", e.name),
-      el("span", "menu-row-words", off ? "from the world's own view (‹ The world)" : (under ?? e.words)),
+      el(
+        "span",
+        "menu-row-words",
+        off ? "from the world's own view (‹ The world)" : (under ?? e.words),
+      ),
     );
     b.append(el("span", "menu-row-icon", e.icon), text);
     if (off) b.setAttribute("aria-disabled", "true");
     b.onclick = () => {
-      if (off) return this.say(`${e.name} starts from the world's own view: go back up to the world first.`);
+      if (off)
+        return this.say(
+          `${e.name} starts from the world's own view: go back up to the world first.`,
+        );
       void e.run();
     };
     return b;
@@ -544,7 +553,9 @@ export class Menu {
       if (!this.tabs && !this.asking) void this.readTabs().then(ask);
       const hit = (s: string) => s.toLowerCase().includes(q),
         rows: HTMLElement[] = [
-          ...entries.filter((e) => hit(e.name) || hit(e.words) || hit(e.also ?? "")).map((e) => this.row(e)),
+          ...entries
+            .filter((e) => hit(e.name) || hit(e.words) || hit(e.also ?? ""))
+            .map((e) => this.row(e)),
           ...GUIDES.filter((g) => hit(g.name) || hit(g.words)).map((g) => this.guideRow(g)),
           ...(this.tabs ?? [])
             .filter((t) => hit(t.name) || hit(t.group))
