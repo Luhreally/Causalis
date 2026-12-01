@@ -35,10 +35,20 @@ export type StoryOf = {
   readonly council: Council | null;
   /** This year's word, if given; what last year came to, in words. */
   readonly year: { readonly said: string | null; readonly last: readonly string[] };
+  /** What its realm said to the peoples among its stars (absent: nothing). */
+  readonly starMet?: readonly { readonly name: string; readonly did: string; readonly year: number }[];
   /** The bands about its band and what it did with them (absent: none met). */
   readonly neighbours?: readonly { readonly people: string; readonly met: "feast" | "raid" }[];
   /** Where the god's hand moved the line on (absent: never): from which stage, to what. */
   readonly hand?: readonly { readonly from: string; readonly words: string }[];
+};
+
+/** A word to a people among the stars, as the story tells it. */
+const STAR_SAID: Readonly<Record<string, string>> = {
+  greet: "its embassy went to",
+  gift: "its gift went to",
+  ally: "it offered a pact to",
+  fight: "it went to war on",
 };
 
 /** The page that tells what the god's hand moved a line on to, by the stage it moved it from. */
@@ -394,6 +404,11 @@ export function storyPage(
           );
       } else if (!st.wants.length)
         parts.push(para("No star in its reach holds a world its people could live on."));
+      // (The peoples among its stars: those of its world who hold stars in its reach, met by its ruler's word.)
+      if (st.rivals.length || st.stars.some((x) => x.holderRef))
+        parts.push(fact("Others among your stars", link("👋 The peoples among your stars ›", "stars:others")));
+      for (const m of (s.starMet ?? []).slice(-3))
+        parts.push(fact(`The year ${m.year}`, `${STAR_SAID[m.did] ?? m.did} ${m.name}`));
       return page(`its stars, ${r.name}`, parts);
     }
   }

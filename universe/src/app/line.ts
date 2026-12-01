@@ -16,7 +16,7 @@ import { LineCreature, eatsWords, type LineBody } from "./line-creature.ts";
 import { LineBand } from "./line-band.ts";
 import { STORY, storyPage, type StoryOf } from "./line-story.ts";
 import type { LineLands, LineRises, LineStars, LineStory } from "../host/line-story.ts";
-import type { CampNear, WorldStage } from "../bridge/index.ts";
+import type { CampNear, ReignEnvoys, ReignWars, WorldStage } from "../bridge/index.ts";
 import { DepthLayer, type Beyond } from "../render/line-depth.ts";
 import { CellJuice } from "../render/line-juice.ts";
 import { LineSound } from "./line-sound.ts";
@@ -207,6 +207,8 @@ type SagaData = {
   ruled?: { words: number; kinds: string[]; years: number };
   /** The bands about its band and what it did with them (2026-12-01): a feast or a raid. */
   neighbours?: { people: string; land: string; met: "feast" | "raid" }[];
+  /** The words its realm gave the peoples among its stars (2026-12-01): to whom, which, and the year. */
+  starMet?: { name: string; did: string; year: number }[];
   /** Where the god's hand moved the line on (2026-11-30): from which stage, to what, and when (its million years ago). */
   hand?: { from: string; words: string; my: number }[];
 };
@@ -1539,6 +1541,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       },
       hand: s?.hand ?? [],
       neighbours: s?.neighbours ?? [],
+      starMet: s?.starMet ?? [],
     };
   };
   /**
@@ -2839,6 +2842,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       sail: st?.ships.length ? 1 : 0,
       ride: guide.done.includes("ride") ? 1 : 0,
       settle: st?.ships.filter((x) => x.arrived).length ?? 0,
+      meet: saga?.starMet?.length ? 1 : 0,
     };
   };
   /** A goal as its page tells it: met or not, its words, how far it has come, and why it is the way on. */
@@ -2885,6 +2889,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               : "Rule your realm's years: once you have given its council's word in three ways over three years, its stars are open to you.",
           ),
           ...gs.map((x) => goalFact(x, t)),
+          ...(stars ? [fact("Peoples", L("👋 The peoples among your stars ›", "stars:others"))] : []),
           ...handKey(),
           more,
         ],
@@ -2966,6 +2971,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       L = (text: string, r: string) => pages.link(text, r);
     if (ref === "goals") return goalsPage(L);
     if (ref === "band:neighbours") return neighboursPage();
+    if (ref === "stars:others") return othersPage();
     // (Its stars open once its realm's years are ruled: before, what is left to do, and the way to its council.)
     if (ref === "story:stars" && storyWorld?.realm && storyCouncil && !realmMet())
       return {
@@ -3617,6 +3623,239 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         `To earn ${(name ?? "your next step").replace(/^The /, "the ")}: ${next.words.replace(/ \(.*\)$/, "")}. ${HINTS[next.id] ?? ""}`.trim(),
     };
   };
+  // —— The peoples among its stars (2026-12-01): the realms that hold stars in its reach, met by the ruler's own words ——
+  // (Each a realm of the world whose colony or ship holds a star the line's realm could sail for (host/line-story.ts
+  // holderRef). Greeted by an embassy, sent a gift, sworn to by a pact, or fought: the same commands the god game's ruler
+  // gives (reign.envoy, reign.war), each with what it costs or why it cannot be, in the world's own words. What came of
+  // it is read again once a year is let pass. Kept in the saga and counted toward the stars' goals.)
+  type Other = {
+    ref: string;
+    name: string;
+    stars: number;
+    /** Stars its colonies and ships hold, anywhere; what it lacks to sail (null: not read). */
+    holds: number;
+    lacks: readonly string[] | null;
+    regard: string | null;
+    errands: ReignEnvoys["realms"][number]["errands"];
+    foe: ReignWars["foes"][number] | null;
+    war: boolean;
+  };
+  let peoples: Other[] = [],
+    othersAt = -1,
+    othersCame: string[] = [];
+  /** What each was to the realm when last read, by ref: to tell what came of a word once its year has passed. */
+  const othersWere = new Map<string, string>();
+  const othersWho = () => {
+    const r = storyWorld?.realm;
+    return r ? { realm: r.ref, ruler: r.ruler } : null;
+  };
+  const regardOf = (o: Other) =>
+    o.war ? "at war with you" : (o.regard ?? o.foe?.regard ?? "not met");
+  const askOthers = async () => {
+    const st = storyStars,
+      who = othersWho();
+    othersAt = yearNow();
+    const by = new Map<string, Other>();
+    for (const x of st?.stars ?? [])
+      if (x.holderRef && x.holder) {
+        const o = by.get(x.holderRef) ?? {
+          ref: x.holderRef,
+          name: x.holder,
+          stars: 0,
+          holds: 0,
+          lacks: null,
+          regard: null,
+          errands: [],
+          foe: null,
+          war: false,
+        };
+        o.stars++;
+        by.set(x.holderRef, o);
+      }
+    // (And the realms it meets, as they race it to the stars: met by the same words.)
+    for (const r of st?.rivals ?? []) {
+      const o = by.get(r.ref) ?? {
+        ref: r.ref,
+        name: r.name,
+        stars: 0,
+        holds: 0,
+        lacks: null,
+        regard: null,
+        errands: [],
+        foe: null,
+        war: false,
+      };
+      o.holds = r.holds;
+      o.lacks = r.lacks;
+      by.set(r.ref, o);
+    }
+    if (by.size && who) {
+      const [envoys, wars] = await Promise.all([
+        d.client
+          .query<ReignEnvoys | null>({ type: "reign.envoys", args: { realm: who.realm } })
+          .catch(() => null),
+        d.client
+          .query<ReignWars | null>({ type: "reign.wars", args: { realm: who.realm } })
+          .catch(() => null),
+      ]);
+      for (const o of by.values()) {
+        const e = envoys?.realms.find((x) => x.ref === o.ref);
+        o.regard = e?.regard ?? null;
+        o.errands = e?.errands ?? [];
+        o.foe = wars?.foes.find((x) => x.ref === o.ref) ?? null;
+        o.war = !!wars?.wars.some((x) => x.foe === o.ref);
+      }
+    }
+    peoples = [...by.values()].sort(
+      (a, b) => b.stars - a.stars || b.holds - a.holds || (a.ref < b.ref ? -1 : 1),
+    );
+    // (What came of the words given: each one's regard against what it was.)
+    othersCame = [];
+    for (const o of peoples) {
+      const was = othersWere.get(o.ref),
+        now = regardOf(o);
+      if (was !== undefined && was !== now) othersCame.push(`${o.name}: ${was}, now ${now}`);
+      othersWere.set(o.ref, now);
+    }
+  };
+  /** A word to one of them, given as the ruler gives it, kept in the saga. */
+  const toOther = async (o: Other, did: string, type: string, args: Record<string, unknown>) => {
+    const who = othersWho();
+    if (!who || !saga) return;
+    await keepBeforeRule();
+    const r = await d.client
+      .command(type, { ...who, ...args })
+      .catch((e: unknown) => ({ ok: false, error: String(e) }));
+    const ok = (r as { ok?: boolean }).ok !== false;
+    if (ok) {
+      (saga.starMet ??= []).push({ name: o.name, did, year: yearNow() });
+      noises.play(did === "fight" ? "danger" : "pop");
+      hud.pop();
+      guide.did("others");
+      void keepSaga();
+    }
+    hud.say(
+      ok
+        ? `${OTHER_SAID[did] ?? "Done"}: ${o.name}. Let a year pass to see what comes of it`
+        : `It was turned back: ${(r as { error?: string }).error ?? ""}`,
+      !ok,
+    );
+    await askOthers();
+    pages.redraw();
+  };
+  /** A year let pass on the peoples' page: what came of the words given, read again. */
+  const othersYear = async () => {
+    if (running) return;
+    running = true;
+    pages.redraw();
+    try {
+      await passOne();
+      const cell = storyCell ?? saga?.tribe?.cell ?? bandLand?.cell;
+      storyStars =
+        (await d.client
+          .query<LineStars | null>({ type: "line.stars", args: cell === undefined ? {} : { cell } })
+          .catch(() => null)) ?? storyStars;
+      await askOthers();
+    } finally {
+      running = false;
+    }
+    hud.say(
+      othersCame.length
+        ? `A year on: ${othersCame.join("; ")}`
+        : "A year on: nothing has changed between you",
+      othersCame.length > 0,
+    );
+    pages.redraw();
+  };
+  /** The peoples' page: each realm holding a star in reach, how it stands to the line's, and the four words. */
+  const othersPage = (): LinePage => {
+    if (othersAt !== yearNow() && !running) void askOthers().then(() => pages.redraw());
+    const parts: HTMLElement[] = [
+      para(
+        "The realms of your world your realm meets, as they race you to the stars, and any holding stars your ships could sail for. 👋 Greet them with an embassy, 🎁 send a gift, 🤝 swear a pact, or ⚔️ go to war: each as your ruler would give the word, with what it costs or why it cannot be. Then let a year pass to see what came of it.",
+      ),
+    ];
+    if (othersCame.length) parts.push(fact("What came of it", othersCame.join("; ")));
+    if (!peoples.length)
+      parts.push(
+        para(
+          storyStars?.stars.some((x) => x.taken)
+            ? "Your realm meets no other realm now, and the stars taken in your reach are its own, or colonies no realm keeps."
+            : "Your realm meets no other realm now, and none holds a star in your reach. Let the years pass and look again.",
+        ),
+      );
+    const NOT_MET = "No border or road lies between you: no one could reach them.";
+    for (const o of peoples) {
+      const race =
+        o.lacks === null
+          ? ""
+          : o.lacks.length
+            ? `; for the stars it lacks ${o.lacks.length === 1 ? o.lacks[0] : `${o.lacks.length} things`}`
+            : "; it can sail for the stars";
+      parts.push(
+        fact(
+          o.name,
+          `${o.stars ? `${o.stars} ${o.stars === 1 ? "star" : "stars"} in your reach held` : `${o.holds} ${o.holds === 1 ? "star" : "stars"} held`}${race}; ${regardOf(o)}`,
+        ),
+      );
+      const errand = (id: string) => o.errands.find((x) => x.errand === id),
+        greet = errand("embassy"),
+        gift = errand("gift"),
+        pact = errand("pact"),
+        fightCan = !!o.foe?.can && !o.war,
+        fightWhy = o.war ? "You are at war with them already." : (o.foe?.words ?? NOT_MET);
+      const row = el("div", "line-card-row line-others"),
+        key = (text: string, cls: string, can: boolean, why: string, go: () => Promise<void>) => {
+          const b = el("button", `line-card-other ${cls}`, text);
+          b.disabled = !can || running;
+          b.title = why;
+          b.onclick = () => void go();
+          return b;
+        };
+      row.append(
+        key("👋 Greet", "line-other-greet", !!greet?.can, greet?.words ?? NOT_MET, () =>
+          toOther(o, "greet", "reign.envoy", { to: o.ref, errand: "embassy" }),
+        ),
+        key("🎁 Gift", "line-other-gift", !!gift?.can, gift?.words ?? NOT_MET, () =>
+          toOther(o, "gift", "reign.envoy", { to: o.ref, errand: "gift" }),
+        ),
+        key("🤝 Ally", "line-other-ally", !!pact?.can, pact?.words ?? NOT_MET, () =>
+          toOther(o, "ally", "reign.envoy", { to: o.ref, errand: "pact" }),
+        ),
+        key("⚔️ Fight", "line-other-fight", fightCan, fightWhy, () =>
+          toOther(o, "fight", "reign.war", { against: o.ref }),
+        ),
+      );
+      parts.push(row);
+      // (What each would cost, or why it cannot be, said under the keys: a title is no help on a phone.)
+      const said: string[] = [];
+      for (const [n, e] of [
+        ["Greet", greet],
+        ["Gift", gift],
+        ["Ally", pact],
+      ] as const)
+        said.push(`${n}: ${e?.words ?? NOT_MET}`);
+      said.push(`Fight: ${fightWhy}`);
+      parts.push(el("p", "line-others-why", said.join(" · ")));
+    }
+    const pass = el("button", "line-card-go line-others-year", "⏭ Let a year pass, and see");
+    pass.disabled = running;
+    pass.onclick = () => void othersYear();
+    parts.push(pass);
+    const met = saga?.starMet ?? [];
+    if (met.length)
+      parts.push(
+        fact(
+          "Your words to them",
+          met
+            .slice(-5)
+            .map((m) => `${OTHER_SAID[m.did] ?? m.did}: ${m.name}, the year ${m.year}`)
+            .join("; "),
+        ),
+      );
+    parts.push(fact("More", pages.link("How the peoples among the stars work ›", "help:others")));
+    return { title: "The peoples among your stars", help: "help:others", parts };
+  };
   // —— The band's neighbours (2026-12-01): the bands the world camps about its own, met by a feast or a raid ——————————
   // (Each a camp of the world's own (host/line.ts neighboursOf): its people and land as the world names them, its size as it
   // camps. A feast spends two days of the band's food and makes them friends, who share their meat when the band runs low;
@@ -4014,7 +4253,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     layer(box);
   };
   hud.onGoals = () => {
-    goalsFar = farAt;
+    // (Its realm risen, the goals are the realm's or the stars', from the band's scene too: the band's own are behind it.
+    // At the stars the bar opened the band's settling goals, 2026-12-01, the play tool.)
+    goalsFar = farAt ?? (risen ? (realmMet() ? "story:stars" : "story:year") : null);
     openPage("goals");
   };
   hud.onNow = () => {
@@ -4106,10 +4347,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               ? "story:stars"
               : null;
     farAt = at;
+    // (Its realm risen, the bar over the band's scene tells the realm's or the stars' goals, not the band's behind it.)
+    const atTop = at ?? (risen ? (realmMet() ? "story:stars" : "story:year") : null);
     const st = storyStars,
       c = storyCouncil,
       top =
-        at === "story:stars" && st?.realm
+        atTop === "story:stars" && st?.realm
           ? (() => {
               const settled = st.ships.filter((s) => s.arrived).length,
                 under = st.ships.length - settled;
@@ -4130,7 +4373,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
                 meter: "Its ships under way",
               };
             })()
-          : at && c
+          : atTop && c
             ? {
                 name: ownName(c.name),
                 when: `the year ${yearNow()}`,
@@ -4674,6 +4917,14 @@ function wayWord(t: Traits): string {
 }
 
 /** The help pages, in plain words: each panel's ? opens one. */
+/** A word to a people among the stars, as told (by what it was: greet, gift, ally, fight). */
+const OTHER_SAID: Readonly<Record<string, string>> = {
+  greet: "👋 An embassy goes to",
+  gift: "🎁 A gift goes to",
+  ally: "🤝 A pact is offered to",
+  fight: "⚔️ Your realm goes to war on",
+};
+
 const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
   "help:mode": [
     "What Live a Line is",
@@ -4743,6 +4994,14 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       "Your world's deep past is made, not lived: its first seas, its ages and its tree of life come from its beginning. Living a line changes none of it until you make it so.",
       "Make it so makes a new world from the same beginning with your line laid into it: the way your cell lived is what prospered in its first seas, each age your body lived on land prospered in that way, and your line itself is in its tree of life, a daughter of the line it was founded from.",
       "Everything your line did not reach is as it was. Your world as it is now is kept: you can go back to it from your saves.",
+    ],
+  ],
+  "help:others": [
+    "The peoples among your stars",
+    [
+      "Other realms of your world race yours to the stars. Those your realm meets, and any whose colony or ship holds a star your realm could sail for, are among your stars: the goals page (tap the bar at the top) has 👋 The peoples among your stars, each with what it lacks to sail and how many stars it holds.",
+      "👋 Greet sends an embassy to their seat; 🎁 Gift sends some of what your people grow; 🤝 Ally offers a pact, for those who know you well enough; ⚔️ Fight goes to war on them. Each is the word your realm's ruler gives, and each says what it would cost, or why it cannot be, as your world would answer it: a realm no border or road joins to yours cannot be reached at all.",
+      "A word takes its year: let a year pass on the page, and what came of it is told (how they stand to you now against before). What you said to them is kept in your line's story.",
     ],
   ],
   "help:neighbours": [

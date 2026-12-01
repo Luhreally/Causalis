@@ -683,6 +683,11 @@ body.lining > *:not(#app) {
 .line-council.cannot .line-council-cost {
   color: #b9c2d8;
 }
+.line-others-why {
+  margin: 2px 0 8px;
+  color: #b9c2d8;
+  font-size: 13px;
+}
 .line-council-way {
   color: #c8f27a;
   font-size: 13px;

@@ -19,6 +19,7 @@ import {
   realmName,
   starSitesOf,
   farTaken,
+  diplomacyOf,
   starTaken,
   voyageReach,
 } from "../sim/index.ts";
@@ -160,6 +161,16 @@ export type LineStars = {
   readonly year: number;
   /** What it lacks to send a ship (none: it can, when its own time comes). */
   readonly wants: readonly string[];
+  /**
+   * The realms of its world it meets, as they race it to the stars (2026-12-01): what each lacks to sail, and how many
+   * stars its colonies and ships hold. Six at most, the nearest the stars first.
+   */
+  readonly rivals: readonly {
+    readonly ref: string;
+    readonly name: string;
+    readonly lacks: readonly string[];
+    readonly holds: number;
+  }[];
   /** The star its next ship was asked to sail for. */
   readonly asked: {
     readonly ref: string;
@@ -196,6 +207,8 @@ export type LineStars = {
      * (one no realm keeps); null where none does.
      */
     readonly holder: string | null;
+    /** The realm that holds it, another than the line's (its ref, for the peoples among its stars; null: none). */
+    readonly holderRef: string | null;
     /** Where it is on the map (light-years from home, in the disk's plane). */
     readonly at: readonly [number, number];
     /** The world a ship of the realm would come down on there. */
@@ -257,6 +270,7 @@ export function starsOf(world: World, at: unknown): LineStars | null {
       asked: null,
       ships: [],
       stars: [],
+      rivals: [],
     };
   const reach = voyageReach(ctx, realm),
     asked = askedStar(world, realm.ref),
@@ -272,6 +286,27 @@ export function starsOf(world: World, at: unknown): LineStars | null {
         return p ? realmName(p) : "another realm";
       }
       return farTaken(world).includes(ref) ? "a colony sailed far from your world" : null;
+    },
+    // (The realms it meets, as they stand toward the stars: those who could sail soonest first.)
+    rivalsOf = () => {
+      const regard = diplomacyOf(world),
+        out: { ref: string; name: string; lacks: string[]; holds: number }[] = [];
+      for (const p of politiesOf(world).living()) {
+        if (p.ref === realm.ref || !regard.get(realm.ref, p.ref)) continue;
+        out.push({
+          ref: p.ref,
+          name: realmName(p),
+          lacks: voyageReach(ctx, p).wants,
+          holds: (sites?.all() ?? []).filter(([, x]) => x.realm === p.ref).length,
+        });
+      }
+      return out
+        .sort((a, b) => b.holds - a.holds || a.lacks.length - b.lacks.length || (a.ref < b.ref ? -1 : 1))
+        .slice(0, 6);
+    },
+    holderRefOf = (ref: string): string | null => {
+      const held = (sites?.all() ?? []).find(([, s]) => s.star === ref)?.[1];
+      return held && held.realm !== realm.ref && politiesOf(world).get(held.realm) ? held.realm : null;
     },
     placeOf = (ref: string): readonly [number, number] => {
       const s = clusterOf(world).find((x) => x.ref === ref);
@@ -307,6 +342,7 @@ export function starsOf(world: World, at: unknown): LineStars | null {
         };
       })
       .filter((s) => s.land),
+    rivals: rivalsOf(),
     stars: reach.stars.map((r) => ({
       ref: r.star.ref,
       words: starText(r.star),
@@ -315,6 +351,7 @@ export function starsOf(world: World, at: unknown): LineStars | null {
       upkeep: Math.round(r.upkeep * 10) / 10,
       taken: r.taken,
       holder: holderOf(r.star.ref),
+      holderRef: holderRefOf(r.star.ref),
       at: [Math.round(r.star.x * 10) / 10, Math.round(r.star.y * 10) / 10] as const,
       lands: landingOf(ctx, r.star.ref),
     })),

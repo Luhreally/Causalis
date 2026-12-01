@@ -727,6 +727,7 @@ export type LessonId =
   | "hunt"
   | "seed"
   | "neighbours"
+  | "others"
   | "sow"
   | "story"
   | "rule"
@@ -859,6 +860,14 @@ export const LESSONS: readonly {
     words:
       "Press 🌾 Seed: the gatherers bring the grass's seed, and drop some by the fire. Walk on with 🚶, and come back to the old camp four days or more later: it may have come up.",
     show: ".line-act-2",
+  },
+  {
+    id: "others",
+    stage: "stars",
+    title: "Meet the peoples among your stars",
+    words:
+      "Other realms race yours to the stars. Tap the goals bar at the top, then 👋 The peoples among your stars: greet them, send them a gift, offer a pact, or go to war, then let a year pass to see what came of it.",
+    show: ".line-clock",
   },
   {
     id: "neighbours",
