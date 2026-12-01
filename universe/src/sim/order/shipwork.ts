@@ -41,6 +41,7 @@ import {
   type VoyageStep,
 } from "../space/voyages.ts";
 import { giftOf, rulerProblem } from "./reign.ts";
+import { spareOf } from "../war/bonds.ts";
 
 export const SHIPWORK_EVENTS = {
   /** A ruler's word toward a ship: a craft brought, a first flown, machines made or bought. */
@@ -75,12 +76,12 @@ export const SHIPWORK = {
   findWealth: 0.1,
   /** The unrest it adds in each of its lands (0 … 1). */
   findUnrest: 0.05,
+  /** The share of its tools and coal its works may turn to the ship at a word: the rest its own lands' still. */
+  worksShare: 0.5,
   /** The unrest each tenth of a ship's machines made by its works adds in each land. */
   worksUnrest: 0.03,
   /** The share of the seller's machines it will part with. */
   sellShare: 0.25,
-  /** The share of its own grain a realm will pay with. */
-  payShare: 0.5,
   /** Machines made in its own works for grain: so many times their worth (the coal, tools and hands bought). */
   makePrice: 2,
   /** The unrest that adds in each of its lands. */
@@ -351,7 +352,7 @@ export function shipVerbs(ctx: PopulationContext, p: Polity): ShipVerb[] {
         icon: "🏭",
         label: "Turn your realm's works to machines for the ship",
         cost: w.made
-          ? `${n(w.tools)} tools and ${n(w.coal)} coal from its stores, and ${Math.round(100 * w.unrest)} more in a hundred of unrest in each of its lands for the hands taken from other work`
+          ? `${n(w.tools)} tools and ${n(w.coal)} coal (no more than half its stores), and ${Math.round(100 * w.unrest)} more in a hundred of unrest in each of its lands for the hands taken from other work`
           : "—",
         effect: `${n(w.made)} machines made: a ship's machines ${pct(have)}% → ${pct(have + w.made)}%`,
         why: w.why,
@@ -368,7 +369,7 @@ export function shipVerbs(ctx: PopulationContext, p: Polity): ShipVerb[] {
           ? `Buy machines of the realms you meet (${b.lots.length === 1 ? realmName(top.from) : `${b.lots.length} realms, the most of ${realmName(top.from)}`})`
           : "Buy machines of the realms you meet",
         cost: b.made
-          ? `${n(b.grain)} grain at their worth${b.sworn ? " (half from those sworn to you)" : ""}`
+          ? `${n(b.grain)} of its spare grain at their worth${b.sworn ? " (half from those sworn to you)" : ""}`
           : "—",
         effect: `${n(b.made)} machines brought to your seat: a ship's machines ${pct(have)}% → ${pct(have + b.made)}%`,
         why: b.why,
@@ -382,7 +383,7 @@ export function shipVerbs(ctx: PopulationContext, p: Polity): ShipVerb[] {
         icon: "⚙️",
         label: "Pay for machines made in your realm's works with its grain",
         cost: m.made
-          ? `${n(m.grain)} grain (twice their worth: the coal, tools and hands its works lack bought with it), and ${Math.round(100 * SHIPWORK.makeUnrest)} more in a hundred of unrest in each of its lands`
+          ? `${n(m.grain)} of its spare grain (twice their worth: the coal, tools and hands its works lack bought with it), and ${Math.round(100 * SHIPWORK.makeUnrest)} more in a hundred of unrest in each of its lands`
           : "—",
         effect: `${n(m.made)} machines made: a ship's machines ${pct(have)}% → ${pct(have + m.made)}%`,
         why: m.why,
@@ -411,7 +412,7 @@ function worksPlan(ctx: PopulationContext, p: Polity, short: number) {
     ins = new Map(recipe.inputs.map(([g, k]) => [g, k])),
     batches = Math.min(
       Math.ceil(short / per),
-      ...[...ins].map(([g, k]) => Math.floor(heldOf(ctx, p, g) / k)),
+      ...[...ins].map(([g, k]) => Math.floor((heldOf(ctx, p, g) * SHIPWORK.worksShare) / k)),
     );
   if (batches < 1)
     return {
@@ -447,7 +448,7 @@ function buyPlan(ctx: PopulationContext, p: Polity, short: number) {
     });
   }
   sellers.sort((a, b) => a.price - b.price || b.has - a.has || (a.from.ref < b.from.ref ? -1 : 1));
-  let purse = Math.floor(heldOf(ctx, p, G.grain) * SHIPWORK.payShare),
+  let purse = spareOf(ctx, p),
     left = short,
     grain = 0;
   const lots: { from: Polity; n: number; grain: number }[] = [];
@@ -477,7 +478,7 @@ function buyPlan(ctx: PopulationContext, p: Polity, short: number) {
       made: 0,
       grain: 0,
       sworn,
-      why: "Your realm has too little grain to pay for any",
+      why: "Its people eat all the grain they have: none is spare to pay with (beyond three years' bread)",
     };
   return { lots, made, grain, sworn, why: null as string | null };
 }
@@ -492,9 +493,14 @@ function makePlan(ctx: PopulationContext, p: Polity, short: number) {
       why: "No land of your realm knows the making of machines in works (factories) yet",
     };
   const price = GOODS[G.machines]!.value * SHIPWORK.makePrice,
-    purse = Math.floor(heldOf(ctx, p, G.grain) * SHIPWORK.payShare),
+    purse = spareOf(ctx, p),
     made = Math.floor(Math.min(short, purse / price));
-  if (made < 1) return { made: 0, grain: 0, why: "Your realm has too little grain to pay for any" };
+  if (made < 1)
+    return {
+      made: 0,
+      grain: 0,
+      why: "Its people eat all the grain they have: none is spare to pay with (beyond three years' bread)",
+    };
   return { made, grain: Math.ceil(made * price), why: null as string | null };
 }
 

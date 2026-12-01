@@ -368,8 +368,8 @@ export function storyPage(
       if (st.wants.length) {
         parts.push(
           fact(
-            "Not at the stars yet",
-            `${r.name} is ${Math.round((100 * st.path.done) / Math.max(1, st.path.of))}% of its way to a ship (${st.path.done} of ${st.path.of} steps: the crafts a ship comes of, its firsts in orbit, its machines)`,
+            st.ships.length ? "Its next ship" : "Not at the stars yet",
+            `${r.name} is ${Math.round((100 * st.path.done) / Math.max(1, st.path.of))}% of its way to ${st.ships.length ? "another" : "a"} ship (${st.path.done} of ${st.path.of} steps: the crafts a ship comes of, its firsts in orbit, its machines)`,
           ),
         );
         // (Each lack: what it waits on, and what its ruler may do about it now: each word toward a ship with who, what it
@@ -414,7 +414,7 @@ export function storyPage(
         );
         parts.push(box);
       }
-      const under = st.ships.filter((x) => !x.arrived);
+      const under = st.ships.filter((x) => !x.arrived && !x.far);
       if (under.length) parts.push(space.ride("🚀 Ride aboard your ship", under[0]!.land));
       else if (st.asked && !st.asked.taken && !st.wants.length)
         parts.push(space.run("⏭ Let the years pass until it sails"));
@@ -453,7 +453,13 @@ export function storyPage(
             sh.arrived ? "Come down" : `Under way, arriving in the year ${sh.arrives}`,
             `${sh.words}${sh.asked ? ", the star you asked it to sail for" : ""}`,
           ),
-          go(sh.arrived ? "🏙️ Go and see the colony" : "🚀 Go and see the ship", sh.land),
+          ...(sh.far
+            ? [
+                para(
+                  "It sailed with every land kept for ships taken: its people are told as a number.",
+                ),
+              ]
+            : [go(sh.arrived ? "🏙️ Go and see the colony" : "🚀 Go and see the ship", sh.land)]),
         );
       if (st.stars.length) {
         parts.push(

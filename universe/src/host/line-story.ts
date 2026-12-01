@@ -24,6 +24,7 @@ import {
   voyageReach,
   voyagePath,
   shipVerbs,
+  filledOf,
   type ShipVerb,
 } from "../sim/index.ts";
 import { starWords } from "./inspect/sky.ts";
@@ -203,7 +204,9 @@ export type LineStars = {
   } | null;
   /** Its ships: the land each is, bound where, arriving or come. */
   readonly ships: readonly {
+    /** The land it is (none: a ship sailed with no kept land left for it, its people a number, `far`). */
     readonly land: string;
+    readonly far?: boolean;
     readonly star: string;
     readonly words: string;
     readonly departed: number;
@@ -375,7 +378,29 @@ export function starsOf(world: World, at: unknown): LineStars | null {
           arrived: !!s.arrived,
         };
       })
-      .filter((s) => s.land),
+      .filter((s) => s.land)
+      // (And those sailed with every kept land taken: their people a number from the day they sailed, filled.ts.)
+      .concat(
+        (filledOf(world)?.all() ?? [])
+          .filter((w) => w.realm === realm.ref && w.cell === null && w.star && w.gone === undefined)
+          .map((w) => {
+            const to = clusterOf(world).find((x) => x.ref === w.star);
+            return {
+              land: "",
+              far: true,
+              star: w.star!,
+              departed: w.sailed,
+              from: [0, 0] as const,
+              to: placeOf(w.star!),
+              people: Math.round(w.people),
+              lands: null,
+              asked: false,
+              words: to ? starText(to) : `a star ${w.distance.toFixed(1)} light-years out`,
+              arrives: w.arrives,
+              arrived: !!w.arrived,
+            };
+          }),
+      ),
     rivals: rivalsOf(),
     stars: reach.stars.map((r) => ({
       ref: r.star.ref,
