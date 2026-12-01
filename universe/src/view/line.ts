@@ -834,7 +834,7 @@ export const LESSONS: readonly {
     stage: "body",
     title: "Keep a pack",
     words:
-      "Press 📣 Call: those of your kind that hear it come, and up to four keep with you as your pack, walking after you (other kinds that neither hunt you nor are hunted by you may keep with you too). A hunter singles out one alone, not one among many eyes. Your pack shows beside your name.",
+      "Press 📣 Call: those of your kind that hear it come, and up to four keep with you as your pack, walking after you (and two of other kinds that neither hunt you nor are hunted by you may keep with you too). A hunter singles out one alone, not one among many eyes. Your pack shows beside your name.",
     show: ".line-strip",
   },
   {

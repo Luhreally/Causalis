@@ -278,3 +278,55 @@ test("the food of the beast held lies where its mouth finds it, nearest first; a
   assert.equal(carp.spots.length, 0);
   assert.equal(meadowHeld(m)!.k.feed, "swim");
 });
+
+test("a call brings beasts of other kinds that neither hunt it nor are hunted by it to keep with it; never a hunter", async () => {
+  const { holdMeadow, meadowHeld, kinWalkIn } = await import("../../src/view/index.ts");
+  const m = newMeadow(PLAN, 2, "friends");
+  const kindOf = (niche: string) => m.kinds.findIndex((x) => x.niche === niche);
+  const ox = m.beasts.find((x) => x.kind === kindOf("grazer") && x.doing !== "coming")!;
+  holdMeadow(m, ox.id);
+  // (Its own kind away, a hare and a cat beside it, grown.)
+  for (const o of m.beasts) if (o !== ox && o.kind === ox.kind) o.x = ox.x + 200;
+  const hare = kinWalkIn(m, kindOf("seed-eater"), ox.x + 4, ox.z),
+    cat = kinWalkIn(m, kindOf("hunter"), ox.x - 4, ox.z);
+  assert.ok(m.kinds[hare.kind] && m.kinds[cat.kind], "a hare and a cat in this meadow's kinds");
+  for (const [o, dx] of [
+    [hare, 4],
+    [cat, -4],
+  ] as const) {
+    o.x = ox.x + dx;
+    o.z = ox.z;
+    o.age = m.kinds[o.kind]!.grown + 1;
+    o.doing = "walking";
+  }
+  const h = meadowHeld(m)!.h;
+  h.act = "call";
+  stepMeadow(m);
+  assert.ok(h.friends >= 1, `a friend kept with it (${h.friends})`);
+  assert.ok(h.pack.includes(hare.id), "the hare keeps with it");
+  assert.ok(!h.pack.includes(cat.id), "never the cat that would eat it");
+  // (Its own fill its pack apart: a friend keeps with it beside a full pack of its own.)
+  const own = m.beasts.filter((o) => o !== ox && o.kind === ox.kind).slice(0, 4);
+  for (const o of own) {
+    o.x = ox.x + 2;
+    o.z = ox.z + 2;
+    o.age = m.kinds[o.kind]!.grown + 1;
+    o.doing = "walking";
+  }
+  h.pack = [];
+  const fox = kinWalkIn(m, kindOf("scavenger"), ox.x, ox.z + 4);
+  fox.x = ox.x;
+  fox.z = ox.z + 4;
+  fox.age = m.kinds[fox.kind]!.grown + 1;
+  fox.doing = "walking";
+  h.act = "call";
+  stepMeadow(m);
+  assert.ok(
+    own.length < 4 || own.every((o) => h.pack.includes(o.id)),
+    `its own keep with it (${h.pack.length})`,
+  );
+  assert.ok(
+    h.pack.some((id) => m.beasts.find((x) => x.id === id)?.kind !== ox.kind),
+    "and one of another kind beside them",
+  );
+});
