@@ -307,6 +307,7 @@ export class LineCreature {
   constructor(stage: Stage) {
     this.stage = stage;
     this.scene = new MeadowScene(stage);
+    this.scene.huntsHeld = huntsIt;
     this.scene.setDetail(2);
     this.eye = new PossessEye(stage);
     this.nestDraw = new LineNest(stage, this.scene.root);
@@ -494,7 +495,9 @@ export class LineCreature {
     if (held) {
       const up = held.k.flies && beastPose(m, held.b).gait > 0 ? FLIER_UP : 0;
       this.lift += (up - this.lift) * (1 - Math.exp(-Math.min(0.1, dt) / 0.3));
-      this.eye.distance = BEAST_EYE.distance * this.zoom ** 1.5;
+      // (Drawn near no closer than half again the body's own length; stood off farther than the zoom alone, to see a pack.)
+      this.eye.distance =
+        BEAST_EYE.distance * (this.zoom < 1 ? 0.5 + 0.5 * this.zoom : this.zoom ** 1.5);
       this.eye.update(held.b.x, held.b.z, null, dt, this.lift);
       // (The lens to the body's scale, in the meadow's units (0.1 a metre): its near plane a twentieth of the way to the
       // body, never past the stage's own 0.1; its far plane where the meadow and its sky end, so depth keeps its grain.)

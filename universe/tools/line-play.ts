@@ -636,6 +636,7 @@ for (const view of [
             homeWarned = t;
             say(`${secs().toFixed(0)} s: HOME threatened (forced): ${t}`);
             await shot("home-threatened-forced");
+            await looksAt("body home threatened");
             break;
           }
           if (i === 19)
@@ -1204,12 +1205,13 @@ for (const view of [
       for (let i = 0; i < 8; i++) {
         if (label.startsWith("body")) {
           const ee = await k<(Eyes & { near: Spot | null }) | null>(
-            "globalThis.causalis.lineMode.beastEyes()",
-          );
+              "globalThis.causalis.lineMode.beastEyes()",
+            ),
+            // (At a threatened home, toward the hunter there, to see what marks it; else the nearest beast.)
+            to = (/threatened/.test(label) ? ee?.threat : null) ?? ee?.near,
+            stop = /threatened/.test(label) ? 9 : 4;
           await hold(
-            ee?.near && ee.near.d > 4
-              ? [...new Set(["KeyW", ...steerTo(ee.yaw, ee.near.dx, ee.near.dz)])]
-              : [],
+            ee && to && to.d > stop ? [...new Set(["KeyW", ...steerTo(ee.yaw, to.dx, to.dz)])] : [],
           );
         } else {
           const b = await k<BandNow>("globalThis.causalis.lineMode.band()"),
