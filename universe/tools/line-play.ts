@@ -1093,6 +1093,12 @@ for (const view of [
       await uiCheck("the stars by the hand");
       break;
     }
+    // (In its realm a page of its story stays open between years: put away, as a player would, to reach the goals bar.)
+    if (skip && s.layer && standingNow === "realm" && secs() - standingAt > skipEvery) {
+      // (An age's card has no close of its own: its stars' page, which has, is opened from it.)
+      if (!(await closeTop())) await tapText(".line-layer button", /Its stars/);
+      continue;
+    }
     if (skip && !s.layer && standingNow && secs() - standingAt > skipEvery) {
       await hold([]);
       const dn = (await k<string[]>("globalThis.causalis.lineMode.deaths()")).length - standingDeaths;
