@@ -11,6 +11,8 @@
 // It follows the world as it runs without rebuilding under the pointer: the tab, the
 // scroll, the whys and breakdowns opened stay as they were.
 import { PHONE_QUERY, phoneSized } from "./keys.ts";
+import { layoutNow, onLayout } from "./layout.ts";
+import { FIND_FROM, groupedTabs } from "./tab-groups.ts";
 import type {
   Block,
   HostClient,
@@ -178,6 +180,8 @@ export class PageWindow {
   private actsSaid = "";
   /** What the tabs last said (which is open, and each one's words). */
   private tabsSaid = "";
+  /** The New layout's field over a long page's tabs: any tab of any group found by its name. */
+  private readonly tabFind = el("input", "tab-find");
   private opened = new Set<string>();
   private openStat: string | null = null;
   /** The blocks drawn, by their tab and place, with what each said (to keep what is unchanged). */
@@ -290,6 +294,26 @@ export class PageWindow {
     );
     head.append(this.portrait, words);
     this.portrait.hidden = true;
+    // (The New layout's field over a long page's tabs, and the tabs drawn again as the layout is changed.)
+    this.tabFind.type = "search";
+    this.tabFind.placeholder = "Find a tab…";
+    this.tabFind.setAttribute("aria-label", "Find a tab of this page by its name");
+    this.tabFind.hidden = true;
+    this.tabFind.oninput = () => {
+      if (this.page) this.drawTabs(this.page);
+    };
+    this.tabFind.onkeydown = (e) => {
+      if (e.key === "Enter") this.tabs.querySelector<HTMLButtonElement>(".tab")?.click();
+      if (e.key === "Escape" && this.tabFind.value) {
+        e.stopPropagation();
+        this.tabFind.value = "";
+        if (this.page) this.drawTabs(this.page);
+      }
+    };
+    onLayout(() => {
+      this.tabFind.value = "";
+      if (this.page) this.drawTabs(this.page);
+    });
     // The title bar: back and forward, the thing's icon and name, and the window's boxes.
     const boxes = el("span", "page-boxes");
     boxes.append(this.tallButton, folder(this.inspector, this.name), close);
@@ -300,6 +324,7 @@ export class PageWindow {
       this.banner,
       head,
       this.statDetail,
+      this.tabFind,
       this.sections,
       this.tabs,
       this.body,
@@ -818,24 +843,43 @@ export class PageWindow {
   private drawTabs(page: PageModel): void {
     // (Where its tabs stand in sections, the open tab's section is chosen over a row of that section's tabs alone: the ledger's
     // two dozen fit a phone in four short rows, not eight long ones.)
-    const sectioned = page.tabs.some((t) => t.group),
-      open = page.tabs.find((t) => t.id === this.tab) ?? page.tabs[0],
+    // (The New layout groups the long pages that tell no sections of their own, and finds a tab by name: ui/tab-groups.ts.)
+    const fresh = layoutNow() === "new",
+      all = fresh ? groupedTabs(page.kind, page.tabs) : page.tabs,
+      finding = fresh && all.length >= FIND_FROM,
+      asked = finding ? this.tabFind.value.trim().toLowerCase() : "",
+      sectioned = all.some((t) => t.group),
+      open = all.find((t) => t.id === this.tab) ?? all[0],
       section = sectioned ? (open?.group ?? "") : "",
-      shown = sectioned ? page.tabs.filter((t) => (t.group ?? "") === section) : page.tabs;
-    this.tabs.hidden = page.tabs.length < 2 || (sectioned && shown.length < 2);
-    this.sections.hidden = !sectioned;
+      shown = asked
+        ? all.filter((t) => `${t.name} ${t.group ?? ""}`.toLowerCase().includes(asked))
+        : sectioned
+          ? all.filter((t) => (t.group ?? "") === section)
+          : all;
+    this.tabs.hidden = all.length < 2 || (!asked && sectioned && shown.length < 2);
+    this.sections.hidden = !sectioned || !!asked;
+    this.tabFind.hidden = !finding;
+    if (!finding && this.tabFind.value) this.tabFind.value = "";
     // (Kept while they say the same, as the actions are.)
     const art = this.artOn ? page.art : undefined,
       palette = art ? paletteOf(art.world) : null,
       said = JSON.stringify([
         this.tab,
-        page.tabs.map((t) => [t.id, t.name, t.group]),
+        all.map((t) => [t.id, t.name, t.group]),
         palette?.key,
+        asked,
       ]);
     if (said === this.tabsSaid) return;
     this.tabsSaid = said;
     const press = (id: string) => {
-      if (this.tab === id || !this.page) return;
+      if (!this.page) return;
+      // (A tab found by name: the field is emptied, and its group's row is shown with it lit.)
+      const found = !!this.tabFind.value;
+      this.tabFind.value = "";
+      if (this.tab === id) {
+        if (found) this.drawTabs(this.page);
+        return;
+      }
       this.tab = id;
       if (id === "body" && phoneSized()) this.inspector.classList.add("tall");
       this.drawTabs(this.page);
@@ -852,10 +896,10 @@ export class PageWindow {
         this.heading.offsetHeight;
     };
     const names: string[] = [];
-    for (const t of page.tabs) if (t.group && !names.includes(t.group)) names.push(t.group);
+    for (const t of all) if (t.group && !names.includes(t.group)) names.push(t.group);
     this.sections.replaceChildren(
       ...names.map((g) => {
-        const of = page.tabs.filter((t) => t.group === g),
+        const of = all.filter((t) => t.group === g),
           b = el("button", g === section ? "tab-section on" : "tab-section", g);
         b.title = of.map((t) => t.name).join(", ");
         b.dataset.tabs = of.map((t) => t.name).join("|");
@@ -866,6 +910,8 @@ export class PageWindow {
         return b;
       }),
     );
+    if (asked && !shown.length)
+      return this.tabs.replaceChildren(el("span", "tab-none muted", "No tab by that name."));
     this.tabs.replaceChildren(
       ...shown.map((t) => {
         const b = el("button", t.id === this.tab ? "tab on" : "tab", t.name),
