@@ -228,12 +228,24 @@
   .panel > header.bar,
   .bar:has(.bar-fold) {
     max-height: calc(100dvh - 146px);
-    margin-right: 68px;
+    margin-left: var(--safe-left);
+    margin-right: calc(68px + var(--safe-right));
     overflow: hidden auto;
     overscroll-behavior: contain;
   }
   #hud > .corner-tools {
     top: calc(8px + var(--safe-top));
+  }
+  /* On its side a phone's notch is at one end and its rounded corners at both: what stands at the screen's sides (the
+     bar, the rail, the news, the people bar, the god's hand's button) stands in from them by what the phone says they
+     take. They stood 8px from the glass: the date under the notch, the rail's tools in the corners' curve. (A sheet
+     keeps in by its own rule, styles.css.) */
+  #hud > .corner-tools,
+  #hud > .tidings,
+  #hud > .people-bar,
+  #hud > .palette-toggle {
+    margin-left: var(--safe-left);
+    margin-right: var(--safe-right);
   }
   /* The lone 🔊 (shown where the rail is put away) stands where the rail's first tool does, beside the bar: under
      the bar it stood on a card's close box and on the god's hand, open. In the lives lived, whose strips have the

@@ -477,9 +477,11 @@ button:disabled {
   color: var(--muted);
 }
 @media (max-width: 640px), (max-height: 520px) {
+  /* (In from the phone's own edges: on its side, the sheet's Back and its first words lay under the notch and its
+     close under the rounded corners of the other end.) */
   .inspector {
-    left: 8px;
-    right: 8px;
+    left: calc(8px + var(--safe-left));
+    right: calc(8px + var(--safe-right));
     width: auto;
     top: auto;
     bottom: calc(8px + var(--safe-bottom));
