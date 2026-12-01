@@ -376,6 +376,7 @@ for (const view of [
     noCellAt = -1,
     fullSaid = -99,
     metTried = -99,
+    othersTried = false,
     lastStanding: string | null = null,
     standingAt = 0,
     standingDeaths = 0,
@@ -1087,6 +1088,41 @@ for (const view of [
       lastStanding = standingNow;
       standingAt = secs();
       standingDeaths = (await k<string[]>("globalThis.causalis.lineMode.deaths()")).length;
+    }
+    // (At the stars: the peoples among them met by taps, the first word that can be given, a year let pass, and what
+    // came of it read off the screen.)
+    if (standingNow === "stars" && !othersTried && secs() - standingAt > 5) {
+      othersTried = true;
+      await hold([]);
+      if (await k<boolean>(`!!document.querySelector(".line-layer:not([hidden]) .line-page")`)) await closeTop();
+      await page.waitForTimeout(400);
+      await tapText(".line-clock");
+      await page.waitForTimeout(600);
+      const link = await tapText(".line-page .line-link", /peoples among your stars/);
+      await page.waitForTimeout(1500);
+      say(`${secs().toFixed(0)} s: OTHERS page ${link ? "reached" : "NOT reached by its link"}: ${await shownText()}`);
+      await uiCheck("the peoples among the stars");
+      await shot(`stars-others-${Math.round(secs())}`);
+      const word =
+        (await tapText(".line-page .line-other-greet:not([disabled])")) ??
+        (await tapText(".line-page .line-other-gift:not([disabled])")) ??
+        (await tapText(".line-page .line-other-ally:not([disabled])")) ??
+        (await tapText(".line-page .line-other-fight:not([disabled])"));
+      await page.waitForTimeout(1500);
+      say(
+        `${secs().toFixed(0)} s: OTHERS word ${word?.trim() ?? "none could be given"}; told: ${await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`)}`,
+      );
+      if (await tapText(".line-page .line-others-year:not([disabled])")) {
+        for (let i = 0; i < 60; i++) {
+          await page.waitForTimeout(500);
+          if (await k<boolean>(`!!document.querySelector(".line-others-year:not([disabled])")`)) break;
+        }
+        say(
+          `${secs().toFixed(0)} s: OTHERS a year on; told: ${await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`)}; goals ${JSON.stringify((await state()).goal ?? null).slice(0, 200)}`,
+        );
+      }
+      await closeTop();
+      continue;
     }
     if (skip && standingNow === "stars" && secs() - standingAt > 20) {
       say(`${secs().toFixed(0)} s: SKIP at the stars, the last stage: the run is done`);
