@@ -584,17 +584,82 @@ await page.waitForTimeout(1500);
         if (w.__zooms.length > 400) w.__zooms.shift();
       };
     })()`);
-    await whileNot(
-      async () => (await scale()) === "globe",
-      async () => {
-        const g = await onGround();
-        if (g.under) under = g.under;
-        rest = { x: g.x, y: g.y };
-        await page.mouse.move(g.x, g.y);
+    // Wheeled out until the globe, as many wheels as the way out needs: each draws the eye back 1.27 times (exp of 240 at
+    // 0.001), from where it stands to its scale's farthest, and a few more push past it, in the town and again over its
+    // land. Each is waited for as long as a slow runner takes: on ci/release-15, drawn in software, a wheel came every 5 to
+    // 6.5 s, and the 120 s the gate gave the whole way ran out over the land at 77 of its 260, every wheel taken and the eye
+    // drawn back by each. (At the edge two wheels go together, as a viewer's do: a push past it eases off at 1.5 a second
+    // of the rig's clock (render/orbit.ts), and one 6 s after another would never come to view/zoom.ts BEYOND.) What fails
+    // is three wheels in a row that neither draw the eye back, nor push past the edge, nor go on to the next scale (none
+    // counted while a swap is under way or the wheel is hushed after it), or more wheels than the way out needs.
+    type Zoom = {
+      scale: string;
+      through: boolean;
+      distance: number;
+      max: number;
+      pushing: number;
+      hushedFor: number;
+    };
+    const zoomNow = () => k<Zoom>("globalThis.causalis.zoomState()"),
+      wheelsTo = (z: Zoom) =>
+        Math.ceil(Math.log(Math.max(1, z.max / z.distance)) / (240 * 0.001)) + 3,
+      PER_WHEEL = 8000;
+    let was = await zoomNow(),
+      wheels = 0,
+      swaps = 0,
+      needed = wheelsTo(was),
+      stalls = 0,
+      stalled: string | null = null;
+    const outFrom = `${was.scale} at ${was.distance.toFixed(1)} of ${was.max}`,
+      outStart = Date.now(),
+      seen = (now: Zoom) => {
+        // (On to the next scale: the wheels it needs from where its eye is set down.)
+        if (now.scale !== was.scale && now.scale !== "globe") {
+          swaps++;
+          needed = wheels + wheelsTo(now);
+        }
+        if (now.scale !== was.scale) stalls = 0;
+        was = now;
+      };
+    while (was.scale !== "globe") {
+      if (Date.now() - outStart > needed * PER_WHEEL + 30000 * (swaps + 1)) {
+        stalled = `the time of ${needed} wheels ran out`;
+        break;
+      }
+      if (was.through || was.hushedFor !== 0) {
+        await page.waitForTimeout(250);
+        seen(await zoomNow());
+        continue;
+      }
+      if (wheels >= needed) {
+        stalled = `${wheels} wheels, more than the ${needed} the way out needs`;
+        break;
+      }
+      const g = await onGround(),
+        edge = was.distance >= was.max * 0.999;
+      if (g.under) under = g.under;
+      rest = { x: g.x, y: g.y };
+      await page.mouse.move(g.x, g.y);
+      for (let n = edge ? 2 : 1; n > 0; n--) {
         await page.mouse.wheel(0, 240);
+        wheels++;
         await page.waitForTimeout(40);
-      },
-      120000,
+      }
+      const now = await zoomNow(),
+        on =
+          now.scale !== was.scale ||
+          now.through ||
+          now.distance > was.distance * 1.01 ||
+          now.pushing > 0;
+      stalls = on ? 0 : stalls + 1;
+      if (stalls >= 3) {
+        stalled = `three wheels in a row drew the eye no further back (${now.scale} at ${now.distance.toFixed(1)} of ${now.max})`;
+        break;
+      }
+      seen(now);
+    }
+    say(
+      `zooming out: ${wheels} wheels from ${outFrom}, ${swaps} scale${swaps === 1 ? "" : "s"} passed on the way${stalled ? `; stopped: ${stalled}` : ""}`,
     );
     if (under) say(`zooming out, the pointer moved off ${under} to the ground`);
     await page.waitForTimeout(1500);
