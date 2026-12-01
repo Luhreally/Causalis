@@ -414,6 +414,47 @@ function leads(deeds: LineDeeds | undefined, mother: Genome, u: (k: number) => n
   return out;
 }
 
+/** How a young one may be shaped by the sparks its line earned, each so many times at most (LineShape). */
+export type LineShape = {
+  readonly bigger?: number;
+  readonly eyes?: number;
+  readonly swift?: number;
+};
+export const SHAPE_MOST = 2;
+
+/**
+ * A young one chosen, shaped by the sparks its line earned by its deeds (2026-12-01, asked: "a body change moment between
+ * generations with spendable points earned by play"): each step larger (a quarter more weight), keener (two eyes more,
+ * six at most), swifter (a longer tail to drive it). Its world's physics must still bear it: null where they do not.
+ * The player's alone, never the world's: it is the line's body, kept in its saga, not in the world's hash.
+ */
+export function shapeOf(
+  g: HomeWorld,
+  genome: Genome,
+  way: Way,
+  my: number,
+  name: string,
+  shape: LineShape,
+): LineBody | null {
+  const n = (x?: number) => Math.max(0, Math.min(SHAPE_MOST, Math.floor(x ?? 0))),
+    x: Genome = {
+      ...genome,
+      mass: genome.mass * 1.25 ** n(shape.bigger),
+      eyes: Math.min(6, genome.eyes + 2 * n(shape.eyes)),
+      tail: Math.min(1, genome.tail + 0.2 * n(shape.swift)),
+    };
+  const made = told(name, x, way, lineEnv(g, my), lifeWorld(g), genome, g);
+  if (!made) return null;
+  const words = [
+    n(shape.bigger) ? `larger ×${n(shape.bigger)}` : "",
+    n(shape.eyes) ? `keener ×${n(shape.eyes)}` : "",
+    n(shape.swift) ? `swifter ×${n(shape.swift)}` : "",
+  ].filter(Boolean);
+  return words.length
+    ? { ...made, reasons: [`✨ shaped by its line's sparks: ${words.join(", ")}`, ...made.reasons] }
+    : made;
+}
+
 /** The young a body of the line may go on in: three, each one change from it, through its world's physics. */
 export function youngOf(
   g: HomeWorld,
@@ -808,6 +849,8 @@ type Asked = {
   cell: string | null;
   /** A line's cells, as its first bodies are shaped by them (line.founders). */
   cells?: CellCarried | null;
+  /** How a chosen young one is shaped by its line's sparks (line.shape). */
+  shape?: LineShape;
   bodies: { my: number; way: Way }[];
   node: number | null;
   ref?: string;
@@ -841,6 +884,8 @@ export function ask(type: string, world: World, args: unknown): unknown {
       return lineFactsOf(fine(), a.ref ?? null);
     case "line.founders":
       return foundersOf(fine(), a.digest, a.saga, a.gen, a.cells ?? null);
+    case "line.shape":
+      return shapeOf(fine(), a.genome, a.way, a.my, a.name ?? "", a.shape ?? {});
     case "line.young":
       return youngOf(fine(), a.genome, a.way, a.my, a.digest, a.saga, a.gen, a.deeds);
     case "line.bred":

@@ -345,8 +345,22 @@ export function storyPage(
         ]);
       const r = st.realm,
         parts: HTMLElement[] = [];
-      if (st.wants.length)
-        parts.push(fact("Not at the stars yet", `${r.name} lacks ${st.wants.join("; ")}`));
+      if (st.wants.length) {
+        parts.push(
+          fact(
+            "Not at the stars yet",
+            `${r.name} is ${Math.round((100 * st.path.done) / Math.max(1, st.path.of))}% of its way to a ship (${st.path.done} of ${st.path.of} steps: the crafts a ship comes of, its firsts in orbit, its machines)`,
+          ),
+        );
+        // (Each lack: what it waits on, and what its ruler may do about it now.)
+        for (const x of st.path.steps)
+          parts.push(
+            fact(
+              `○ ${x.want.replace(/^./, (c) => c.toUpperCase())}`,
+              `Waits on ${x.waits}. ${x.now}.`,
+            ),
+          );
+      }
       // (First, the stage's own key where there is a ship to wait for: the years let pass in the mode, until the
       // ship asked for sails, or until one under way comes down.)
       const under = st.ships.filter((x) => !x.arrived);

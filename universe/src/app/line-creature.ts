@@ -245,6 +245,20 @@ export function prey(h: MeadowKind, p: MeadowKind): boolean {
   return false;
 }
 
+/**
+ * Whether a kind hunts the line's: by the meadow's rule, or the shallows' own hunter, which hunts it whatever its size
+ * (2026-12-01: a home's warning counted the meadow's rule only, so in the seas, where the shallows' hunter is the one
+ * that hunts, a hunter at the home and its young never warned).
+ */
+/** A kind's name with its article, once: "a hunter of the shallows" as it is, "grazer" as "A grazer". */
+function aName(name: string): string {
+  const n = /^(a|an|the) /i.test(name) ? name : `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}`;
+  return n[0]!.toUpperCase() + n.slice(1);
+}
+function huntsIt(k: MeadowKind, line: MeadowKind): boolean {
+  return k !== line && (k.ref === SHALLOWS_HUNTER || prey(k, line));
+}
+
 export class LineCreature {
   readonly scene: MeadowScene;
   private readonly eye: PossessEye;
@@ -253,6 +267,12 @@ export class LineCreature {
   private bodies: (BeastPlan | null)[] = [];
   private owed = 0;
   private lift = 0;
+  /**
+   * The eye stood off by the HUD's wheel or pinch (1: as set; 0.55 to 1.8). Till 2026-12-01 the body's eye stood at one
+   * distance whatever the fingers did, so a body filled the phone's screen and the beasts about it could not be told
+   * apart at a glance; now drawn near or stood off as in the band's stage.
+   */
+  zoom = 1;
   /** Young had under the hand when it was taken (a new one born calls for the choice). */
   private young = 0;
   /** The stick's push, and the act pressed (its place among the four), set before each step. */
@@ -474,6 +494,7 @@ export class LineCreature {
     if (held) {
       const up = held.k.flies && beastPose(m, held.b).gait > 0 ? FLIER_UP : 0;
       this.lift += (up - this.lift) * (1 - Math.exp(-Math.min(0.1, dt) / 0.3));
+      this.eye.distance = BEAST_EYE.distance * this.zoom ** 1.5;
       this.eye.update(held.b.x, held.b.z, null, dt, this.lift);
       // (The lens to the body's scale, in the meadow's units (0.1 a metre): its near plane a twentieth of the way to the
       // body, never past the stage's own 0.1; its far plane where the meadow and its sky end, so depth keeps its grain.)
@@ -858,19 +879,47 @@ export class LineCreature {
         ? m.beasts.find(
             (o) =>
               o.doing !== "coming" &&
-              prey(m.kinds[o.kind]!, held.k) &&
+              huntsIt(m.kinds[o.kind]!, held.k) &&
               Math.hypot(o.x - home.x, o.z - home.z) < HOME_THREAT,
           )
         : undefined;
       if (hunter) {
         h.told = {
-          words: `⚠️ A ${m.kinds[hunter.kind]!.name} nears your home and the young there: go back to them`,
+          words: `⚠️ ${aName(m.kinds[hunter.kind]!.name)} nears your home and the young there: go back to them`,
           t: m.t,
           good: false,
         };
         this.homeWarn = 20;
       }
     }
+  }
+
+  /**
+   * The play tools' setting (never the hand's): a hunter of it brought near its home, one of its young there and it away,
+   * so that what a threatened home tells is seen. "set", else why not (no home, no hunter of it, none of its kind).
+   */
+  threatenHome(): string {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null,
+      home = held?.h.home;
+    if (!m || !held || !home) return "no home";
+    const hunter = m.beasts.find((o) => o.doing !== "coming" && huntsIt(m.kinds[o.kind]!, held.k)),
+      // (A young one of its kind; where none is yet, one of its kind made young, as the setting's own.)
+      kin = m.beasts.filter((o) => o !== held.b && o.kind === held.b.kind && o.doing !== "coming"),
+      young = kin.find((o) => o.age < held.k.grown) ?? kin[0];
+    if (!hunter) return "no hunter of it in its meadow";
+    if (!young) return "none of its kind";
+    young.age = Math.min(young.age, held.k.grown * 0.3);
+    young.x = home.x + 1;
+    young.z = home.z;
+    hunter.x = home.x + 8;
+    hunter.z = home.z + 2;
+    if (Math.hypot(held.b.x - home.x, held.b.z - home.z) < 12) {
+      held.b.x = home.x - 14;
+      held.b.z = home.z;
+    }
+    this.homeWarn = 0;
+    return "set";
   }
 
   /** Its home, from it (m), for the strip and the play tools (null: none). */
@@ -1026,7 +1075,7 @@ export class LineCreature {
       held = m ? meadowHeld(m) : null;
     if (!m || !held) return { by: [], larger: 0 };
     const by = m.kinds
-      .filter((k) => k !== held.k && !k.gone && (prey(k, held.k) || k.ref === SHALLOWS_HUNTER))
+      .filter((k) => k !== held.k && !k.gone && huntsIt(k, held.k))
       .filter((k) => m.beasts.some((b) => m.kinds[b.kind] === k))
       .map((k) => k.name);
     return {

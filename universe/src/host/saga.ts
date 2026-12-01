@@ -51,6 +51,7 @@ const ASKED = [
   "line.facts",
   "line.founders",
   "line.young",
+  "line.shape",
   "line.bred",
   "line.makeSo",
   "line.rises",

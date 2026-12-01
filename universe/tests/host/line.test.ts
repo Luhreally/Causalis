@@ -12,7 +12,7 @@ import {
   treeOfLife,
   type HomeWorld,
 } from "../../src/gen/index.ts";
-import { bredOn, checkBody, foundersOf, youngOf } from "../../src/host/line.ts";
+import { bredOn, checkBody, foundersOf, shapeOf, youngOf } from "../../src/host/line.ts";
 import { newMeadow } from "../../src/view/meadow.ts";
 
 const SEEDS = [
@@ -246,4 +246,30 @@ test("a line led by its deeds on land grows larger and takes to flesh or leaves 
     leaves.at(-1)!.mass > start.genome.mass * 50,
     `grown from grams (${leaves.at(-1)!.mass} kg)`,
   );
+});
+
+test("a young one shaped by its line's sparks: larger, keener, swifter, as its world's physics bear it, else not at all", () => {
+  let shaped = 0,
+    refused = 0;
+  for (const [n, g] of worlds.slice(0, 8)) {
+    if (!g.life.species.length) continue;
+    const lw = lifeWorld(g),
+      f = foundersOf(g, n, 1, 30)[0];
+    if (!f) continue;
+    const my = treeOfLife(g).rungs.find((r) => r.id === "bodies")?.at ?? 600;
+    const s = shapeOf(g, f.genome, f.way, my, f.name, { bigger: 1, eyes: 1, swift: 1 });
+    if (!s) {
+      refused++;
+      continue;
+    }
+    shaped++;
+    assert.deepEqual(checkBody(s.genome, s.way, lw).breaks, [], `${n}: shaped ${s.name}`);
+    assert.ok(s.genome.mass > f.genome.mass * 1.2, `${n}: larger`);
+    assert.ok(s.genome.eyes >= Math.min(6, f.genome.eyes + 2), `${n}: keener`);
+    assert.match(s.reasons[0]!, /shaped by its line's sparks/);
+    // (Twice of each at most: a third is not had.)
+    const most = shapeOf(g, f.genome, f.way, my, f.name, { bigger: 5 });
+    if (most) assert.ok(most.genome.mass <= f.genome.mass * 1.25 ** 2 + 1e-9);
+  }
+  assert.ok(shaped >= 4, `shaped on most worlds (${shaped}, ${refused} refused)`);
 });
