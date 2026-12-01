@@ -967,6 +967,9 @@ const side = (dx: number, dy: number) =>
       ? "below you"
       : "above you";
 
+/** Across (µm) a cell is fed more by a smaller cell taken in than by specks: what to do next says so. */
+const BIG_CELL = 6;
+
 /** What to do next, read from the stage as it stands (it changes nothing). */
 export function whatNow(n: CellNow): string {
   if (n.choosing)
@@ -995,12 +998,12 @@ export function whatNow(n: CellNow): string {
     return "Cells that live by light have arisen: when you next divide, a daughter may take one in and keep it.";
   if (g.together.open && !n.t.together && n.t.nucleus)
     return "Cells have begun to stay together: choose such a daughter, the way to a body.";
-  // (A cell grown large with a nucleus spends more than specks bring: what feeds it is a smaller cell taken in. A 39 µm
-  // cell was told to swim into specks for five minutes and never came to mate, 2026-12-01, the play tool.)
-  if (n.prey && (n.t.size >= 20 || !n.food))
+  // (A cell grown large with a nucleus spends more than specks bring: what feeds it is a smaller cell taken in. A 9.4 µm
+  // cell was told to swim into specks for five minutes and came no nearer dividing, 2026-12-01, the play tool.)
+  if (n.prey && (n.t.size >= BIG_CELL || !n.food))
     return `A smaller cell ${side(n.prey.dx, n.prey.dy)}, ${Math.round(n.prey.d)} µm off: swim to it and press 🫧 Take in. A speck is little to a cell your size; a cell taken in feeds it far more. ${toFull}% of the way to ${way}.`;
   if (n.food)
-    return `Food ${side(n.food.dx, n.food.dy)}, ${Math.round(n.food.d)} µm off: swim into it.${mates && n.t.size >= 20 ? " A speck is little to a cell your size: smaller cells, taken in, feed it far more." : ""} ${toFull}% of the way to ${way}.`;
+    return `Food ${side(n.food.dx, n.food.dy)}, ${Math.round(n.food.d)} µm off: swim into it.${n.t.nucleus && n.t.size >= BIG_CELL ? " A speck is little to a cell your size: smaller cells, taken in, feed it far more." : ""} ${toFull}% of the way to ${way}.`;
   const next = n.rungs.filter((r) => r.at < n.my).sort((a, b) => b.at - a.at)[0];
   return `No food near: swim to find more.${next ? ` Next in your world's dawn: ${next.name.toLowerCase()}, ${myWords(next.at)}.` : ""}`;
 }
