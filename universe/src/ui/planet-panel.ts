@@ -13,7 +13,7 @@ import { WhyTree, el } from "./why.ts";
 import { folder } from "./window.ts";
 import { breakdownCard, type HoverTips } from "./hovertip.ts";
 import { KEY_LINES, steerWords } from "./keys.ts";
-import { layoutSwitch } from "./layout.ts";
+import { layoutNow, layoutSwitch, onLayout } from "./layout.ts";
 
 /** A quality the viewer may choose (the render module's names, or Auto). */
 type QualityChoice = "auto" | "low" | "balanced" | "high" | "ultra";
@@ -518,15 +518,22 @@ export class PlanetPanel {
       })(),
       setOpen = (on: boolean) => {
         document.body.classList.toggle("bar-open", on);
-        fold.textContent = on ? "▴" : "☰";
+        // (In the New layout ☰ is the Menu's sign, and the menu is no longer in the bar: the fold is an arrow both ways.)
+        const fresh = layoutNow() === "new";
+        fold.textContent = on ? "▴" : fresh ? "▾" : "☰";
         fold.setAttribute(
           "aria-label",
-          on ? "Fold the bar" : "More: the world's numbers, menu and maps",
+          on
+            ? "Fold the bar"
+            : fresh
+              ? "More: the world's numbers and maps"
+              : "More: the world's numbers, menu and maps",
         );
         fold.title = fold.getAttribute("aria-label")!;
         fold.setAttribute("aria-expanded", String(on));
       };
     setOpen(opened);
+    onLayout(() => setOpen(document.body.classList.contains("bar-open")));
     fold.onclick = () => {
       const on = !document.body.classList.contains("bar-open");
       setOpen(on);

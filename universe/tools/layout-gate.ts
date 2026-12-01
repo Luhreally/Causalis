@@ -295,6 +295,16 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
       phone ? signs.length === 0 : signs.join() === "Chronicle,Ledger",
     );
     await look("new-globe");
+    // (☰ is the Menu's sign in New: the bar's fold, on a phone, is an arrow both ways, never a second ☰.)
+    if (phone && (await seen(".bar .bar-fold"))) {
+      await must("the bar's fold", press(".bar .bar-fold"));
+      check(
+        "the folded bar's sign is not the Menu's",
+        (await k<string>(`document.querySelector(".bar .bar-fold").textContent`)) === "▾",
+      );
+      await look("new-globe-folded");
+      await must("the bar's fold again", press(".bar .bar-fold"));
+    }
   });
   await step("the menu", async () => {
     await must("the Menu", press(".corner-tools .menu-open"));
