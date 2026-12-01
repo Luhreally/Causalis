@@ -13,7 +13,7 @@ import "./line.css";
 import type { GenesisPlan, HostClient, PageModel } from "../bridge/index.ts";
 import { MicroScene, type OrbitRig, type Stage } from "../render/index.ts";
 import { LineCreature, eatsWords, type LineBody } from "./line-creature.ts";
-import { LineBand } from "./line-band.ts";
+import { LineBand, type KeptBand } from "./line-band.ts";
 import { STORY, storyPage, type StoryOf } from "./line-story.ts";
 import type { LineLands, LineRises, LineStars, LineStory } from "../host/line-story.ts";
 import type { CampNear, ReignEnvoys, ReignWars, WorldStage } from "../bridge/index.ts";
@@ -36,6 +36,7 @@ import {
   FIELD_W,
   STEP,
   arise,
+  bandHour,
   born,
   gap,
   newDrop,
@@ -218,6 +219,20 @@ type SagaData = {
     risen: string;
     /** Its realm's ref, the realm followed should it lose the line's land (absent on a line kept before). */
     ref?: string;
+  } | null;
+  /**
+   * Its band as it was left, led and not yet risen to a realm (2026-12-01, asked: "Continue during band, settling and
+   * rising must return to the same stage, camp/village, goals and day"): the stage, the land led on, whether it was taught
+   * to sow and the village it settled, the band itself (its people, day, store, homes: app/line-band.ts KeptBand), and its
+   * village's counts at its founding. Absent: no band led, or risen (then `led`).
+   */
+  atBand?: {
+    land: { cell: number; id: number; grain: boolean; sows: boolean };
+    taught: boolean;
+    settled: string;
+    band: KeptBand;
+    bornAtVillage: number;
+    metAtVillage: number;
   } | null;
   /** The bands about its band and what it did with them (2026-12-01): a feast or a raid. */
   neighbours?: { people: string; land: string; met: "feast" | "raid" }[];
@@ -830,7 +845,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     lastAt = null;
     chased = false;
     calmFor = 0;
-    if (saga.stage === "cell") {
+    // (A line left leading its band, or its realm, keeps the goals it had there, for Go on with it.)
+    if (saga.stage === "cell" && !saga.atBand && !saga.led?.risen) {
       if (saga.goal?.stage !== "cell") {
         const steps = stepsNow();
         saga.goal = cellGoalState(Math.min(steps.length - 1, cellStepAt(steps, my)));
@@ -1214,8 +1230,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     taught = false;
     settled = "";
     risen = "";
-    // (A new band led: the realm a band of the line rose to before is not come back to.)
-    if (saga) saga.led = null;
+    // (A new band led: the realm a band of the line rose to before is not come back to, nor a band left before.)
+    if (saga) {
+      saga.led = null;
+      saga.atBand = null;
+    }
     bandSeen = band.band!.people.length;
     neighbourDay = -1;
     void askNeighbours();
@@ -1307,6 +1326,58 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     await openStory(realmMet() ? "story:stars" : "story:year");
     return true;
   };
+  /**
+   * A line kept while its band was led come back to (2026-12-01): its band on its land again, where its people stood, on
+   * the day and hour it was left, with its store, its seed, its field, homes and hall; taught or settled as it was; its
+   * goals as they stood (kept with the line). A camp gone from the world meanwhile: said, and the line's cells kept.
+   */
+  const resumeBand = async (): Promise<boolean> => {
+    const at = saga?.atBand;
+    if (!at || !saga) return false;
+    layer(null);
+    const info = await d.client
+      .query<CampNear | null>({ type: "camp.near", args: { cell: at.land.cell, id: at.land.id } })
+      .catch(() => null);
+    if (!info) {
+      hud.say("Its band's camp is gone from your world now: lead a band anew", false);
+      return false;
+    }
+    if (beast) beast.leave();
+    living = false;
+    offered = null;
+    if (micro) micro.visible = false;
+    band ??= new LineBand(d.stage);
+    band.begin(info, at.land.grain);
+    band.restore(at.band);
+    bandLand = { ...at.land };
+    leading = true;
+    taught = at.taught;
+    settled = at.settled;
+    risen = "";
+    bornAtVillage = at.bornAtVillage;
+    metAtVillage = at.metAtVillage;
+    bandSeen = band.band!.people.length;
+    neighbourDay = -1;
+    await askNeighbours();
+    // (Its neighbours met before, met still.)
+    for (const n of neighbours) {
+      const was = saga.neighbours?.find((x) => x.people === n.people && x.land === n.land);
+      if (was) n.met = was.met;
+    }
+    ended = false;
+    told = "";
+    guide.stage = "band";
+    document.body.dataset.scale = "ground";
+    const where = info.land.replace(/^The /, "the "),
+      day = (band.band?.day ?? 0) + 1;
+    hud.say(
+      settled
+        ? `${settled}, your band's village in ${where}: come back to, day ${day}`
+        : `The ${info.people} in ${where}: your band, come back to, day ${day}`,
+      true,
+    );
+    return true;
+  };
   /** What its village raises next (2026-12-02): a home, a field or its hall, chosen; the village's growth shown. */
   const buildCard = () => {
     if (!band) return;
@@ -1340,6 +1411,27 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       ),
     );
   };
+  /** The band led, as it stands, kept with the line (not yet risen: a realm is come back to by `led`). */
+  const keepBand = () => {
+    if (!saga || !leading || !band || !bandLand || risen) return;
+    const kept = band.keep();
+    if (kept)
+      saga.atBand = {
+        land: { ...bandLand },
+        taught,
+        settled,
+        band: kept,
+        bornAtVillage,
+        metAtVillage,
+      };
+  };
+  // (A page put away on a phone may be stopped at any moment: its band kept as it is first.)
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && leading) {
+      keepBand();
+      void keepSaga();
+    }
+  });
   const leaveBand = () => {
     band?.leave();
     leading = false;
@@ -1373,6 +1465,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     } else hud.takePressed();
     band.frame(dt, paused);
     if (!paused) neighboursDay();
+    // (Kept as it goes, as a cell's line is: a page closed mid-day comes back to that day.)
+    if (!paused && !running && performance.now() - keptAt > KEEP_EVERY) {
+      keepBand();
+      void keepSaga();
+    }
     // (What came to pass, told as it comes: the last of a frame's.)
     const news = band.news.splice(0);
     if (news.length) {
@@ -1704,7 +1801,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     risen = realm.name;
     guide.did("realm");
     noises.play("rise");
-    if (saga && bandLand) saga.led = { land: { ...bandLand }, settled, risen, ref: realm.ref };
+    if (saga && bandLand) {
+      saga.led = { land: { ...bandLand }, settled, risen, ref: realm.ref };
+      saga.atBand = null;
+    }
     void keepSaga();
     layer(
       stepPayoff(
@@ -5216,7 +5316,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
                 [
                   resumable.data.led?.risen
                     ? `You left it ruling ${resumable.data.led.risen}: go on with it there, its years and its stars as the world has kept them.`
-                    : `You left it at generation ${resumable.data.gens.length + 1}, ${myWords(resumable.data.my)}.`,
+                    : resumable.data.atBand
+                      ? `You left it leading its band${resumable.data.atBand.settled ? `, settled in ${resumable.data.atBand.settled}` : resumable.data.atBand.taught ? ", settling by its grain" : ""}, on its day ${(Number((resumable.data.atBand.band.band as { day?: number }).day) || 0) + 1}: go on with it there.`
+                      : `You left it at generation ${resumable.data.gens.length + 1}, ${myWords(resumable.data.my)}.`,
                 ],
                 [
                   key(
@@ -5228,7 +5330,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
                   key("⏩ Begin at a stage", () => startPicker(from), true),
                   key("📜 Its story", () => void openStory(), true),
                   key("Go on with it", () =>
-                    resumable.data.led?.risen ? void resumeRealm() : layer(null),
+                    resumable.data.led?.risen
+                      ? void resumeRealm()
+                      : resumable.data.atBand
+                        ? void resumeBand().then((ok) => ok || layer(null))
+                        : layer(null),
                   ),
                 ],
                 "help:mode",
@@ -5249,6 +5355,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     async wake() {
       if (!on) return;
       guide.did("wake");
+      keepBand();
       await keepSaga();
       on = false;
       hud.hide();
@@ -5274,6 +5381,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       /** The line kept and its world saved as the game keeps it (its auto save): a play tool's pause, to go on after. */
       keep: async () => {
         const params = new URLSearchParams(location.search);
+        // (As a page put away keeps its band.)
+        keepBand();
         await keepSaga();
         await d.client.save(
           `${params.get("universe") ?? "earth"}:${params.get("seed") ?? "first light"}:auto`,
@@ -5316,6 +5425,19 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           offered: shaping ? 0 : (offered?.length ?? 0),
           // (Its realm's way to a ship, in a hundred, as its stars' goal counts it: null before its stars are read.)
           starsWay: storyStars ? starsTally().way : null,
+          // (Its band, while led: its day and hour, its people, its store, its homes standing, its village.)
+          band:
+            leading && band?.band
+              ? {
+                  day: band.band.day,
+                  hour: Math.round(bandHour(band.band) * 10) / 10,
+                  people: band.band.people.length,
+                  food: Math.round(band.band.food * 10) / 10,
+                  homes: band.led?.homesDone().done ?? 0,
+                  camp: bandLand ? `${bandLand.cell}:${bandLand.id}` : null,
+                  village: settled || null,
+                }
+              : null,
           pickMs,
           turnMs,
           askMs,

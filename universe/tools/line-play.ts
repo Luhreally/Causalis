@@ -256,12 +256,17 @@ for (const view of [
     }
     // (Its realm or stars come back to in a moment: its page opened as the world kept it.)
     await page.waitForTimeout(3000);
-    const st = await k<{ standing: string | null; gen: number; starsWay: number | null }>(
-      "globalThis.causalis.lineMode.state()",
-    );
+    const st = await k<{
+      standing: string | null;
+      gen: number;
+      starsWay: number | null;
+      band: unknown;
+      goal: { step: number; tally: unknown } | null;
+    }>("globalThis.causalis.lineMode.state()");
     say(
-      `(come back to: ${st.standing}; ${await k<string>(`document.querySelector(".line-when")?.textContent ?? ""`)}; way to a ship ${st.starsWay ?? "not read"})`,
+      `(come back to: ${st.standing}; ${await k<string>(`document.querySelector(".line-when")?.textContent ?? ""`)}; way to a ship ${st.starsWay ?? "not read"}; band ${JSON.stringify(st.band)}; goal step ${st.goal?.step ?? "-"} tally ${JSON.stringify(st.goal?.tally ?? null)})`,
     );
+    await shot(`resumed-${st.standing}`);
     say(
       t
         ? `(the kept line gone on with: it stands at ${st.standing}, generation ${st.gen + 1})`
@@ -2090,10 +2095,16 @@ for (const view of [
   await shot(`play-${String(++cards).padStart(2, "0")}-end`);
   // (A line played in parts (--profile): kept, its world saved, for the next part to go on with; where it was left told.)
   if (profile) {
-    const left = (await state()) as unknown as { standing: string | null; starsWay: number | null };
+    const left = (await state()) as unknown as {
+      standing: string | null;
+      starsWay: number | null;
+      band: unknown;
+      goal: { step: number; tally: unknown } | null;
+    };
     say(
-      `LEFT at ${left.standing}; ${await k<string>(`document.querySelector(".line-when")?.textContent ?? ""`)}; way to a ship ${left.starsWay ?? "not read"}`,
+      `LEFT at ${left.standing}; ${await k<string>(`document.querySelector(".line-when")?.textContent ?? ""`)}; way to a ship ${left.starsWay ?? "not read"}; band ${JSON.stringify(left.band)}; goal step ${left.goal?.step ?? "-"} tally ${JSON.stringify(left.goal?.tally ?? null)}`,
     );
+    await shot(`left-${left.standing}`);
   }
   if (profile)
     await k("globalThis.causalis.lineMode.keep()").catch((e) =>
