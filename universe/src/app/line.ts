@@ -13,7 +13,7 @@ import "./line.css";
 import type { GenesisPlan, HostClient, PageModel } from "../bridge/index.ts";
 import { MicroScene, type OrbitRig, type Stage } from "../render/index.ts";
 import { LineCreature, eatsWords, type LineBody } from "./line-creature.ts";
-import { LineBand } from "./line-band.ts";
+import { LineBand, type KeptBand } from "./line-band.ts";
 import { STORY, storyPage, type StoryOf } from "./line-story.ts";
 import type { LineLands, LineRises, LineStars, LineStory } from "../host/line-story.ts";
 import type { CampNear, ReignEnvoys, ReignWars, WorldStage } from "../bridge/index.ts";
@@ -36,6 +36,7 @@ import {
   FIELD_W,
   STEP,
   arise,
+  bandHour,
   born,
   gap,
   newDrop,
@@ -188,7 +189,14 @@ type SagaData = {
   named?: string;
   /** Its realm's years ruled (C1): this year's word (the world's year it was given in), what last year came to, and
    * whether the world was kept before the first. */
-  realm?: { year: number; said: string | null; last: string[]; kept: boolean };
+  realm?: {
+    year: number;
+    said: string | null;
+    last: string[];
+    kept: boolean;
+    /** Words given this year (counsel lets a realm give more than one). */
+    words?: number;
+  };
   /** The band led (S6): its people, its land (and the land's cell), how many, born, the grain seen, the land taught. */
   tribe?: {
     people: string;
@@ -219,6 +227,20 @@ type SagaData = {
     /** Its realm's ref, the realm followed should it lose the line's land (absent on a line kept before). */
     ref?: string;
   } | null;
+  /**
+   * Its band as it was left, led and not yet risen to a realm (2026-12-01, asked: "Continue during band, settling and
+   * rising must return to the same stage, camp/village, goals and day"): the stage, the land led on, whether it was taught
+   * to sow and the village it settled, the band itself (its people, day, store, homes: app/line-band.ts KeptBand), and its
+   * village's counts at its founding. Absent: no band led, or risen (then `led`).
+   */
+  atBand?: {
+    land: { cell: number; id: number; grain: boolean; sows: boolean };
+    taught: boolean;
+    settled: string;
+    band: KeptBand;
+    bornAtVillage: number;
+    metAtVillage: number;
+  } | null;
   /** The bands about its band and what it did with them (2026-12-01): a feast or a raid. */
   neighbours?: { people: string; land: string; met: "feast" | "raid" }[];
   /**
@@ -231,6 +253,14 @@ type SagaData = {
    * earned; each spent makes a young one larger, keener or swifter, as its world's physics bear it. The line's own.
    */
   sparks?: number;
+  /**
+   * What its people got better at, by sparks spent from its band on (2026-12-01, asked: "the same sparks idea carried on as
+   * the band's/village's/realm's own choice card at each age"): hunting, gathering, building, sowing (its band's and
+   * village's, view/band.ts), and counsel (its realm's: a word more a year). Each 0 … 2. The mode's own: no world's.
+   */
+  better?: { hunt?: number; gather?: number; build?: number; sow?: number; counsel?: number };
+  /** The goals met at each of its band's steps that earned sparks, so none is earned twice (by step: "band0" …). */
+  earned?: Record<string, number>;
   /** The words its realm gave the peoples among its stars (2026-12-01): to whom, which, and the year. */
   starMet?: { name: string; did: string; year: number }[];
   /**
@@ -830,7 +860,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     lastAt = null;
     chased = false;
     calmFor = 0;
-    if (saga.stage === "cell") {
+    // (A line left leading its band, or its realm, keeps the goals it had there, for Go on with it.)
+    if (saga.stage === "cell" && !saga.atBand && !saga.led?.risen) {
       if (saga.goal?.stage !== "cell") {
         const steps = stepsNow();
         saga.goal = cellGoalState(Math.min(steps.length - 1, cellStepAt(steps, my)));
@@ -1209,13 +1240,17 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (micro) micro.visible = false;
     band ??= new LineBand(d.stage);
     band.begin(info, land.grain);
+    applyBetter();
     bandLand = land;
     leading = true;
     taught = false;
     settled = "";
     risen = "";
-    // (A new band led: the realm a band of the line rose to before is not come back to.)
-    if (saga) saga.led = null;
+    // (A new band led: the realm a band of the line rose to before is not come back to, nor a band left before.)
+    if (saga) {
+      saga.led = null;
+      saga.atBand = null;
+    }
     bandSeen = band.band!.people.length;
     neighbourDay = -1;
     void askNeighbours();
@@ -1307,6 +1342,59 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     await openStory(realmMet() ? "story:stars" : "story:year");
     return true;
   };
+  /**
+   * A line kept while its band was led come back to (2026-12-01): its band on its land again, where its people stood, on
+   * the day and hour it was left, with its store, its seed, its field, homes and hall; taught or settled as it was; its
+   * goals as they stood (kept with the line). A camp gone from the world meanwhile: said, and the line's cells kept.
+   */
+  const resumeBand = async (): Promise<boolean> => {
+    const at = saga?.atBand;
+    if (!at || !saga) return false;
+    layer(null);
+    const info = await d.client
+      .query<CampNear | null>({ type: "camp.near", args: { cell: at.land.cell, id: at.land.id } })
+      .catch(() => null);
+    if (!info) {
+      hud.say("Its band's camp is gone from your world now: lead a band anew", false);
+      return false;
+    }
+    if (beast) beast.leave();
+    living = false;
+    offered = null;
+    if (micro) micro.visible = false;
+    band ??= new LineBand(d.stage);
+    band.begin(info, at.land.grain);
+    band.restore(at.band);
+    applyBetter();
+    bandLand = { ...at.land };
+    leading = true;
+    taught = at.taught;
+    settled = at.settled;
+    risen = "";
+    bornAtVillage = at.bornAtVillage;
+    metAtVillage = at.metAtVillage;
+    bandSeen = band.band!.people.length;
+    neighbourDay = -1;
+    await askNeighbours();
+    // (Its neighbours met before, met still.)
+    for (const n of neighbours) {
+      const was = saga.neighbours?.find((x) => x.people === n.people && x.land === n.land);
+      if (was) n.met = was.met;
+    }
+    ended = false;
+    told = "";
+    guide.stage = "band";
+    document.body.dataset.scale = "ground";
+    const where = info.land.replace(/^The /, "the "),
+      day = (band.band?.day ?? 0) + 1;
+    hud.say(
+      settled
+        ? `${settled}, your band's village in ${where}: come back to, day ${day}`
+        : `The ${info.people} in ${where}: your band, come back to, day ${day}`,
+      true,
+    );
+    return true;
+  };
   /** What its village raises next (2026-12-02): a home, a field or its hall, chosen; the village's growth shown. */
   const buildCard = () => {
     if (!band) return;
@@ -1340,6 +1428,161 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       ),
     );
   };
+  // —— Sparks from its band on: what its people get better at ——————————————————————————————————————————————————————————
+  /** Its band's own share of what its people got better at, put on the band led. */
+  const applyBetter = () => {
+    if (band?.band) band.band.better = { ...(saga?.better ?? {}) };
+  };
+  /** Sparks earned by its people's deeds: so many, and for what, told. */
+  const earnSparks = (n: number, why: string) => {
+    if (!saga || n <= 0) return;
+    saga.sparks = (saga.sparks ?? 0) + n;
+    hud.say(
+      `✨ ${n} ${n === 1 ? "spark" : "sparks"} earned: ${why}. Spend them on what your people get better at (its goals' page)`,
+      true,
+    );
+  };
+  /** Each goal of its band's step met earns a spark, once. */
+  const earnBand = () => {
+    const g = saga?.goal?.stage === "band" ? saga.goal : null;
+    if (!g || !saga) return;
+    const at = `band${g.step}`,
+      now = g.goals.filter((x) => met(x, g.tally)).length,
+      had = (saga.earned ??= {})[at] ?? 0;
+    if (now <= had) return;
+    saga.earned[at] = now;
+    earnSparks(now - had, now - had === 1 ? "a goal of its band met" : "goals of its band met");
+  };
+  /** What its people may get better at, at each stage: its band's and village's crafts, its realm's counsel. */
+  const BETTER: readonly {
+    id: "hunt" | "gather" | "build" | "sow" | "counsel";
+    icon: string;
+    label: string;
+    words: string;
+    realm: boolean;
+  }[] = [
+    {
+      id: "hunt",
+      icon: "🏹",
+      label: "Hunters",
+      words: "a third more meat home from each kill",
+      realm: false,
+    },
+    {
+      id: "gather",
+      icon: "🧺",
+      label: "Gatherers",
+      words: "a third more food in each armful",
+      realm: false,
+    },
+    {
+      id: "build",
+      icon: "🔨",
+      label: "Builders",
+      words: "homes and its hall raised a third sooner",
+      realm: false,
+    },
+    {
+      id: "sow",
+      icon: "🌾",
+      label: "Sowers",
+      words: "a third more from each harvest and field",
+      realm: false,
+    },
+    {
+      id: "counsel",
+      icon: "📜",
+      label: "Counsel",
+      words: "its realm may give one word more each year",
+      realm: true,
+    },
+  ];
+  /**
+   * The choice card of its sparks (2026-12-01): what its people get better at, each a spark, twice at most; its band's
+   * and village's crafts while a band is led, its realm's counsel once it rules. Its effect is said, and seen: its store
+   * fuller, its homes up sooner, its council's words.
+   */
+  const betterCard = () => {
+    if (!saga || (saga.sparks ?? 0) < 1) return;
+    const sparks = saga.sparks ?? 0,
+      realmNow = !leading || !!risen,
+      better = (saga.better ??= {}),
+      keys = BETTER.filter((b) => b.realm === realmNow).map((b) => {
+        const n = better[b.id] ?? 0,
+          k = key(`${b.icon} ${b.label}${n ? ` (${n})` : ""} · ✨1`, () => {
+            better[b.id] = n + 1;
+            saga!.sparks = Math.max(0, (saga!.sparks ?? 0) - 1);
+            applyBetter();
+            noises.play("pop");
+            void keepSaga();
+            hud.say(
+              `${b.icon} Its people are better ${b.label.toLowerCase()} now: ${b.words}`,
+              true,
+            );
+            if ((saga!.sparks ?? 0) > 0) betterCard();
+            else layer(null);
+          });
+        k.disabled = n >= 2;
+        k.title = n >= 2 ? "Twice is the most" : b.words;
+        return k;
+      });
+    layer(
+      card(
+        "What do your people get better at?",
+        [
+          `✨ ${sparks} ${sparks === 1 ? "spark" : "sparks"}, earned by your people's deeds (each goal met, each step and age earned). Each spent makes them better at one thing, twice at most:`,
+          ...BETTER.filter((b) => b.realm === realmNow).map(
+            (b) =>
+              `${b.icon} ${b.label}${better[b.id] ? ` (${better[b.id]} of 2)` : ""}: ${b.words}.`,
+          ),
+        ],
+        [...keys, key("Not now", () => layer(null), true)],
+        realmNow ? "help:story" : "help:band",
+      ),
+    );
+  };
+  /** The sparks' line on a goals page: how many, what its people are better at, and the card. */
+  const sparkFacts = (realmNow: boolean): HTMLElement[] => {
+    const better = saga?.better ?? {},
+      got = BETTER.filter((b) => (better[b.id] ?? 0) > 0).map(
+        (b) => `${b.icon} ${b.label} ${better[b.id]}`,
+      ),
+      k = el(
+        "button",
+        "line-link line-spend-sparks",
+        "✨ Spend them: what your people get better at ›",
+      );
+    k.onclick = () => betterCard();
+    k.disabled = (saga?.sparks ?? 0) < 1;
+    return [
+      fact(
+        "✨ Sparks",
+        `${saga?.sparks ?? 0}: one for each goal met, two for each step earned${realmNow ? ", one for each age ruled" : ""}.${got.length ? ` Better at: ${got.join(", ")}.` : ""}`,
+      ),
+      k,
+    ];
+  };
+  /** The band led, as it stands, kept with the line (not yet risen: a realm is come back to by `led`). */
+  const keepBand = () => {
+    if (!saga || !leading || !band || !bandLand || risen) return;
+    const kept = band.keep();
+    if (kept)
+      saga.atBand = {
+        land: { ...bandLand },
+        taught,
+        settled,
+        band: kept,
+        bornAtVillage,
+        metAtVillage,
+      };
+  };
+  // (A page put away on a phone may be stopped at any moment: its band kept as it is first.)
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && leading) {
+      keepBand();
+      void keepSaga();
+    }
+  });
   const leaveBand = () => {
     band?.leave();
     leading = false;
@@ -1373,6 +1616,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     } else hud.takePressed();
     band.frame(dt, paused);
     if (!paused) neighboursDay();
+    if (!paused) earnBand();
+    // (Kept as it goes, as a cell's line is: a page closed mid-day comes back to that day.)
+    if (!paused && !running && performance.now() - keptAt > KEEP_EVERY) {
+      keepBand();
+      void keepSaga();
+    }
     // (What came to pass, told as it comes: the last of a frame's.)
     const news = band.news.splice(0);
     if (news.length) {
@@ -1571,7 +1820,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     guide.did("seed");
     guide.did("sow");
     saga.goal = { stage: "band", step: 1, goals: settleGoals(), tally: {}, gen: null };
+    earnSparks(2, "its land taught to sow");
     hud.say("Walk your band to its grain: look at its stalks, then 🚶 Walk on", true);
+    betterCard();
   };
   /**
    * Settled for good: the years go on to meet the band, a year at a time, until its land's first village is founded (the
@@ -1654,7 +1905,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     bornAtVillage = band.led.born;
     metAtVillage = neighbours.filter((n) => n.met).length;
     saga.goal = { stage: "band", step: 2, goals: riseGoals(), tally: {}, gen: null };
+    earnSparks(2, "its village founded");
     hud.say("Lead its rise: hunt, grow its village and raise its leaders' hall (🏗️ Build)", true);
+    betterCard();
   };
   /**
    * Risen: the years go on to meet it, a year at a time, until a realm holds its land (the world's own rule: a market
@@ -1704,7 +1957,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     risen = realm.name;
     guide.did("realm");
     noises.play("rise");
-    if (saga && bandLand) saga.led = { land: { ...bandLand }, settled, risen, ref: realm.ref };
+    if (saga && bandLand) {
+      saga.led = { land: { ...bandLand }, settled, risen, ref: realm.ref };
+      saga.atBand = null;
+    }
+    earnSparks(2, "its realm risen");
     void keepSaga();
     layer(
       stepPayoff(
@@ -1751,6 +2008,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       council: storyCouncil,
       year: {
         said: s?.realm?.year === yearNow() ? s.realm.said : null,
+        // (Words more this year, by its counsel.)
+        more:
+          s?.realm?.year === yearNow() && s.realm.said
+            ? Math.max(0, 1 + (s.better?.counsel ?? 0) - (s.realm.words ?? 1))
+            : 0,
         last: s?.realm?.last ?? [],
         fell: !!risen && !storyWorld?.realm,
       },
@@ -1875,6 +2137,55 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       b.onclick = () => void boardShip(land);
       return b;
     },
+    verb: (v: LineStars["verbs"][number], can: boolean) => {
+      const b = el("button", "line-link", can ? "Do it" : "It cannot be done now");
+      b.disabled = !can;
+      b.onclick = () => void shipWord(v);
+      return b;
+    },
+  };
+  /**
+   * A ruler's word toward a ship (2026-12-01): the world's own "reign.ship", paid for as the page said; then the stars read
+   * again, its way to a ship (and the goal's bar) the further on.
+   */
+  const shipWord = async (v: LineStars["verbs"][number]) => {
+    const st = storyStars;
+    if (ruling || running || !st?.realm || !st.ruler || !saga) return;
+    ruling = true;
+    try {
+      await keepBeforeRule();
+      const before = st.path.done / Math.max(1, st.path.of),
+        r = await d.client
+          .command("reign.ship", { realm: st.realm.ref, ruler: st.ruler, ...v.args })
+          .catch((e: unknown) => ({ ok: false, error: String(e) }));
+      const ok = (r as { ok?: boolean }).ok !== false;
+      if (ok) {
+        noises.play("pop");
+        hud.pop();
+        guide.did("rule");
+        const ruled = (saga.ruled ??= { words: 0, kinds: [], years: 0 });
+        ruled.words++;
+        if (!ruled.kinds.includes("ship")) ruled.kinds.push("ship");
+        saga.realm = {
+          ...saga.realm!,
+          year: yearNow(),
+          said: v.label.replace(/^./, (c) => c.toLowerCase()),
+        };
+        void keepSaga();
+      }
+      await openStory("story:stars");
+      const now = storyStars?.path
+        ? storyStars.path.done / Math.max(1, storyStars.path.of)
+        : before;
+      hud.say(
+        ok
+          ? `Done: ${v.label.replace(/^./, (c) => c.toLowerCase())}. ${now > before ? `Its way to a ship: ${Math.round(100 * before)}% → ${Math.round(100 * now)}%.` : storyStars?.wants.length === 0 ? "It lacks nothing now." : ""}`
+          : `It was turned back: ${(r as { error?: string }).error ?? ""}`,
+        !ok,
+      );
+    } finally {
+      ruling = false;
+    }
   };
   let running = false,
     stopRun = false;
@@ -2210,6 +2521,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (ok) {
       saga.realm = {
         ...saga.realm!,
+        words: saga.realm?.year === yearNow() && saga.realm.said ? (saga.realm.words ?? 1) + 1 : 1,
         year: yearNow(),
         said: ch.label.replace(/^./, (c) => c.toLowerCase()),
       };
@@ -2339,6 +2651,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       before = realmMet();
     ruled.years++;
     saga.realm = { ...saga.realm!, said: null, last: [] };
+    // (An age ruled earns its realm a spark: what its people get better at.)
+    earnSparks(1, "an age ruled");
     void keepSaga();
     await openStory("story:year");
     if (toOthers) {
@@ -3354,6 +3668,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ...(stars
             ? [fact("Peoples", L("👋 The peoples among your stars ›", "stars:others"))]
             : []),
+          ...sparkFacts(true),
           ...handKey(),
           more,
         ],
@@ -3369,6 +3684,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ),
           ...g.goals.map((x) => goalFact(x, g.tally)),
           fact("Neighbours", L("🤝 The bands about yours ›", "band:neighbours")),
+          ...sparkFacts(false),
           ...handKey(),
           more,
         ],
@@ -5167,7 +5483,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
                 [
                   resumable.data.led?.risen
                     ? `You left it ruling ${resumable.data.led.risen}: go on with it there, its years and its stars as the world has kept them.`
-                    : `You left it at generation ${resumable.data.gens.length + 1}, ${myWords(resumable.data.my)}.`,
+                    : resumable.data.atBand
+                      ? `You left it leading its band${resumable.data.atBand.settled ? `, settled in ${resumable.data.atBand.settled}` : resumable.data.atBand.taught ? ", settling by its grain" : ""}, on its day ${(Number((resumable.data.atBand.band.band as { day?: number }).day) || 0) + 1}: go on with it there.`
+                      : `You left it at generation ${resumable.data.gens.length + 1}, ${myWords(resumable.data.my)}.`,
                 ],
                 [
                   key(
@@ -5179,7 +5497,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
                   key("⏩ Begin at a stage", () => startPicker(from), true),
                   key("📜 Its story", () => void openStory(), true),
                   key("Go on with it", () =>
-                    resumable.data.led?.risen ? void resumeRealm() : layer(null),
+                    resumable.data.led?.risen
+                      ? void resumeRealm()
+                      : resumable.data.atBand
+                        ? void resumeBand().then((ok) => ok || layer(null))
+                        : layer(null),
                   ),
                 ],
                 "help:mode",
@@ -5200,6 +5522,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     async wake() {
       if (!on) return;
       guide.did("wake");
+      keepBand();
       await keepSaga();
       on = false;
       hud.hide();
@@ -5225,6 +5548,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       /** The line kept and its world saved as the game keeps it (its auto save): a play tool's pause, to go on after. */
       keep: async () => {
         const params = new URLSearchParams(location.search);
+        // (As a page put away keeps its band.)
+        keepBand();
         await keepSaga();
         await d.client.save(
           `${params.get("universe") ?? "earth"}:${params.get("seed") ?? "first light"}:auto`,
@@ -5267,6 +5592,19 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           offered: shaping ? 0 : (offered?.length ?? 0),
           // (Its realm's way to a ship, in a hundred, as its stars' goal counts it: null before its stars are read.)
           starsWay: storyStars ? starsTally().way : null,
+          // (Its band, while led: its day and hour, its people, its store, its homes standing, its village.)
+          band:
+            leading && band?.band
+              ? {
+                  day: band.band.day,
+                  hour: Math.round(bandHour(band.band) * 10) / 10,
+                  people: band.band.people.length,
+                  food: Math.round(band.band.food * 10) / 10,
+                  homes: band.led?.homesDone().done ?? 0,
+                  camp: bandLand ? `${bandLand.cell}:${bandLand.id}` : null,
+                  village: settled || null,
+                }
+              : null,
           pickMs,
           turnMs,
           askMs,

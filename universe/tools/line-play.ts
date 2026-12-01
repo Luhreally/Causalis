@@ -256,12 +256,17 @@ for (const view of [
     }
     // (Its realm or stars come back to in a moment: its page opened as the world kept it.)
     await page.waitForTimeout(3000);
-    const st = await k<{ standing: string | null; gen: number; starsWay: number | null }>(
-      "globalThis.causalis.lineMode.state()",
-    );
+    const st = await k<{
+      standing: string | null;
+      gen: number;
+      starsWay: number | null;
+      band: unknown;
+      goal: { step: number; tally: unknown } | null;
+    }>("globalThis.causalis.lineMode.state()");
     say(
-      `(come back to: ${st.standing}; ${await k<string>(`document.querySelector(".line-when")?.textContent ?? ""`)}; way to a ship ${st.starsWay ?? "not read"})`,
+      `(come back to: ${st.standing}; ${await k<string>(`document.querySelector(".line-when")?.textContent ?? ""`)}; way to a ship ${st.starsWay ?? "not read"}; band ${JSON.stringify(st.band)}; goal step ${st.goal?.step ?? "-"} tally ${JSON.stringify(st.goal?.tally ?? null)})`,
     );
+    await shot(`resumed-${st.standing}`);
     say(
       t
         ? `(the kept line gone on with: it stands at ${st.standing}, generation ${st.gen + 1})`
@@ -503,6 +508,14 @@ for (const view of [
       await hold([]);
       await page.waitForTimeout(300);
       return;
+    }
+    // (--looks: a hunter near, its mark seen, near, middling and far: once on land, once in the sea's shallows.)
+    if (looks && e.threat && e.threat.d < 30) {
+      const chip = await k<string>(
+          `[...document.querySelectorAll("button")].find((b) => / · gen [0-9]/.test(b.textContent ?? ""))?.textContent ?? ""`,
+        ),
+        sea = e.feed === "swim" || /sea|shallows/i.test(chip);
+      await looksAt(sea ? "body hunter in the shallows" : "body hunter on land");
     }
     const a = await acts(),
       act = (re: RegExp) => a.find((x) => re.test(x.label)),
@@ -781,9 +794,60 @@ for (const view of [
   };
   let ruled = 0,
     turns = 0,
-    ageWait = 0;
+    ageWait = 0,
+    shipWords = 0,
+    spentBetter = 0;
   /** A year of the realm ruled: its council's word (the first that can be done), then an age let pass on it, timed. */
   const ruleTick = async () => {
+    // (At the stars, first its ruler's words toward a ship, on its stars' page: each that can be given, the topmost first,
+    // a few an age, each read back with what it did to its way.)
+    // (Its sparks spent on what its realm gets better at, from its goals' page, as a player finds them there.)
+    if (await tapText(".line-clock")) {
+      await page.waitForTimeout(600);
+      if (await tapText(".line-page .line-spend-sparks:not([disabled])")) {
+        await page.waitForTimeout(600);
+        const t = await k<string>(
+          `(() => { const b = [...document.querySelectorAll(".line-layer button")].find((b) => /✨1/.test(b.textContent ?? "") && !b.disabled); if (!b) return ""; b.click(); return b.textContent ?? ""; })()`,
+        );
+        await page.waitForTimeout(500);
+        await shot(`better-realm-${Math.round(secs())}`);
+        say(`${secs().toFixed(0)} s: BETTER its realm: ${t.trim() || "nothing could be spent"}`);
+        await tapText(".line-layer button", /Not now/);
+      }
+      await closeTop();
+    }
+    const at = ((await state()) as unknown as { standing: string | null }).standing;
+    if (at === "stars" && (await toStory("Its stars"))) {
+      await page.waitForTimeout(900);
+      for (let i = 0; i < 4; i++) {
+        const what = await k<string>(
+          `[...document.querySelectorAll(".line-page .line-ship-word:not(.cannot)")].find((b) => !b.querySelector("button")?.disabled)?.querySelector(".line-council-what")?.textContent ?? ""`,
+        );
+        if (!what) {
+          if (i === 0)
+            say(
+              `${secs().toFixed(0)} s: SHIPWORD none can be given: ${await k<string>(`[...document.querySelectorAll(".line-page .line-ship-word")].map((b) => b.textContent).join(" | ").slice(0, 600)`)}`,
+            );
+          break;
+        }
+        await tapText(".line-page .line-ship-word:not(.cannot) button:not([disabled])");
+        for (let j = 0; j < 20; j++) {
+          await page.waitForTimeout(300);
+          if (
+            /Done:|turned back/.test(
+              await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`),
+            )
+          )
+            break;
+        }
+        shipWords++;
+        say(
+          `${secs().toFixed(0)} s: SHIPWORD ${shipWords} ${what}; told: ${await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`)}; way ${((await state()) as unknown as { starsWay: number | null }).starsWay}`,
+        );
+        if (shipWords === 1) await shot(`stars-shipword-${Math.round(secs())}`);
+        await page.waitForTimeout(600);
+      }
+    }
     if (!(await toStory("Its year")))
       say(`${secs().toFixed(0)} s: NOT the year's page reached by taps`);
     await page.waitForTimeout(900);
@@ -802,6 +866,20 @@ for (const view of [
     say(
       `${secs().toFixed(0)} s: RULE word ${word ? "given" : "none to give"}: ${await shownText()}`,
     );
+    // (Its counsel: a word more this year, where the page lets one be given.)
+    if (word && (await toStory("Its year"))) {
+      await page.waitForTimeout(700);
+      const more = await tapText(
+        ".line-page .line-council:not(.cannot) button:not([disabled])",
+        /Do it/,
+      );
+      if (more) {
+        await page.waitForTimeout(1500);
+        say(
+          `${secs().toFixed(0)} s: COUNSEL a word more this year given: ${(await shownText()).slice(0, 300)}`,
+        );
+      }
+    }
     if (!(await toStory("Its year")))
       say(`${secs().toFixed(0)} s: NOT the year's page reached again by taps`);
     await page.waitForTimeout(900);
@@ -1218,8 +1296,8 @@ for (const view of [
               "globalThis.causalis.lineMode.beastEyes()",
             ),
             // (At a threatened home, toward the hunter there, to see what marks it; else the nearest beast.)
-            to = (/threatened/.test(label) ? ee?.threat : null) ?? ee?.near,
-            stop = /threatened/.test(label) ? 9 : 4;
+            to = (/threatened|hunter/.test(label) ? ee?.threat : null) ?? ee?.near,
+            stop = /threatened|hunter/.test(label) ? 9 : 4;
           await hold(
             ee && to && to.d > stop ? [...new Set(["KeyW", ...steerTo(ee.yaw, to.dx, to.dz)])] : [],
           );
@@ -1740,6 +1818,30 @@ for (const view of [
         );
         continue;
       }
+      // (What its people get better at: its sparks spent, each on the next thing it can be, in turn, and the card put by.)
+      if (
+        /What do your people get better at/.test(
+          await k<string>(`document.querySelector(".line-card h3")?.textContent ?? ""`),
+        )
+      ) {
+        const spent: string[] = [];
+        for (let n = 0; n < 8; n++) {
+          const t = await k<string>(
+            `(() => { const bs = [...document.querySelectorAll(".line-layer button")].filter((b) => /✨1/.test(b.textContent ?? "") && !b.disabled); const b = bs[${spentBetter} % Math.max(1, bs.length)]; if (!b) return ""; b.click(); return b.textContent ?? ""; })()`,
+          );
+          if (!t) break;
+          spentBetter++;
+          spent.push(t.replace(/\s+/g, " ").trim());
+          await page.waitForTimeout(500);
+          if (!/What do your people get better at/.test(await shownText())) break;
+        }
+        await shot(`better-${Math.round(secs())}`);
+        await tapText(".line-layer button", /Not now/);
+        say(
+          `${secs().toFixed(0)} s: BETTER its people: ${spent.join(", ") || "nothing spent"}; food ${JSON.stringify(((await state()) as unknown as { band: unknown }).band)}`,
+        );
+        continue;
+      }
       // (A picker that came up as the card was read: chosen from on the next round, never closed.)
       if (
         await k<boolean>(`[...document.querySelectorAll(".line-body")].some((e) => e.offsetParent)`)
@@ -2055,10 +2157,16 @@ for (const view of [
   await shot(`play-${String(++cards).padStart(2, "0")}-end`);
   // (A line played in parts (--profile): kept, its world saved, for the next part to go on with; where it was left told.)
   if (profile) {
-    const left = (await state()) as unknown as { standing: string | null; starsWay: number | null };
+    const left = (await state()) as unknown as {
+      standing: string | null;
+      starsWay: number | null;
+      band: unknown;
+      goal: { step: number; tally: unknown } | null;
+    };
     say(
-      `LEFT at ${left.standing}; ${await k<string>(`document.querySelector(".line-when")?.textContent ?? ""`)}; way to a ship ${left.starsWay ?? "not read"}`,
+      `LEFT at ${left.standing}; ${await k<string>(`document.querySelector(".line-when")?.textContent ?? ""`)}; way to a ship ${left.starsWay ?? "not read"}; band ${JSON.stringify(left.band)}; goal step ${left.goal?.step ?? "-"} tally ${JSON.stringify(left.goal?.tally ?? null)}`,
     );
+    await shot(`left-${left.standing}`);
   }
   if (profile)
     await k("globalThis.causalis.lineMode.keep()").catch((e) =>

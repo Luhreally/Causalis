@@ -1126,6 +1126,7 @@ export {
 } from "./meadow.ts";
 export {
   BAND_DAY,
+  BETTER_BY,
   CRAFT_DOINGS,
   PLAIN_CRAFT,
   bandHour,
@@ -1137,6 +1138,7 @@ export {
   madeShare,
   newBand,
   stepBand,
+  type BandBetter,
   type BandCraft,
   type BandDoing,
   type BandKin,

@@ -47,6 +47,56 @@ const M = 0.1,
 /** The band's day: when its hunters go out (7:30 to 18:00). */
 const isDay = (hour: number) => hour >= 7.5 && hour < 18;
 
+/**
+ * A band as it was left, kept with the line (2026-12-01, asked: "Continue during band, settling and rising must return to
+ * the same stage, camp/village, goals and day"): its people where they stood, its camp and shelters, its store, its day
+ * and hour, its kit; and the hand's part, its seed, sprout, field, homes and hall. Its land's beasts and grass are drawn
+ * again from the land's own plan: a chase or a kill under way is let go.
+ */
+export type KeptBand = {
+  readonly band: Record<string, unknown>;
+  readonly led: Record<string, unknown>;
+  readonly time: number;
+};
+/** What of a band is its own (the rest, its name, crafts and spread, come of its land's camp again). */
+const BAND_KEPT = [
+  "people",
+  "camp",
+  "going",
+  "shelters",
+  "food",
+  "clock",
+  "day",
+  "here",
+  "camps",
+  "hunts",
+  "kills",
+  "gathered",
+  "tries",
+  "kit",
+  "lit",
+  "work",
+  "frame",
+  "hidesOf",
+  "made",
+  "t",
+] as const;
+const LED_KEPT = [
+  "full",
+  "lean",
+  "born",
+  "lost",
+  "grass",
+  "sprouted",
+  "walkTo",
+  "settling",
+  "field",
+  "homes",
+  "raising",
+  "rising",
+  "fields",
+] as const;
+
 export class LineBand {
   /** A night being slept through (🌙 Sleep): its pace hurried until morning. */
   sleeping = false;
@@ -604,6 +654,45 @@ export class LineBand {
       words: `${b.people.length} in the band · ${b.food.toFixed(1)} days of food · ${when}, day ${b.day + 1}`,
       full: Math.max(0, Math.min(1, b.food / 6)),
     };
+  }
+
+  /** The band as it stands, to keep (null: none led). */
+  keep(): KeptBand | null {
+    const b = this.band,
+      l = this.led;
+    if (!b || !l) return null;
+    const band: Record<string, unknown> = {},
+      led: Record<string, unknown> = { seed: l.seed };
+    for (const k of BAND_KEPT) band[k] = b[k];
+    for (const k of LED_KEPT) led[k] = l[k];
+    return JSON.parse(JSON.stringify({ band, led, time: this.time })) as KeptBand;
+  }
+
+  /** A band kept put back, on its land begun again (begin first): where they stood, their day, their homes. */
+  restore(k: KeptBand): void {
+    const b = this.band,
+      l = this.led;
+    if (!b || !l) return;
+    const band = b as unknown as Record<string, unknown>,
+      led = l as unknown as Record<string, unknown>;
+    for (const key of BAND_KEPT) if (k.band[key] !== undefined) band[key] = k.band[key];
+    for (const key of LED_KEPT) if (k.led[key] !== undefined) led[key] = k.led[key];
+    if (Array.isArray(k.led.seed))
+      l.seed.splice(0, l.seed.length, ...(k.led.seed as LedBand["seed"][number][]));
+    // (A chase or a kill under way is let go: the land's beasts are drawn again.)
+    b.quarry = -1;
+    b.chase = 0;
+    b.kill = null;
+    for (const p of b.people)
+      if (p.doing === "stalking" || p.doing === "chasing" || p.doing === "butchering") {
+        p.doing = "resting";
+        p.timer = 0;
+        p.carry = 0;
+        p.carrying = null;
+      }
+    this.time = k.time;
+    this.look.x = b.camp.x;
+    this.look.z = b.camp.z;
   }
 
   leave(): void {

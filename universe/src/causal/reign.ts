@@ -5,6 +5,7 @@ import { principle } from "../rules/index.ts";
 import {
   GOD_EVENTS,
   REIGN_EVENTS,
+  SHIPWORK_EVENTS,
   ROLE_EVENTS,
   politiesOf,
   realmName,
@@ -12,6 +13,7 @@ import {
   type GodArgs,
   type ProposeArgs,
   type RoleArgs,
+  type ShipArgs,
   type WarArgs,
   type WedArgs,
 } from "../sim/index.ts";
@@ -201,4 +203,28 @@ registerEventWords(GOD_EVENTS.did.type, (_, e) => {
 registerCommandWords("reign.god", (world, c) => {
   const a = c.args as GodArgs;
   return `Your act: the god in ${a.ruler ?? a.name ?? "them"} of ${called(world, a.realm)} (${a.what}), year ${yearOfMoment(c.t)}`;
+});
+
+// A ruler's word toward a ship (Live a Line's stars, 2026-12-01).
+const SHIP_DONE: Readonly<Record<string, (d: Record<string, unknown>) => string>> = {
+  bring: (d) => `brought the craft of ${principleName(d.craft)} to its seat from its own lands`,
+  send: (d) =>
+    `sent for the craft of ${principleName(d.craft)} from ${String(d.from ?? "another realm")}`,
+  take: (d) =>
+    `had spies take the craft of ${principleName(d.craft)} from ${String(d.from ?? "another realm")}`,
+  find: (d) => `set its learned to finding the craft of ${principleName(d.craft)}`,
+  works: (d) =>
+    `turned its works to the ship: ${Number(d.machines ?? 0).toLocaleString("en")} machines made`,
+  buy: (d) =>
+    `bought ${Number(d.machines ?? 0).toLocaleString("en")} machines of ${String(d.from ?? "another realm")} for ${Number(d.grain ?? 0).toLocaleString("en")} grain`,
+};
+const principleName = (id: unknown) =>
+  typeof id === "string" ? (principle(id)?.name.toLowerCase() ?? id.replace(/-/g, " ")) : "a craft";
+registerEventWords(SHIPWORK_EVENTS.did.type, (_, e) => {
+  const d = (e.data ?? {}) as Record<string, unknown>;
+  return `By ${String(d.by ?? "its ruler")}'s word, ${String(d.realm ?? "a realm")} ${SHIP_DONE[String(d.word)]?.(d) ?? "worked toward a ship"}, year ${yearOfMoment(e.t)}`;
+});
+registerCommandWords("reign.ship", (world, c) => {
+  const a = c.args as ShipArgs;
+  return `Your act: as ${a.ruler} you gave ${called(world, a.realm)} a word toward a ship (${a.word}), year ${yearOfMoment(c.t)}`;
 });

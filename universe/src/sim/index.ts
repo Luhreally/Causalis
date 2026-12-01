@@ -852,6 +852,17 @@ export {
   type GodAct,
   type GodArgs,
 } from "./order/godhand.ts";
+export {
+  SHIPWORK,
+  SHIPWORK_EVENTS,
+  SHIP_WORDS,
+  installShipwork,
+  shipProblem,
+  shipVerbs,
+  type ShipArgs,
+  type ShipVerb,
+  type ShipWord,
+} from "./order/shipwork.ts";
 export { GOD_HOST_LEAST, godHostsOf, godMen, godPower, type GodHost } from "./war/godhost.ts";
 export { bestHostFor } from "./design/design.ts";
 export { openTo } from "./lore/lore.ts";

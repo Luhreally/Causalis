@@ -23,6 +23,8 @@ import {
   starTaken,
   voyageReach,
   voyagePath,
+  shipVerbs,
+  type ShipVerb,
 } from "../sim/index.ts";
 import { starWords } from "./inspect/sky.ts";
 import { realmColor } from "./colors.ts";
@@ -166,10 +168,17 @@ export type LineStars = {
    * Its way to a ship step by step (2026-12-01): each lack with what it waits on and what may be done now, and how many of
    * the way's steps (crafts, the programme's firsts, tenths of a ship's machines) are done.
    */
+  /**
+   * Its ruler's words toward a ship (2026-12-01): for each lack, what may be done now, by whom, at what cost and to what
+   * effect, and the command's args ("reign.ship"). Its ruler's name, the command's too.
+   */
+  readonly verbs: readonly ShipVerb[];
+  readonly ruler: string | null;
   readonly path: {
     readonly done: number;
     readonly of: number;
     readonly steps: readonly {
+      readonly key: string;
       readonly want: string;
       readonly waits: string;
       readonly now: string;
@@ -281,6 +290,8 @@ export function starsOf(world: World, at: unknown): LineStars | null {
       realm: null,
       year: Math.floor(world.now / YEAR),
       wants: [],
+      verbs: [],
+      ruler: null,
       path: { done: 0, of: 1, steps: [] },
       asked: null,
       ships: [],
@@ -336,6 +347,8 @@ export function starsOf(world: World, at: unknown): LineStars | null {
     realm: { ref: realm.ref, name: realmName(realm) },
     year,
     wants: reach.wants,
+    verbs: reach.wants.length ? shipVerbs(ctx, realm) : [],
+    ruler: realm.ruler.name,
     path: voyagePath(ctx, realm),
     asked:
       asked && star ? { ref: asked, words: starText(star), taken: starTaken(world, asked) } : null,

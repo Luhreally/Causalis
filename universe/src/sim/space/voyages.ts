@@ -312,7 +312,11 @@ export type ReachStar = {
 
 /** One step of a realm's way to the stars, as Live a Line shows it: what it lacks, what that waits on, what may be done. */
 export type VoyageStep = {
+  /** Which of a ship's wants it is. */
+  readonly key: "station" | "habitats" | "drive" | "machines";
   readonly want: string;
+  /** The craft it waits on, the first on its way its realm's seat does not know (none: it waits on no craft). */
+  readonly craft?: string;
   /** What it waits on now: the craft not yet known nearest it, the programme's next first, or the machines. */
   readonly waits: string;
   /** What a ruler may do about it now, by the world's own rules. */
@@ -383,7 +387,11 @@ export function voyagePath(
       }
       return false;
     };
-  const craftStep = (want: string, ids: readonly string[]): VoyageStep | null => {
+  const craftStep = (
+    key: VoyageStep["key"],
+    want: string,
+    ids: readonly string[],
+  ): VoyageStep | null => {
     for (const id of ids) {
       const c = firstUnknown(id);
       if (!c) continue;
@@ -391,7 +399,9 @@ export function voyagePath(
         ready = (byId.get(c)?.needs ?? []).every((n) => n.split("|").some(k)),
         other = who.realm ? realms.get(who.realm as Ref) : undefined;
       return {
+        key,
         want,
+        craft: c,
         waits: `the craft of ${nameOf(c)}${c !== id ? `, on the way to ${nameOf(id)}` : ""}: ${
           who.lands
             ? `known in ${who.lands} ${who.lands === 1 ? "land" : "lands"} of your world, but not yet at your realm's seat, where a ship's crafts must be known`
@@ -414,7 +424,7 @@ export function voyagePath(
     prog = { satellite: !!space?.satellite, crew: !!space?.crew, station: !!space?.station },
     machines = machinesOfRealm(ctx, p) * COLONY_SHARE;
   if (!prog.station) {
-    const s = craftStep("a station kept in orbit", PATH_CRAFTS.station!);
+    const s = craftStep("station", "a station kept in orbit", PATH_CRAFTS.station!);
     const next = !prog.satellite
       ? "its first satellite"
       : !prog.crew
@@ -422,6 +432,7 @@ export function voyagePath(
         : "its station";
     steps.push(
       s ?? {
+        key: "station",
         want: "a station kept in orbit",
         waits: `${next}: its crafts are known; it flies once it has a launcher and machines to spare for it`,
         now: "Machines to spare come of its lands and works: grow them in peace, and keep its lands",
@@ -429,11 +440,14 @@ export function voyagePath(
     );
   }
   if (!k("habitats"))
-    steps.push(craftStep("habitats its people could live in out there", PATH_CRAFTS.habitats!)!);
+    steps.push(
+      craftStep("habitats", "habitats its people could live in out there", PATH_CRAFTS.habitats!)!,
+    );
   if (!starDriveFor(k))
-    steps.push(craftStep("a drive to cross between the stars", PATH_CRAFTS.drive!)!);
+    steps.push(craftStep("drive", "a drive to cross between the stars", PATH_CRAFTS.drive!)!);
   if (machines < STARSHIP_MACHINES)
     steps.push({
+      key: "machines",
       want: "machines to spare enough to build a ship",
       waits: `${Math.floor((100 * machines) / STARSHIP_MACHINES)}% of what a ship asks, to spare`,
       now: "Machines come of its lands, its people and its works: keep its lands, grow them by pacts and peace",
