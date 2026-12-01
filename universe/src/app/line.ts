@@ -3417,6 +3417,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!saga || !(saga.gens.length || saga.body)) return void flow.wake();
     const asked = card(
       "Wake, or make it so?",
+      prey: (() => {
+        const p = c && drop && traits?.nucleus ? preyOf(drop, c) : null;
+        if (!p || !c) return null;
+        const dx = gap(c.x, p.x, FIELD_W),
+          dy = gap(c.y, p.y, FIELD_H);
+        return { d: Math.hypot(dx, dy), dx, dy };
+      })(),
       [
         "☀️ Wake: back to your world as it is. Nothing in it has changed.",
         "✨ Make it so: a new world is made from your world's beginning, with your line in it. What your cell ate is what prospered in its first seas, and the ways your body lived prospered in their ages. Your world as it is now is kept.",

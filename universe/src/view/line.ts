@@ -826,6 +826,7 @@ export const LESSONS: readonly {
       "When the bar is full, court one of its kind with the key at the right. Choose among your young: your line goes on in the one you choose, an age later.",
     show: ".line-act-0",
   },
+
   {
     id: "now",
     stage: "body",
@@ -850,6 +851,7 @@ export const LESSONS: readonly {
       "Press 🌾 Seed: the gatherers bring the grass's seed, and drop some by the fire. Walk on with 🚶, and come back to the old camp four days or more later: it may have come up.",
     show: ".line-act-2",
   },
+
   {
     id: "sow",
     stage: "band",
@@ -944,6 +946,8 @@ export type CellNow = {
    * it is (µm across the screen and down it; null: none open, or already there).
    */
   readonly toward?: { readonly words: string; readonly dx: number; readonly dy: number } | null;
+  /** The nearest smaller cell it could take in (a cell with a nucleus; null: none near, or none it can take). */
+  readonly prey?: { readonly d: number; readonly dx: number; readonly dy: number } | null;
 };
 
 const side = (dx: number, dy: number) =>
@@ -961,8 +965,15 @@ export function whatNow(n: CellNow): string {
     return "Choose the daughter to live on in: read what each card says it would do here, then press it.";
   if (n.threat !== null)
     return `A hunting cell over twice your size is ${Math.round(n.threat)} µm away: swim off, or press Dart to get clear.`;
-  const w = worth(n.t.size);
-  if (n.energy >= 2 * w) return "You are full: press Divide.";
+  const w = worth(n.t.size),
+    // (With a nucleus, a full cell mates: the key says Mate, not Divide.)
+    mates = n.t.nucleus,
+    way = mates ? "mating" : "dividing",
+    toFull = Math.round(Math.max(0, Math.min(1, (n.energy - w) / w)) * 100);
+  if (n.energy >= 2 * w)
+    return mates
+      ? "You are full: press 💞 Mate. One of your kind comes to you, and you choose among your young."
+      : "You are full: press Divide.";
   if (!n.moved) return "Drag on the left half of the screen to swim (or W A S D).";
   // (A place the step asks for, when the cell is not starving: the arrow at the drop's edge points the way.)
   if (n.toward && n.energy >= 0.6 * w)
@@ -976,10 +987,12 @@ export function whatNow(n: CellNow): string {
     return "Cells that live by light have arisen: when you next divide, a daughter may take one in and keep it.";
   if (g.together.open && !n.t.together && n.t.nucleus)
     return "Cells have begun to stay together: choose such a daughter, the way to a body.";
+  // (A cell grown large with a nucleus spends more than specks bring: what feeds it is a smaller cell taken in. A 39 µm
+  // cell was told to swim into specks for five minutes and never came to mate, 2026-12-01, the play tool.)
+  if (n.prey && (n.t.size >= 20 || !n.food))
+    return `A smaller cell ${side(n.prey.dx, n.prey.dy)}, ${Math.round(n.prey.d)} µm off: swim to it and press 🫧 Take in. A speck is little to a cell your size; a cell taken in feeds it far more. ${toFull}% of the way to ${way}.`;
   if (n.food)
-    return `Food ${side(n.food.dx, n.food.dy)}, ${Math.round(n.food.d)} µm off: swim into it. ${Math.round(
-      Math.min(1, n.energy / (2 * w)) * 100,
-    )}% of the way to dividing.`;
+    return `Food ${side(n.food.dx, n.food.dy)}, ${Math.round(n.food.d)} µm off: swim into it.${mates && n.t.size >= 20 ? " A speck is little to a cell your size: smaller cells, taken in, feed it far more." : ""} ${toFull}% of the way to ${way}.`;
   const next = n.rungs.filter((r) => r.at < n.my).sort((a, b) => b.at - a.at)[0];
   return `No food near: swim to find more.${next ? ` Next in your world's dawn: ${next.name.toLowerCase()}, ${myWords(next.at)}.` : ""}`;
 }
