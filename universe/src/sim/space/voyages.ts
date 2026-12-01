@@ -394,7 +394,7 @@ export function voyagePath(
         want,
         waits: `the craft of ${nameOf(c)}${c !== id ? `, on the way to ${nameOf(id)}` : ""}: ${
           who.lands
-            ? `known in ${who.lands} ${who.lands === 1 ? "land" : "lands"} of your world, none of your realm's seat`
+            ? `known in ${who.lands} ${who.lands === 1 ? "land" : "lands"} of your world, but not yet at your realm's seat, where a ship's crafts must be known`
             : "no land of your world knows it yet"
         }`,
         now: who.lands

@@ -1967,21 +1967,27 @@ for (const view of [
     const big =
       !!(s as unknown as { traits: { nucleus?: boolean; size: number } | null }).traits?.nucleus &&
       ((s as unknown as { traits: { size: number } }).traits.size ?? 0) >= 6;
-    if (f.prey && (open("engulf") || dare === "engulf" || big)) {
+    // (Basking asked and the light there: a large cell's hunting waits, or it chases the small forever and never basks.)
+    const baskNow = (open("bask") || dare === "bask") && f.light > 0.3 && fed;
+    if (f.prey && (open("engulf") || dare === "engulf" || (big && !baskNow))) {
       toward(f.prey.dx, f.prey.dy);
       if (Math.hypot(f.prey.dx, f.prey.dy) < 8) await tapText(".line-act", /Take in/);
       await hold(want);
       await page.waitForTimeout(120);
       continue;
     }
-    if ((open("bask") || dare === "bask") && f.light > 0.3 && fed) {
+    if (baskNow) {
       await hold([]);
       await tapText(".line-act", /^\s*\S*\s*Bask/);
       await page.waitForTimeout(1500);
       continue;
     }
     if ((open("mate") || dare === "mate") && fed) await tapText(".line-act", /Mate/);
-    if ((open("rise") || open("lit")) && (fed || !f.near) && f.y > 25) {
+    if (
+      (open("rise") || open("lit") || ((open("bask") || dare === "bask") && f.light <= 0.3)) &&
+      (fed || !f.near) &&
+      f.y > 25
+    ) {
       want.push("KeyW");
       if (f.near && f.near.d < 6) toward(f.near.dx, f.near.dy);
       await hold([...new Set(want)]);
