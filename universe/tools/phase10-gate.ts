@@ -545,15 +545,41 @@ await page.waitForTimeout(1500);
       "zooming into a land's battle did not come to its village",
     );
     check(!!fight && fight.startsWith("ev:"), "the village's view does not face its battle");
-    // And back out again, both ways.
+    // And back out again, both ways: the wheel turned at the middle of the screen, or where the ground itself is under the
+    // pointer nearest it. (Come out of the village, the land's marks and windows stand where they stand: one over the pointer takes the
+    // wheel, as it would a viewer's. On ci/release-12 the land's eye stood at 77 and at 124 of its 260 with nothing pushed
+    // and nothing hushing the wheel: the wheel never came to the ground.)
+    let rest = { x: 0, y: 0 },
+      under = "";
+    const onGround = () =>
+      k<{ x: number; y: number; under: string }>(`(() => {
+        const c = [...document.querySelectorAll("canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0], w = innerWidth, h = innerHeight, at = ${JSON.stringify(rest)};
+        const what = (x, y) => { const o = document.elementFromPoint(x, y); return o === c ? "" : o ? o.tagName.toLowerCase() + "." + [...o.classList].join(".") : "nothing"; };
+        const there = what(at.x, at.y);
+        if (!there) return { x: at.x, y: at.y, under: "" };
+        let best = null, d = Infinity;
+        for (let y = 40; y < h - 40; y += 30)
+          for (let x = 40; x < w - 40; x += 30) {
+            if (what(x, y)) continue;
+            const e = Math.hypot(x - w / 2, y - h / 2);
+            if (e < d) { d = e; best = { x, y }; }
+          }
+        return best ? { ...best, under: there } : { x: at.x, y: at.y, under: there };
+      })()`);
+    rest = await k<{ x: number; y: number }>("({ x: innerWidth / 2, y: innerHeight / 2 })");
     await whileNot(
       async () => (await scale()) === "globe",
       async () => {
+        const g = await onGround();
+        if (g.under) under = g.under;
+        rest = { x: g.x, y: g.y };
+        await page.mouse.move(g.x, g.y);
         await page.mouse.wheel(0, 240);
         await page.waitForTimeout(40);
       },
       120000,
     );
+    if (under) say(`zooming out, the pointer moved off ${under} to the ground`);
     await page.waitForTimeout(1500);
     // (Where it did not come back: the zoom as it stood, read for why. On ci/release-11 it did not, twice, where on
     // ci/release-10 it did with the same camera and zoom; and drawn in software here it did not at release-10's tip either.)
