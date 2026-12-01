@@ -10,10 +10,10 @@ body.placing > .sound-button {
   display: none !important;
 }
 #hud > .place-hud {
-  --place-top: calc(env(safe-area-inset-top, 0px) + 6px);
-  --place-l: calc(env(safe-area-inset-left, 0px) + 8px);
-  --place-r: calc(env(safe-area-inset-right, 0px) + 8px);
-  --place-b: calc(env(safe-area-inset-bottom, 0px) + 6px);
+  --place-top: calc(var(--safe-top) + 6px);
+  --place-l: calc(var(--safe-left) + 8px);
+  --place-r: calc(var(--safe-right) + 8px);
+  --place-b: calc(var(--safe-bottom) + 6px);
   --place-red: #ff6a4d;
   --place-amber: #ffc94a;
   --place-grey: #a9bbe2;

@@ -233,7 +233,7 @@
     overscroll-behavior: contain;
   }
   #hud > .corner-tools {
-    top: calc(8px + env(safe-area-inset-top, 0px));
+    top: calc(8px + var(--safe-top));
   }
   /* The lone 🔊 (shown where the rail is put away) stands where the rail's first tool does, beside the bar: under
      the bar it stood on a card's close box and on the god's hand, open. In the lives lived, whose strips have the
@@ -243,7 +243,7 @@
       .ruling
     ):not(.homing)
     .sound-button.free:not(.on-title) {
-    top: calc(8px + env(safe-area-inset-top, 0px));
+    top: calc(8px + var(--safe-top));
   }
   /* (The director's line under the bar waits while a card or a page has the screen under the bar: a card stood 26px
      over "The eye is yours again".) */
@@ -264,7 +264,7 @@
   }
   /* The brushes' panel: under the bar (100dvh less 520px is less than nothing here: it was a sliver at the foot). */
   .brush-panel {
-    max-height: calc(100dvh - var(--bar-bottom, 68px) - 24px - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - var(--bar-bottom, 68px) - 24px - var(--safe-bottom));
   }
   /* A town asked: its sheet under the bar (70vh of it stood 35px over the bar, its close box on the town's stores). */
   .panel.page-panel.ask-sheet {
@@ -320,8 +320,8 @@
   }
   /* One held: what they cannot do is said beside their acts, not over Live their day. */
   #hud .possess-hint {
-    right: calc(env(safe-area-inset-right, 0px) + 200px);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+    right: calc(var(--safe-right) + 200px);
+    bottom: calc(var(--safe-bottom) + 12px);
   }
 }
 

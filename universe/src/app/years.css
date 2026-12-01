@@ -154,7 +154,7 @@
   .ran-note {
     position: fixed;
     left: 8px;
-    right: calc(60px + env(safe-area-inset-right, 0px));
+    right: calc(60px + var(--safe-right));
     bottom: var(--left-foot, 72px);
     max-height: 30vh;
   }

@@ -94,7 +94,7 @@
 @media (min-width: 641px) and (min-height: 521px) {
   .panel.page-panel.ask-sheet {
     left: auto;
-    right: calc(var(--rail-left, 60px) + env(safe-area-inset-right, 0px));
+    right: calc(var(--rail-left, 60px) + var(--safe-right));
     bottom: var(--right-foot, 8px);
     width: 22rem;
     max-height: min(70vh, calc(100dvh - var(--bar-bottom, 72px) - 8px - var(--right-foot, 8px)));

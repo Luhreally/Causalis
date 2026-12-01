@@ -7,8 +7,12 @@
   --line: rgba(255, 255, 255, 0.12);
   --accent: #8fb0ff;
   --act: #e5b45a;
+  /* What the screen's own shape takes at each side (a notch, the bar swiped home, rounded corners): asked of the phone
+     here and nowhere else, so that a check can stand a phone's in for them (tools/touch-look.ts). */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   font-family:
     system-ui,
     -apple-system,
@@ -1156,7 +1160,7 @@ body.paging #hud > .war-views {
   /* (Under the scale's bar however many lines it takes, never over it, and clear of the corner's
      rail at the right; under the director's caption while it shows.) */
   .tidings {
-    right: calc(60px + env(safe-area-inset-right, 0px));
+    right: calc(60px + var(--safe-right));
     width: auto;
     top: calc(var(--bar-bottom, 124px) + 8px);
   }

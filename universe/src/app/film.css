@@ -30,8 +30,8 @@ body.filming
 }
 .film-year {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 12px);
-  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  top: calc(var(--safe-top) + 12px);
+  left: calc(var(--safe-left) + 12px);
   padding: 5px 12px;
   border: 1px solid rgba(160, 190, 255, 0.5);
   border-radius: 4px;
@@ -44,8 +44,8 @@ body.filming
 }
 .film-skip {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 10px);
-  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  top: calc(var(--safe-top) + 10px);
+  right: calc(var(--safe-right) + 12px);
   min-width: 72px;
   min-height: 40px;
   padding: 6px 14px;
@@ -59,9 +59,9 @@ body.filming
 }
 .film-words {
   position: absolute;
-  left: calc(env(safe-area-inset-left, 0px) + 12px);
-  right: calc(env(safe-area-inset-right, 0px) + 12px);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 28px);
+  left: calc(var(--safe-left) + 12px);
+  right: calc(var(--safe-right) + 12px);
+  bottom: calc(var(--safe-bottom) + 28px);
   padding: 10px 14px;
   border: 1px solid rgba(160, 190, 255, 0.45);
   border-radius: 8px;
@@ -117,7 +117,7 @@ body.filming
   position: absolute;
   left: 8px;
   right: 8px;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  bottom: calc(var(--safe-bottom) + 8px);
   max-height: min(56vh, 520px);
   overflow-y: auto;
   z-index: 28;
@@ -136,7 +136,7 @@ body.filming
 @media (min-width: 641px) and (min-height: 521px) {
   .colony-sheet {
     left: auto;
-    right: calc(var(--rail-left, 60px) + env(safe-area-inset-right, 0px));
+    right: calc(var(--rail-left, 60px) + var(--safe-right));
     width: 22rem;
     bottom: var(--right-foot, 8px);
     max-height: min(
@@ -203,7 +203,7 @@ body.filming
   position: absolute;
   left: 8px;
   right: 8px;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+  bottom: calc(var(--safe-bottom) + 84px);
   z-index: 27;
   display: flex;
   align-items: center;
@@ -245,7 +245,7 @@ body.filming
 /* (Beside the corner's rail and above the windows at the foot, never over them: on a phone what a
    run came to, which has that place, waits while it shows.) */
 .colony-news {
-  right: calc(var(--rail-left, 60px) + env(safe-area-inset-right, 0px));
+  right: calc(var(--rail-left, 60px) + var(--safe-right));
   bottom: var(--left-foot, 84px);
 }
 @media (max-width: 640px), (max-height: 520px) {
@@ -268,7 +268,7 @@ body.filming
 .port-chip {
   position: absolute;
   left: 8px;
-  right: calc(var(--rail-left, 60px) + env(safe-area-inset-right, 0px));
+  right: calc(var(--rail-left, 60px) + var(--safe-right));
   bottom: var(--left-foot, 18px);
   z-index: 3;
   padding: 8px 10px;

@@ -44,10 +44,10 @@ body.possessing:has(.page-window:not([hidden])) .possess-hint {
 /* The strip and the battle's tally under it (Phase 61), at the top left. */
 .possess-head {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 8px);
-  left: calc(env(safe-area-inset-left, 0px) + 8px);
+  top: calc(var(--safe-top) + 8px);
+  left: calc(var(--safe-left) + 8px);
   /* (Clear of Let go and the paces under it.) */
-  right: calc(env(safe-area-inset-right, 0px) + 156px);
+  right: calc(var(--safe-right) + 156px);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -147,7 +147,7 @@ body.possessing:has(.page-window:not([hidden])) .possess-hint {
 .possess-told {
   position: absolute;
   /* (Under the head, however tall it is: --possess-head, its height, set as it changes.) */
-  top: calc(env(safe-area-inset-top, 0px) + max(104px, var(--possess-head, 0px) + 16px));
+  top: calc(var(--safe-top) + max(104px, var(--possess-head, 0px) + 16px));
   left: 50%;
   max-width: min(90vw, 560px);
   transform: translateX(-50%);
@@ -164,8 +164,8 @@ body.possessing:has(.page-window:not([hidden])) .possess-hint {
    told down beside.) */
 @media (max-width: 640px), (max-height: 520px) {
   .possess-told {
-    left: calc(env(safe-area-inset-left, 0px) + 8px);
-    right: calc(env(safe-area-inset-right, 0px) + 176px);
+    left: calc(var(--safe-left) + 8px);
+    right: calc(var(--safe-right) + 176px);
     width: fit-content;
     max-width: none;
     margin-inline: auto;
@@ -197,8 +197,8 @@ body.possessing:has(.page-window:not([hidden])) .possess-hint {
 }
 .possess-letgo {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 8px);
-  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  top: calc(var(--safe-top) + 8px);
+  right: calc(var(--safe-right) + 8px);
   min-width: 102px;
   min-height: 48px;
   padding: 0 12px;
@@ -212,8 +212,8 @@ body.possessing:has(.page-window:not([hidden])) .possess-hint {
 /* (A fingertip each, 44 by 44: under Let go, over Sprint.) */
 .possess-paces {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 57px);
-  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  top: calc(var(--safe-top) + 57px);
+  right: calc(var(--safe-right) + 8px);
   display: flex;
   gap: 4px;
 }
@@ -230,8 +230,8 @@ body.possessing:has(.page-window:not([hidden])) .possess-hint {
 }
 .possess-sprint {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 105px);
-  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  top: calc(var(--safe-top) + 105px);
+  right: calc(var(--safe-right) + 8px);
   width: 116px;
   min-height: 44px;
   border-radius: 8px;
@@ -243,7 +243,7 @@ body.possessing:has(.page-window:not([hidden])) .possess-hint {
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .possess-sprint {
-    top: calc(env(safe-area-inset-top, 0px) + 58px);
+    top: calc(var(--safe-top) + 58px);
   }
 }
 .possess-stick {
@@ -273,8 +273,8 @@ body.possessing:has(.page-window:not([hidden])) .possess-hint {
 /* The four acts in an arc under the right thumb: the one that fits the largest, at the corner. */
 .possess-acts {
   position: absolute;
-  right: calc(env(safe-area-inset-right, 0px) + 14px);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  right: calc(var(--safe-right) + 14px);
+  bottom: calc(var(--safe-bottom) + 18px);
   /* (As wide as the four it holds; the fifth, a gift's, widens it to hold that too: gifts.css. A box past what it holds lay
      over the hint said beside it on a phone on its side.) */
   width: 160px;
@@ -342,8 +342,8 @@ body.possessing:has(.page-window:not([hidden])) .possess-hint {
 }
 .possess-hint {
   position: absolute;
-  right: calc(env(safe-area-inset-right, 0px) + 14px);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 240px);
+  right: calc(var(--safe-right) + 14px);
+  bottom: calc(var(--safe-bottom) + 240px);
   max-width: min(64vw, 380px);
   padding: 4px 8px;
   border-radius: 8px;
@@ -386,14 +386,14 @@ body.possessing:has(.page-window:not([hidden])) .possess-hint {
   }
   /* (Between the strip and the controls at the top right.) */
   .possess-told {
-    top: calc(env(safe-area-inset-top, 0px) + 8px);
-    left: calc(env(safe-area-inset-left, 0px) + 30vw + 34px);
-    right: calc(env(safe-area-inset-right, 0px) + 266px);
+    top: calc(var(--safe-top) + 8px);
+    left: calc(var(--safe-left) + 30vw + 34px);
+    right: calc(var(--safe-right) + 266px);
     max-width: none;
     transform: none;
   }
   .possess-paces {
-    top: calc(env(safe-area-inset-top, 0px) + 8px);
-    right: calc(env(safe-area-inset-right, 0px) + 118px);
+    top: calc(var(--safe-top) + 8px);
+    right: calc(var(--safe-right) + 118px);
   }
 }

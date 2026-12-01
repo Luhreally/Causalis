@@ -2026,7 +2026,7 @@ body.paging .panel:not(.page-panel) .inspector {
   position: fixed;
   z-index: 4;
   top: calc(var(--bar-bottom, 72px) + 8px);
-  right: calc(var(--rail-left, 60px) + env(safe-area-inset-right, 0px));
+  right: calc(var(--rail-left, 60px) + var(--safe-right));
   max-height: calc(100dvh - var(--bar-bottom, 72px) - 8px - var(--right-foot, 8px));
   box-sizing: border-box;
   overflow: auto;
@@ -2748,7 +2748,7 @@ body.roaming .hint {
     gap: 4px;
   }
   .corner-tools {
-    right: calc(6px + env(safe-area-inset-right, 0px));
+    right: calc(6px + var(--safe-right));
   }
   .corner-tools
     :is(
@@ -2789,7 +2789,7 @@ body.roaming .hint {
     position: fixed;
     z-index: 4;
     left: 8px;
-    right: calc(60px + env(safe-area-inset-right, 0px));
+    right: calc(60px + var(--safe-right));
     bottom: calc(150px + var(--safe-bottom));
     max-width: none;
     box-sizing: border-box;

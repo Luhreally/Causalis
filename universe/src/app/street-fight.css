@@ -15,9 +15,9 @@ body.street-filming[data-street="army"] #world {
 }
 .street-film {
   position: absolute;
-  left: calc(env(safe-area-inset-left, 0px) + 12px);
-  right: calc(env(safe-area-inset-right, 0px) + 12px);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+  left: calc(var(--safe-left) + 12px);
+  right: calc(var(--safe-right) + 12px);
+  bottom: calc(var(--safe-bottom) + 22px);
   z-index: 40;
   padding: 9px 12px 8px;
   border: 1px solid rgba(150, 170, 200, 0.4);
@@ -94,7 +94,7 @@ body.street-filming[data-street="army"] #world {
 }
 /* (The 🔊 in the corner while it plays, where the corner's tools stand: over nothing of the scene's middle.) */
 body.street-filming .sound-button.free {
-  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  top: calc(var(--safe-top) + 8px);
 }
 /* Its course, drawn back and forth, and its speeds: the battle's own steps. */
 .street-course {
