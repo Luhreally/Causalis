@@ -331,7 +331,11 @@ test("What now? reads the stage and says the next thing to do", () => {
   assert.match(whatNow({ ...base, t: big, energy: 2 * worth(big.size) }), /Mate/);
   assert.match(whatNow({ ...base, t: big, prey }), /Take in/);
   assert.match(whatNow({ ...base, t: big, prey }), /to your right/);
-  assert.doesNotMatch(whatNow({ ...base, prey }), /Take in/, "a small cell is still pointed to its specks");
+  assert.doesNotMatch(
+    whatNow({ ...base, prey }),
+    /Take in/,
+    "a small cell is still pointed to its specks",
+  );
   // (Never 100% short of full.)
   assert.doesNotMatch(whatNow({ ...base, energy: 1.999 * worth(first.size) }), /100%/);
 });

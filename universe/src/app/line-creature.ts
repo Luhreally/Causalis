@@ -22,6 +22,7 @@ import {
   cellMiddle,
   diesAt,
   heldFood,
+  meadowCellAt,
   kinWalkIn,
   meadowOffers,
   newMeadow,
@@ -1173,6 +1174,7 @@ export class LineCreature {
     killed: number;
     called: number;
     pack: number;
+    friends: number;
   } | null {
     const m = this.meadow,
       held = m ? meadowHeld(m) : null;
@@ -1188,6 +1190,7 @@ export class LineCreature {
       killed: held.h.killed,
       called: held.h.called,
       pack: held.h.pack.length,
+      friends: held.h.friends,
     };
   }
 
@@ -1241,19 +1244,10 @@ export class LineCreature {
       const sh = nearest(m.shrubs, (s) => s.leaf > 0.15);
       food = sh ? { x: sh.x, z: sh.z, rich: sh.leaf } : null;
     } else {
-      // (The grass: the cell nearest that is green enough to be worth the walk, a richer one a little further.)
-      let best = -Infinity;
-      const cols = Math.round(MEADOW_W / 5),
-        rows = Math.round(MEADOW_H / 5);
-      for (let i = 0; i < m.grass.length; i++) {
-        const g = m.grass[i]!;
-        if (g < 0.25) continue;
-        const x = -MEADOW_W / 2 + ((i % cols) + 0.5) * 5,
-          z = -MEADOW_H / 2 + (Math.floor(i / cols) + 0.5) * 5;
-        if (Math.floor(i / cols) >= rows) continue;
-        const v = g * 30 - Math.hypot(x - b.x, z - b.z);
-        if (v > best) [best, food] = [v, { x, z, rich: g }];
-      }
+      // (The grass: the nearest of the patches its food is marked at, as the screen marks them: green enough to be worth
+      // the walk, and none another eating the same stands in.)
+      const f = heldFood(m).find((x) => !x.prey);
+      food = f ? { x: f.x, z: f.z, rich: m.grass[meadowCellAt(f.x, f.z)] ?? 0 } : null;
     }
     const hunter = this.hunter.id >= 0 ? m.beasts.find((x) => x.id === this.hunter.id) : null,
       threat =
@@ -1293,6 +1287,12 @@ export class LineCreature {
         nearest(m.beasts, (o) => o !== b && o.doing !== "coming"),
       ),
     };
+  }
+
+  /** The grass (0 … 1) where a patch of its meadow lies (m; null: no meadow). For the look tools. */
+  grassAt(x: number, z: number): number | null {
+    const m = this.meadow;
+    return m ? (m.grass[meadowCellAt(x, z)] ?? null) : null;
   }
 
   /** What the last act came to. */

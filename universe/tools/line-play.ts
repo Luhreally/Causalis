@@ -156,7 +156,10 @@ for (const view of [
   if (only && only !== view.name) continue;
   console.log(`${view.name} (${view.options.viewport.width}x${view.options.viewport.height})`);
   const context = profile
-      ? await chromium.launchPersistentContext(`${profile}-${view.name}`, { ...view.options, args: GPU })
+      ? await chromium.launchPersistentContext(`${profile}-${view.name}`, {
+          ...view.options,
+          args: GPU,
+        })
       : await browser.newContext(view.options),
     page: Page = await context.newPage(),
     errors: string[] = [];
@@ -167,7 +170,7 @@ for (const view of [
   });
   let thumb: { x: number; y: number } | null = null;
   const phone = view.name === "phone",
-    k =<T>(code: string): Promise<T> => page.evaluate(code) as Promise<T>,
+    k = <T>(code: string): Promise<T> => page.evaluate(code) as Promise<T>,
     state = () => k<St>("globalThis.causalis.lineMode.state()"),
     food = () => k<Food>("globalThis.causalis.lineMode.food()"),
     // (On a phone the thumb on the stick, by touches as a finger makes them: put down in the stick's zone, dragged as far as
@@ -215,7 +218,8 @@ for (const view of [
     undefined,
     { timeout: 240000 },
   );
-  if (!profile) await k(`(() => { try { localStorage.removeItem("causalis-line-guide"); } catch {} })()`);
+  if (!profile)
+    await k(`(() => { try { localStorage.removeItem("causalis-line-guide"); } catch {} })()`);
   await page.waitForTimeout(1500);
   if (!(await tapText('button[title="Begin as a cell"]'))) {
     await tapText(".bar-fold");
@@ -253,14 +257,18 @@ for (const view of [
     const t0 = Date.now();
     say(`(begun at a stage: ${row?.replace(/\s+/g, " ") ?? `NOT ${at} to be had`})`);
     for (let i = 0; i < 1200; i++) {
-      const st = await k<{ standing: string | null } | null>("globalThis.causalis.lineMode.state()");
+      const st = await k<{ standing: string | null } | null>(
+        "globalThis.causalis.lineMode.state()",
+      );
       const busy = await k<boolean>(
         `/carries your line on|Years pass|The god's hand…/.test(document.querySelector(".line-layer .line-card h3")?.textContent ?? "")`,
       );
       if (!busy && st?.standing && (st.standing === at || i > 20)) break;
       await page.waitForTimeout(250);
     }
-    const st = await k<{ standing: string | null; hand: unknown[] }>("globalThis.causalis.lineMode.state()");
+    const st = await k<{ standing: string | null; hand: unknown[] }>(
+      "globalThis.causalis.lineMode.state()",
+    );
     say(
       `AT ${at}: came to ${st.standing} in ${((Date.now() - t0) / 1000).toFixed(1)} s, by ${st.hand.length} moves of the hand; the card: ${(await k<string>(`document.querySelector(".line-layer")?.textContent ?? ""`)).replace(/\s+/g, " ").slice(0, 200)}`,
     );
@@ -273,7 +281,11 @@ for (const view of [
       t = await tapText(".line-layer button", /Lead a band/);
       if (!t) await page.waitForTimeout(250);
     }
-    say(t ? "(the kept line's card: Lead a band pressed)" : "NOT the kept line's Lead a band to be had");
+    say(
+      t
+        ? "(the kept line's card: Lead a band pressed)"
+        : "NOT the kept line's Lead a band to be had",
+    );
     for (let i = 0; i < 400 && !(await k<boolean>("!!globalThis.causalis.lineMode?.band()")); i++)
       await page.waitForTimeout(100);
   } else if (start === "band") {
@@ -293,7 +305,8 @@ for (const view of [
       if (!phone) {
         // (Shift first, so the keys that move find it down.)
         want = [...want].sort((a, b) => Number(b === "ShiftLeft") - Number(a === "ShiftLeft"));
-        for (const c of [...keys]) if (!want.includes(c)) (await page.keyboard.up(c), keys.delete(c));
+        for (const c of [...keys])
+          if (!want.includes(c)) (await page.keyboard.up(c), keys.delete(c));
         for (const c of want) if (!keys.has(c)) (await page.keyboard.down(c), keys.add(c));
         return;
       }
@@ -336,8 +349,9 @@ for (const view of [
     // (The body's and the band's: food gone to another before it got there, reached; the last food aimed at; the way it
     // ranges this generation; when What now? was last asked and progress last made.)
     bodyLost = 0,
+    bodyTurned = 0,
     bodyReached = 0,
-    aimed: { x: number; z: number; d: number } | null = null,
+    aimed: { x: number; z: number; d: number; ax: number; az: number } | null = null,
     range = Math.random() * Math.PI * 2,
     lastGen = "",
     progressAt = 0,
@@ -377,6 +391,8 @@ for (const view of [
     fullSaid = -99,
     metTried = -99,
     othersTried = false,
+    mealWatch = false,
+    friendSaid = false,
     lastStanding: string | null = null,
     standingAt = 0,
     standingDeaths = 0,
@@ -469,9 +485,18 @@ for (const view of [
       if (aimed && aimed.d > 3) {
         const moved = Math.hypot(fx - aimed.x, fz - aimed.z);
         if (e.food.d < 3) bodyReached++;
-        else if (moved > 6 && e.food.d > aimed.d - 1) bodyLost++;
+        else if (moved > 6 && e.food.d > aimed.d - 1) {
+          // (Gone to another: the patch it went for eaten down (as its eat needs, 0.08 of grass), not only another marked.
+          // A patch it turned from while it still stood is counted apart: the marks moved off where others came.)
+          const was = await k<number | null>(
+            `globalThis.causalis.lineMode.beastGrass?.(${aimed.ax}, ${aimed.az}) ?? null`,
+          );
+          if (was !== null && was < 0.08) bodyLost++;
+          else bodyTurned++;
+        }
       }
-      aimed = { x: fx, z: fz, d: e.food.d };
+      const at = ((await state()) as unknown as { beast: { x: number; z: number } | null }).beast;
+      aimed = { x: fx, z: fz, d: e.food.d, ax: (at?.x ?? 0) + fx, az: (at?.z ?? 0) + fz };
     }
     // (Every half minute: how fed, the food about it and the water's.)
     if (secs() - winAt >= 30) {
@@ -522,14 +547,20 @@ for (const view of [
         await pressAct(bolt);
       }
       // (Run from one close, as the card says: run to chase or flee.)
-      want = [...steerTo(e.yaw, -e.threat.dx, -e.threat.dz), ...(e.threat.d < 8 ? ["ShiftLeft"] : [])];
+      want = [
+        ...steerTo(e.yaw, -e.threat.dx, -e.threat.dz),
+        ...(e.threat.d < 8 ? ["ShiftLeft"] : []),
+      ];
     } else if (
       e.prey &&
       (open("kill") || dare === "kill" || (e.fed < 0.6 && !e.food)) &&
       (e.feed === "hunt" || e.feed === "small")
     ) {
       if (spring?.can) await pressAct(spring);
-      want = [...steerTo(e.yaw, e.prey.dx, e.prey.dz), ...(Math.hypot(e.prey.dx, e.prey.dz) < 12 ? ["ShiftLeft"] : [])];
+      want = [
+        ...steerTo(e.yaw, e.prey.dx, e.prey.dz),
+        ...(Math.hypot(e.prey.dx, e.prey.dz) < 12 ? ["ShiftLeft"] : []),
+      ];
     } else if (
       firstBite < 0 ||
       e.fed < 0.75 ||
@@ -592,8 +623,10 @@ for (const view of [
       .slice(0, 400);
   /** What is open on top closed as a player would: the page's ✕ Close, else a card's key that stays (false: none to press). */
   const closeTop = async (): Promise<boolean> =>
-    !!((await tapText(".line-page-close")) ??
-      (await tapText(".line-layer button", /Stay|Go on|Close|Not now/)));
+    !!(
+      (await tapText(".line-page-close")) ??
+      (await tapText(".line-layer button", /Stay|Go on|Close|Not now/))
+    );
   /**
    * A story page reached as a player reaches one (`name` its title in the pages' links, "Its year"): a key on the card shown
    * that opens it, else the name in the bar (which opens the line's story), then the pages' links walked to it.
@@ -604,7 +637,9 @@ for (const view of [
       "Its stars": /Its stars/,
     };
     const titled = () =>
-      k<string>(`(() => { const e = document.querySelector(".line-page-title"); return e && e.offsetParent ? e.textContent : ""; })()`);
+      k<string>(
+        `(() => { const e = document.querySelector(".line-page-title"); return e && e.offsetParent ? e.textContent : ""; })()`,
+      );
     if (!(await titled()) && keyWords[name]) await tapText(".line-layer button", keyWords[name]);
     if (!(await titled())) await tapText(".line-name");
     for (let i = 0; i < 10; i++) {
@@ -627,19 +662,26 @@ for (const view of [
     ageWait = 0;
   /** A year of the realm ruled: its council's word (the first that can be done), then an age let pass on it, timed. */
   const ruleTick = async () => {
-    if (!(await toStory("Its year"))) say(`${secs().toFixed(0)} s: NOT the year's page reached by taps`);
+    if (!(await toStory("Its year")))
+      say(`${secs().toFixed(0)} s: NOT the year's page reached by taps`);
     await page.waitForTimeout(900);
     // (What the band did with its neighbours marks the council's like word: read as shown.)
     if (ruled === 0)
       say(
         `${secs().toFixed(0)} s: COUNCIL the people's way shown: ${await k<string>(`[...document.querySelectorAll(".line-council-way")].map((e) => e.closest(".line-council")?.querySelector(".line-council-what")?.textContent + " / " + e.textContent).join(" | ") || "none"`)}`,
       );
-    const word = await tapText(".line-page .line-council:not(.cannot) button", /Do it/);
+    // (A different word each year, as a player rules: the council's choices that can be done, taken in turn, so that its
+    // words come in more than one way. Before, the first was always taken, and the realm's goal of three ways never met.)
+    const pick = await k<number>(
+      `(() => { const bs = [...document.querySelectorAll(".line-page .line-council:not(.cannot) button")].filter((b) => /Do it/.test(b.textContent ?? "") && !b.disabled); document.querySelectorAll("[data-pick]").forEach((b) => b.removeAttribute("data-pick")); if (!bs.length) return -1; bs[${ruled} % bs.length].setAttribute("data-pick", "1"); return bs.length; })()`,
+    );
+    const word = pick > 0 ? await tapText('.line-page button[data-pick="1"]') : null;
     await page.waitForTimeout(1500);
     say(
       `${secs().toFixed(0)} s: RULE word ${word ? "given" : "none to give"}: ${await shownText()}`,
     );
-    if (!(await toStory("Its year"))) say(`${secs().toFixed(0)} s: NOT the year's page reached again by taps`);
+    if (!(await toStory("Its year")))
+      say(`${secs().toFixed(0)} s: NOT the year's page reached again by taps`);
     await page.waitForTimeout(900);
     const t0 = secs(),
       went =
@@ -1024,9 +1066,13 @@ for (const view of [
       `DOLLY ${label}: ${fr.length} frames (${[...new Set(fr.map((x) => x.stage))].join("/")}), eye drawn near ${z0.toFixed(2)} -> ${z1.toFixed(2)}, within ${closest === Infinity ? "?" : closest.toFixed(1)} m of the nearest, ${Math.min(...inView)}-${Math.max(...inView)} figures in view, ${gone} frames with a figure in view not drawn, ${buried} with one sunk in the grass (most ${Math.max(0, ...fr.map((x) => x.buried ?? 0))}; the sward drawn ${(Math.min(...fr.map((x) => x.cap ?? 0.058)) * 1000).toFixed(0)}-${(Math.max(...fr.map((x) => x.cap ?? 0.058)) * 1000).toFixed(0)} mu tall; at the old 58 mu sward ${fr.filter((x) => (x.buriedTall ?? 0) > 0).length} frames would have one sunk), ${fr.filter((x) => (x.through ?? 0) > 0).length} with one seen through`,
     );
     if (gone)
-      defect(`${view.name} dolly ${label}: ${gone} of ${fr.length} frames with a figure in view not drawn`);
+      defect(
+        `${view.name} dolly ${label}: ${gone} of ${fr.length} frames with a figure in view not drawn`,
+      );
     if (buried)
-      defect(`${view.name} dolly ${label}: ${buried} of ${fr.length} frames with a figure sunk in the grass`);
+      defect(
+        `${view.name} dolly ${label}: ${buried} of ${fr.length} frames with a figure sunk in the grass`,
+      );
     if (!fr.length) defect(`${view.name} dolly ${label}: no frames read`);
     if (z1 > z0 - 0.05)
       defect(
@@ -1094,13 +1140,16 @@ for (const view of [
     if (standingNow === "stars" && !othersTried && secs() - standingAt > 5) {
       othersTried = true;
       await hold([]);
-      if (await k<boolean>(`!!document.querySelector(".line-layer:not([hidden]) .line-page")`)) await closeTop();
+      if (await k<boolean>(`!!document.querySelector(".line-layer:not([hidden]) .line-page")`))
+        await closeTop();
       await page.waitForTimeout(400);
       await tapText(".line-clock");
       await page.waitForTimeout(600);
       const link = await tapText(".line-page .line-link", /peoples among your stars/);
       await page.waitForTimeout(1500);
-      say(`${secs().toFixed(0)} s: OTHERS page ${link ? "reached" : "NOT reached by its link"}: ${await shownText()}`);
+      say(
+        `${secs().toFixed(0)} s: OTHERS page ${link ? "reached" : "NOT reached by its link"}: ${await shownText()}`,
+      );
       await uiCheck("the peoples among the stars");
       await shot(`stars-others-${Math.round(secs())}`);
       const word =
@@ -1115,7 +1164,8 @@ for (const view of [
       if (await tapText(".line-page .line-others-year:not([disabled])")) {
         for (let i = 0; i < 60; i++) {
           await page.waitForTimeout(500);
-          if (await k<boolean>(`!!document.querySelector(".line-others-year:not([disabled])")`)) break;
+          if (await k<boolean>(`!!document.querySelector(".line-others-year:not([disabled])")`))
+            break;
         }
         say(
           `${secs().toFixed(0)} s: OTHERS a year on; told: ${await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`)}; goals ${JSON.stringify((await state()).goal ?? null).slice(0, 200)}`,
@@ -1137,7 +1187,8 @@ for (const view of [
     }
     if (skip && !s.layer && standingNow && secs() - standingAt > skipEvery) {
       await hold([]);
-      const dn = (await k<string[]>("globalThis.causalis.lineMode.deaths()")).length - standingDeaths;
+      const dn =
+        (await k<string[]>("globalThis.causalis.lineMode.deaths()")).length - standingDeaths;
       say(
         `${secs().toFixed(0)} s: SKIP from ${standingNow} after ${(secs() - standingAt).toFixed(0)} s played there (${dn} deaths there)`,
       );
@@ -1173,7 +1224,9 @@ for (const view of [
       // (A move within a stage starts its minute again.)
       standingAt = secs();
       const told = await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`);
-      say(`${secs().toFixed(0)} s: HAND pressed (${hk.trim()}), ${(secs() - h0).toFixed(1)} s; told: ${told}`);
+      say(
+        `${secs().toFixed(0)} s: HAND pressed (${hk.trim()}), ${(secs() - h0).toFixed(1)} s; told: ${told}`,
+      );
       await shot(`hand-${String(++cards).padStart(2, "0")}-from-${standingNow}`);
       continue;
     }
@@ -1421,10 +1474,43 @@ for (const view of [
         say(`${secs().toFixed(0)} s: BODY ${bodiesPlayed}: ${bk} (${sb!.way})`);
       }
       if (bk && secs() - bodyFrom < 20) await readFoodTold(bk, bodyFrom);
+      // (Another kind keeping with it, as the screen tells it once: the body's friends.)
+      if (!friendSaid) {
+        const tt = await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`);
+        if (/keeps with it too/.test(tt)) {
+          friendSaid = true;
+          say(
+            `${secs().toFixed(0)} s: FRIEND told: ${tt}; the strip: ${await k<string>(`document.querySelector(".line-strip")?.textContent ?? ""`)}`,
+          );
+        }
+      }
+      // (Timed in the page, ten times a second: the tool's own loop is away for seconds at a time, at a dolly or a card.)
+      if (!mealWatch) {
+        mealWatch = true;
+        await k(`(() => {
+          const g = globalThis;
+          g.__meal = null;
+          let last = -1, key = "";
+          setInterval(() => {
+            const s = g.causalis?.lineMode?.state?.();
+            const b = s?.body, ate = s?.beast?.ate ?? -1;
+            if (!b || ate < 0) return;
+            const kk = b.name + "|" + s.gen;
+            if (kk !== key || ate < last) g.__meal = { began: performance.now(), ate: -1 };
+            key = kk;
+            if (g.__meal && g.__meal.ate < 0 && ate > 0) g.__meal.ate = performance.now();
+            last = ate;
+          }, 100);
+          return true;
+        })()`);
+      }
       if (bk && bodyMeal < 0 && bs && bs.ate > 0) {
-        bodyMeal = secs() - bodyFrom;
+        const pm = await k<{ began: number; ate: number } | null>("globalThis.__meal ?? null");
+        bodyMeal = pm && pm.ate >= 0 ? (pm.ate - pm.began) / 1000 : secs() - bodyFrom;
         meals.push(`${bk}: ${bodyMeal.toFixed(1)} s`);
-        say(`${secs().toFixed(0)} s: BODY first meal (${bk}) ${bodyMeal.toFixed(1)} s after it began`);
+        say(
+          `${secs().toFixed(0)} s: BODY first meal (${bk}) ${bodyMeal.toFixed(1)} s after it began`,
+        );
         const ee = await k<Eyes>("globalThis.causalis.lineMode.beastEyes()");
         if (ee?.feed === "swim") await dolly("body in the sea");
       }
@@ -1525,7 +1611,8 @@ for (const view of [
     // (What the checklist and the dare ask, as a player reading them would: up into the light, a smaller cell taken in,
     // basking, a mate; else food.)
     // (A cell grown large with a nucleus lives by taking in smaller cells, as What now? says: specks are little to it.)
-    const big = !!(s as unknown as { traits: { nucleus?: boolean; size: number } | null }).traits?.nucleus &&
+    const big =
+      !!(s as unknown as { traits: { nucleus?: boolean; size: number } | null }).traits?.nucleus &&
       ((s as unknown as { traits: { size: number } }).traits.size ?? 0) >= 6;
     if (f.prey && (open("engulf") || dare === "engulf" || big)) {
       toward(f.prey.dx, f.prey.dy);
@@ -1573,7 +1660,7 @@ for (const view of [
   say(`dares: ${dares.join(" | ")}`);
   say(`stage reached: ${stage}`);
   say(
-    `body food aimed at: ${bodyReached} reached, ${bodyLost} gone to another first (${bodyReached + bodyLost ? Math.round((100 * bodyLost) / (bodyReached + bodyLost)) : 0}% lost)`,
+    `body food aimed at: ${bodyReached} reached, ${bodyLost} eaten down by another first (${bodyReached + bodyLost ? Math.round((100 * bodyLost) / (bodyReached + bodyLost)) : 0}% lost), ${bodyTurned} turned from as its marks moved`,
   );
   say(
     `deaths: ${(await k<string[]>("globalThis.causalis.lineMode.deaths()")).join(" | ") || "none"}`,

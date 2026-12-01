@@ -207,6 +207,11 @@ type SagaData = {
   ruled?: { words: number; kinds: string[]; years: number };
   /** The bands about its band and what it did with them (2026-12-01): a feast or a raid. */
   neighbours?: { people: string; land: string; met: "feast" | "raid" }[];
+  /**
+   * How its bodies lived among others (2026-12-01): the most kept with one at once (its own and other kinds), the beasts
+   * of other kinds that kept with it, the kills brought down. Its way, read from these, carries into its people's band.
+   */
+  way?: { pack: number; friends: number; kills: number };
   /** The words its realm gave the peoples among its stars (2026-12-01): to whom, which, and the year. */
   starMet?: { name: string; did: string; year: number }[];
   /** Where the god's hand moved the line on (2026-11-30): from which stage, to what, and when (its million years ago). */
@@ -325,6 +330,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     /** Of the body: its meals, kills and calls when last looked, where it was born this generation, chased. */
     mealsSeen = 0,
     killsSeen = 0,
+    friendsSeen = 0,
     callsSeen = 0,
     bodyBorn: { x: number; z: number } | null = null,
     bodyChased = false,
@@ -1141,6 +1147,15 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         [
           `You lead a band of your world's people, camped in ${where}. They live their own day: out gathering and hunting, home by dusk, asleep by night.`,
           "Look about with the stick: the ring is where you look. Send the hunters after a beast there, or walk the band on to that ground. Fed well, the band has children.",
+          ...(lineWay() === "together"
+            ? [
+                `✨ What your line carried: its bodies kept together (${saga?.way?.pack ?? 0} at most with one, ${saga?.way?.friends ?? 0} of other kinds), and its people keep together too: a feast for the bands about costs them a day of food, not two.`,
+              ]
+            : lineWay() === "hunters"
+              ? [
+                  `✨ What your line carried: its bodies hunted (${saga?.way?.kills ?? 0} brought down), and its people are hunters too: in a raid each of their grown stands for one and a half.`,
+                ]
+              : []),
           land.sows
             ? "Your land's people sow already: their villages will come."
             : land.grain
@@ -1348,6 +1363,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ["Born to it", `${tribe?.born ?? 0}`],
           ["Its land", band?.info?.land ?? "your land"],
           ["Your line", `the people of ${band?.info?.land ?? "your land"}, who sow`],
+          ...carried("settling"),
         ],
         [
           `The people of ${band?.info?.land ?? "your land"} sow now. Settle your band by its grain: walk it there, raise its homes and reap its first harvest. Then the years go on to meet it, and its first village is founded.`,
@@ -1423,6 +1439,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ["Its people", v.people.toLocaleString("en")],
           ["Homes your band raised", `${band.led?.homesDone().done ?? 0}`],
           ["Its land", band.info.land],
+          ...carried("village"),
         ],
         [
           `Your band settled by its grain, and its people after it: they call their village ${v.name}, in their own tongue.`,
@@ -1504,6 +1521,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ["Ruled by", realm.ruler],
           ["Its lands", `${realm.lands}`],
           ["Its seat", w?.town?.name ?? w?.village?.name ?? band.info.land],
+          ...carried("realm"),
         ],
         [
           `Your band's village grew into a people with a seat of rule: ${realm.name} holds its land.`,
@@ -2158,6 +2176,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             ["Words given", `${ruled.words}, of ${ruled.kinds.length} kinds`],
             ["Its people", now.tally.people.toLocaleString("en")],
             ["Your line", `the people of ${now.name}`],
+            ...carried("stars"),
           ],
           [
             "Your realm is yours to steer: its stars are open to you. Its ships sail when it has a station, habitats, a drive and machines to spare; choose where they go.",
@@ -2270,6 +2289,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     bodyBorn = st ? { x: st.x, z: st.z } : null;
     mealsSeen = st?.ate ?? 0;
     killsSeen = st?.killed ?? 0;
+    friendsSeen = st?.friends ?? 0;
     callsSeen = st?.called ?? 0;
     bodyChased = false;
     calmFor = 0;
@@ -2288,9 +2308,16 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     mealsSeen = st.ate;
     killsSeen = st.killed;
     callsSeen = st.called;
+    // (Its way among others, kept for its people's band: the most with it at once, friends of other kinds, kills.)
+    if (saga) {
+      const w = (saga.way ??= { pack: 0, friends: 0, kills: 0 });
+      w.pack = Math.max(w.pack, st.pack);
+      w.friends += Math.max(0, st.friends - friendsSeen);
+      w.kills += Math.max(0, kills);
+    }
+    friendsSeen = st.friends;
     // (Its pack: the most of its own keeping with it at once.)
-    for (const t of [g.tally, gen?.tally])
-      if (t && st.pack > (t.pack ?? 0)) t.pack = st.pack;
+    for (const t of [g.tally, gen?.tally]) if (t && st.pack > (t.pack ?? 0)) t.pack = st.pack;
     if (st.pack > 0) guide.did("pack");
     for (const t of [g.tally, gen?.tally]) {
       // (A meal: what one press of eat eats, its 4 s at the grass, the leaf, the kill or the water; the hand counts the seconds.)
@@ -2589,6 +2616,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             ["It weighs", `${massText(first.mass)} then, ${massText(next.genome.mass)} now`],
             ["It lives as", `a ${next.way}`],
             ["Your line", `${next.name}, living in your world today`],
+            ...carried("now"),
           ],
           [
             `Your line lives on in your world today: ${next.name}, ${massText(next.genome.mass)}. Your line is kept.`,
@@ -2889,7 +2917,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               : "Rule your realm's years: once you have given its council's word in three ways over three years, its stars are open to you.",
           ),
           ...gs.map((x) => goalFact(x, t)),
-          ...(stars ? [fact("Peoples", L("👋 The peoples among your stars ›", "stars:others"))] : []),
+          ...(stars
+            ? [fact("Peoples", L("👋 The peoples among your stars ›", "stars:others"))]
+            : []),
           ...handKey(),
           more,
         ],
@@ -3623,6 +3653,42 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         `To earn ${(name ?? "your next step").replace(/^The /, "the ")}: ${next.words.replace(/ \(.*\)$/, "")}. ${HINTS[next.id] ?? ""}`.trim(),
     };
   };
+  /**
+   * What a stage carried into the next, for its payoff (2026-12-01, asked: "a clear, earned moment: what you became, what
+   * carried over"): its bodies' way among others, its band's with its neighbours. Empty where nothing carried.
+   */
+  const carried = (
+    into: "now" | "settling" | "village" | "realm" | "stars",
+  ): [string, string][] => {
+    const w = saga?.way,
+      way = lineWay(),
+      met = saga?.neighbours ?? [],
+      feasts = met.filter((n) => n.met === "feast").length,
+      raids = met.filter((n) => n.met === "raid").length,
+      out: [string, string][] = [];
+    if (into === "now" && w && (w.pack || w.friends || w.kills))
+      out.push([
+        "✨ Carried into its people",
+        way === "together"
+          ? `its bodies kept together (${w.pack} at most with one, ${w.friends} of other kinds): its people's feasts will cost less`
+          : way === "hunters"
+            ? `its bodies hunted (${w.kills} brought down): its people's raids will be stronger`
+            : `${w.pack} at most kept with one, ${w.friends} of other kinds, ${w.kills} brought down: no way yet, to carry`,
+      ]);
+    if ((into === "settling" || into === "village") && (feasts || raids))
+      out.push([
+        "✨ Carried",
+        `its band ${feasts ? `feasted ${feasts}` : ""}${feasts && raids ? " and " : ""}${raids ? `raided ${raids}` : ""} of the bands about: ${feasts >= raids ? "friends who share in lean days" : "foes who raid by night"}`,
+      ]);
+    if ((into === "realm" || into === "stars") && feasts !== raids)
+      out.push([
+        "✨ Its people's way",
+        feasts > raids
+          ? "court and gifts, as its band feasted: its council's word to court is marked, and gifts and pacts among the stars"
+          : "war, as its band raided: its council's word of war is marked, and war among the stars",
+      ]);
+    return out;
+  };
   // —— The peoples among its stars (2026-12-01): the realms that hold stars in its reach, met by the ruler's own words ——
   // (Each a realm of the world whose colony or ship holds a star the line's realm could sail for (host/line-story.ts
   // holderRef). Greeted by an embassy, sent a gift, sworn to by a pact, or fought: the same commands the god game's ruler
@@ -3785,6 +3851,27 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         ),
       );
     const NOT_MET = "No border or road lies between you: no one could reach them.";
+    // (How the line played marks its people's way here: a line that kept together and a band that feasted, gifts and
+    // pacts; a line that hunted and a band that raided, war.)
+    const nb = saga?.neighbours ?? [],
+      feasts = nb.filter((n) => n.met === "feast").length,
+      raids = nb.filter((n) => n.met === "raid").length,
+      way =
+        feasts > raids || (feasts === raids && lineWay() === "together")
+          ? "peace"
+          : raids > feasts || lineWay() === "hunters"
+            ? "arms"
+            : null,
+      mark = (text: string, of: "peace" | "arms") => (way === of ? `✨ ${text}` : text);
+    if (way)
+      parts.push(
+        fact(
+          "Your people's way",
+          way === "peace"
+            ? "✨ gifts and pacts, as its band feasted its neighbours or its bodies kept together"
+            : "✨ war, as its band raided its neighbours or its bodies hunted",
+        ),
+      );
     for (const o of peoples) {
       const race =
         o.lacks === null
@@ -3816,13 +3903,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         key("👋 Greet", "line-other-greet", !!greet?.can, greet?.words ?? NOT_MET, () =>
           toOther(o, "greet", "reign.envoy", { to: o.ref, errand: "embassy" }),
         ),
-        key("🎁 Gift", "line-other-gift", !!gift?.can, gift?.words ?? NOT_MET, () =>
+        key(mark("🎁 Gift", "peace"), "line-other-gift", !!gift?.can, gift?.words ?? NOT_MET, () =>
           toOther(o, "gift", "reign.envoy", { to: o.ref, errand: "gift" }),
         ),
-        key("🤝 Ally", "line-other-ally", !!pact?.can, pact?.words ?? NOT_MET, () =>
+        key(mark("🤝 Ally", "peace"), "line-other-ally", !!pact?.can, pact?.words ?? NOT_MET, () =>
           toOther(o, "ally", "reign.envoy", { to: o.ref, errand: "pact" }),
         ),
-        key("⚔️ Fight", "line-other-fight", fightCan, fightWhy, () =>
+        key(mark("⚔️ Fight", "arms"), "line-other-fight", fightCan, fightWhy, () =>
           toOther(o, "fight", "reign.war", { against: o.ref }),
         ),
       );
@@ -3873,8 +3960,21 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     neighbourDay = -1,
     /** Whether the bands about it have been asked of the world (none near: its goal of meeting one is counted met). */
     neighboursAsked = false;
-  const FEAST_COST = 2,
-    FEAST_NEED = 3;
+  /**
+   * The line's way among others, read from how its bodies lived (saga.way): "together" where they kept a pack of two or
+   * more or befriended other kinds, more than they hunted; "hunters" where they brought down two or more, more than they
+   * kept together; null where neither.
+   */
+  const lineWay = (): "together" | "hunters" | null => {
+    const w = saga?.way;
+    if (!w) return null;
+    const together = w.pack + w.friends;
+    if (w.kills >= 2 && w.kills > together) return "hunters";
+    if (together >= 2) return "together";
+    return null;
+  };
+  const feastCost = () => (lineWay() === "together" ? 1 : 2),
+    feastNeed = () => feastCost() + 1;
   const askNeighbours = async () => {
     neighbours = [];
     neighboursAsked = false;
@@ -3909,16 +4009,18 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     const n = neighbours[i],
       b = band?.band;
     if (!n || !b || n.met) return;
-    if (b.food < FEAST_NEED) {
-      hud.say(`Too little food to feast them: ${FEAST_NEED} days of it first`, false);
+    if (b.food < feastNeed()) {
+      hud.say(`Too little food to feast them: ${feastNeed()} days of it first`, false);
       return;
     }
-    b.food -= FEAST_COST;
+    b.food -= feastCost();
     n.met = "feast";
     keepMet();
     noises.play("grow");
     hud.pop();
-    hud.say(`🍖 Your band feasts with the ${n.people}: friends now, they share their meat when you run low`);
+    hud.say(
+      `🍖 Your band feasts with the ${n.people}: friends now, they share their meat when you run low`,
+    );
     guide.did("neighbours");
     pages.redraw();
   };
@@ -3926,14 +4028,16 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     const n = neighbours[i],
       b = band?.band;
     if (!n || !b || n.met) return;
-    const ours = bandGrown(),
+    const ours = bandGrown() * (lineWay() === "hunters" ? 1.5 : 1),
       theirs = Math.max(1, Math.round(n.size * 0.6));
     n.met = "raid";
     if (ours > theirs) {
       const took = Math.min(4, Math.max(1, n.size * 0.3));
       b.food += took;
       noises.play("pop");
-      hud.say(`⚔️ Your band raids the ${n.people}: ${took.toFixed(1)} days of their food taken. Foes now: watch by night`);
+      hud.say(
+        `⚔️ Your band raids the ${n.people}: ${took.toFixed(1)} days of their food taken. Foes now: watch by night`,
+      );
     } else {
       // (Outnumbered: one of its grown does not come home.)
       const fell = [...b.people].reverse().find((p) => p.kin === "grown");
@@ -3954,10 +4058,16 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       if (n.met === "feast" && b.food < 1) {
         b.food += 1.5;
         hud.say(`The ${n.people}, your friends, share their meat: 1.5 days of food`);
-      } else if (n.met === "raid" && lineDraw(saga?.digest ?? "", sagaId, 1300 + b.day, i, 0) < 0.2) {
+      } else if (
+        n.met === "raid" &&
+        lineDraw(saga?.digest ?? "", sagaId, 1300 + b.day, i, 0) < 0.2
+      ) {
         const lost = Math.min(b.food, 1.5);
         b.food -= lost;
-        hud.say(`The ${n.people} raided your camp in the night: ${lost.toFixed(1)} days of food gone`, false);
+        hud.say(
+          `The ${n.people} raided your camp in the night: ${lost.toFixed(1)} days of food gone`,
+          false,
+        );
       }
     });
   };
@@ -3967,9 +4077,22 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       ours = bandGrown(),
       parts: HTMLElement[] = [
         para(
-          `The bands camped about yours, as your world camps them. A feast (${FEAST_COST} days of your food) makes them friends, who share their meat when you run low. A raid takes their food if your grown outnumber theirs, else one of yours falls; they are foes after, and raid back by night now and then.`,
+          `The bands camped about yours, as your world camps them. A feast (${feastCost()} ${feastCost() === 1 ? "day" : "days"} of your food) makes them friends, who share their meat when you run low. A raid takes their food if your grown outnumber theirs, else one of yours falls; they are foes after, and raid back by night now and then.`,
         ),
-        fact("Your band", `${b?.people.length ?? 0} people, ${ours} grown; ${(b?.food ?? 0).toFixed(1)} days of food`),
+        fact(
+          "Your band",
+          `${b?.people.length ?? 0} people, ${ours} grown; ${(b?.food ?? 0).toFixed(1)} days of food`,
+        ),
+        ...(lineWay()
+          ? [
+              fact(
+                "Your line's way",
+                lineWay() === "together"
+                  ? "its bodies kept together: feasts cost a day of food"
+                  : "its bodies hunted: in a raid each grown stands for one and a half",
+              ),
+            ]
+          : []),
       ];
     if (!neighbours.length) parts.push(para("No other band camps near yours now."));
     neighbours.forEach((n, i) => {
@@ -3982,11 +4105,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       if (!n.met) {
         const row = el("div", "line-card-row");
         const f = el("button", "line-card-go line-feast", "🍖 Feast with them");
-        f.disabled = (b?.food ?? 0) < FEAST_NEED;
-        f.title = f.disabled ? `${FEAST_NEED} days of food first` : `Spend ${FEAST_COST} days of food: friends`;
+        f.disabled = (b?.food ?? 0) < feastNeed();
+        f.title = f.disabled
+          ? `${feastNeed()} days of food first`
+          : `Spend ${feastCost()} of food: friends`;
         f.onclick = () => feast(i);
         const r = el("button", "line-card-other line-raid", "⚔️ Raid their camp");
-        r.title = `Your ${ours} grown against some ${Math.max(1, Math.round(n.size * 0.6))} of theirs`;
+        r.title = `Your ${ours} grown${lineWay() === "hunters" ? " (hunters: each stands for one and a half)" : ""} against some ${Math.max(1, Math.round(n.size * 0.6))} of theirs`;
         r.onclick = () => raid(i);
         row.append(f, r);
         parts.push(row);
@@ -4050,9 +4175,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   const fittest = (list: readonly LineBody[], land: boolean): number => {
     const ok = list.map((b, i) => ({ b, i })).filter((x) => !land || !isSea(x.b.way)),
       pool = ok.length ? ok : list.map((b, i) => ({ b, i }));
-    return pool.sort(
-      (a, c) => (c.b.better ?? c.b.fit) - (a.b.better ?? a.b.fit) || a.i - c.i,
-    )[0]!.i;
+    return pool.sort((a, c) => (c.b.better ?? c.b.fit) - (a.b.better ?? a.b.fit) || a.i - c.i)[0]!
+      .i;
   };
   /** The line moved on one stage by the god's hand; false where it could not be (and why is shown). */
   /** `age`: from a body, on to its next age only, not past them all to now. */
@@ -4117,7 +4241,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         if (!list.length) {
           offered = null;
           layer(null);
-          hud.say("The god's hand found no young of your line to carry on: play this age on", false);
+          hud.say(
+            "The god's hand found no young of your line to carry on: play this age on",
+            false,
+          );
           return false;
         }
         const ch = chaptersNow()[g.step],
@@ -4131,7 +4258,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         }
         if (!living) return false;
         handFed();
-        handSaid(at, `bred on to ${ch?.name.replace(/^The /, "the ") ?? "its next age"}: ${saga.body?.name}`);
+        handSaid(
+          at,
+          `bred on to ${ch?.name.replace(/^The /, "the ") ?? "its next age"}: ${saga.body?.name}`,
+        );
         return true;
       }
       if (at === "now") {
@@ -4488,7 +4618,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           await openStory(back.at);
         } else {
           await begin(resumable, from);
-          if (!guide.welcomed) layer(guide.welcome(() => {}, () => startPicker(from)));
+          if (!guide.welcomed)
+            layer(
+              guide.welcome(
+                () => {},
+                () => startPicker(from),
+              ),
+            );
           else if (resumable)
             layer(
               card(
@@ -4624,6 +4760,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       },
       /** What the beast held sees about it (a play tool's eyes, tools/line-play.ts). */
       beastEyes: () => beast?.eyes() ?? null,
+      /** The grass where a patch of the meadow lies (m), for the look tools: eaten down, or standing. */
+      beastGrass: (x: number, z: number) => beast?.grassAt(x, z) ?? null,
       /** Its food as the screen shows it: the nearest marked (where on the screen, whether on it), and the spots marked. */
       beastFood: () =>
         beast
@@ -4985,7 +5123,8 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       "Steer it with the stick; its buttons are what its way of life can do: eat, bolt, court, call, spring on prey. Each is greyed out until it can, and says why.",
       "It walks as you push the stick. Drag your thumb far past the stick's ring (or hold Shift with the keys) and it runs: as fast as it can go, at three times the food walking costs. Run to chase or flee, and walk to get about.",
       "Eat until you are well fed, then court one of your kind near you: young are born, and you choose which your line goes on in.",
-      "📣 Call your own and those that hear it come, and up to four keep with you as your pack: they walk after you. A hunter singles out one alone, not one among many eyes. One taken, or strayed far, is lost to the pack. Your pack shows beside your name.",
+      "📣 Call your own and those that hear it come, and up to four keep with you as your pack: they walk after you. Beasts of other kinds near you that neither hunt you nor are hunted by you may keep with you too, for the eyes. A hunter singles out one alone, not one among many eyes. One taken, or strayed far, is lost to the pack. Your pack shows beside your name.",
+      "How your bodies live among others carries into your people's band: a line that kept together makes a people whose feasts cost less; a line that hunted makes a people whose raids are stronger.",
     ],
   ],
   "help:makeso": [
@@ -5010,6 +5149,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       "Other bands of your world's people camp about yours: the other camps of its land, and the nearest of the lands beside it, each as many as the world camps there.",
       "🍖 Feast with one: it costs two days of your band's food (three needed to give it), and they are your friends: when your band is down to its last day of food, they share their meat.",
       "⚔️ Raid one: where your grown outnumber the grown of theirs that would stand against you, your band takes some of their food; where they are too many, one of yours falls. Either way they are your foes, and now and then raid your camp by night for food.",
+      "What your line's bodies were carries over: a line that kept together (a pack, friends of other kinds) feasts for one day of food, not two; a line that hunted (two kills or more) raids with each grown standing for one and a half. The neighbours' page says which.",
       "What your band did with its neighbours is kept in your line's story.",
     ],
   ],

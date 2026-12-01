@@ -733,7 +733,11 @@ export function bandOf(
  * The bands camped about a led band's (2026-12-01, the band's neighbours): the other camps of its land, then the first camp
  * of each land beside it, as the world camps them (host/land.ts landCamps); four at most.
  */
-export function neighboursOf(world: World, cell: number, id: number): { cell: number; id: number }[] {
+export function neighboursOf(
+  world: World,
+  cell: number,
+  id: number,
+): { cell: number; id: number }[] {
   const g = homePlanet(world).generated,
     out: { cell: number; id: number }[] = [];
   for (const c of landCamps(world, cell)) if (c.id !== id) out.push({ cell, id: c.id });

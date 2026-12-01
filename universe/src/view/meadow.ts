@@ -201,6 +201,11 @@ export type MeadowHand = {
   pack: number[];
   /** The most of its pack with it at once, under this hand. */
   packMost: number;
+  /**
+   * Of other kinds, those that answered its call and kept with it (2026-12-01): beasts of the meadow that neither hunt it
+   * nor are hunted by it keep together for the eyes many bring, as mixed herds do. How many, under this hand.
+   */
+  friends: number;
   ended: "" | "taken" | "starved" | "old";
   by: string | null;
 };
@@ -1140,6 +1145,29 @@ function packAbout(s: MeadowState, o: Beast, byId: ReadonlyMap<number, Beast>): 
 }
 
 /** Of its own kind within its call (not it). */
+/**
+ * Of other kinds, the grown within half a call that neither hunt it nor are hunted by it, nor swim where it walks: those
+ * that may keep with it as friends (many eyes), the nearest first.
+ */
+function friendsNear(s: MeadowState, b: Beast): Beast[] {
+  const k = s.kinds[b.kind]!;
+  return s.beasts
+    .filter((o) => {
+      if (o === b || o.kind === b.kind || o.doing === "coming") return false;
+      const ok = s.kinds[o.kind]!;
+      return (
+        o.age > ok.grown &&
+        (ok.feed === "swim") === (k.feed === "swim") &&
+        !prey(k, ok) &&
+        !prey(ok, k) &&
+        Math.hypot(o.x - b.x, o.z - b.z) < CALLED * 0.5
+      );
+    })
+    .sort(
+      (a, c) => Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z) || a.id - c.id,
+    );
+}
+
 function ownNear(s: MeadowState, b: Beast): Beast[] {
   return s.beasts.filter(
     (o) =>
@@ -1252,15 +1280,29 @@ function handStep(
     h.called += own.length;
     const joined = own
       .filter((o) => !h.pack.includes(o.id))
-      .sort((a, c) => Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z) || a.id - c.id)
+      .sort(
+        (a, c) =>
+          Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z) || a.id - c.id,
+      )
       .slice(0, Math.max(0, PACK_MOST - h.pack.length));
     for (const o of joined) h.pack.push(o.id);
+    // (And of other kinds that neither hunt it nor are hunted by it, the nearest keep with it too, where there is room.)
+    const friends = friendsNear(s, b)
+      .filter((o) => !h.pack.includes(o.id))
+      .slice(0, Math.max(0, PACK_MOST - h.pack.length));
+    for (const o of friends) {
+      h.pack.push(o.id);
+      o.heading = Math.atan2(b.x - o.x, b.z - o.z);
+      o.think = 4;
+    }
+    h.friends += friends.length;
     h.packMost = Math.max(h.packMost, h.pack.length);
+    const named = friends[0] ? s.kinds[friends[0].kind]!.name : "";
     told(
-      own.length
-        ? `It calls: ${own.length} of its own come${h.pack.length ? `, ${h.pack.length} keep with it` : ""}`
-        : "None of its kind near to hear it",
-      own.length > 0,
+      own.length || friends.length
+        ? `It calls: ${own.length ? `${own.length} of its own come` : "none of its own near"}${friends.length ? `; ${friends.length === 1 ? `a ${named}` : `${friends.length} of other kinds`} keeps with it too, for the eyes` : ""}${h.pack.length ? ` (${h.pack.length} with it)` : ""}`
+        : "None near to hear it, of its kind or any that would keep with it",
+      own.length + friends.length > 0,
     );
   }
   const push = Math.min(1, Math.hypot(h.mx, h.mz));
@@ -1330,6 +1372,10 @@ function handStep(
  * browser's, a great beast's), the kills (a hunter's, a carrion-eater's), and what a hunter could spring on (`prey`).
  * None for a swimmer: its food is the water's, all about it. Pure.
  */
+/** How near (m) one eating the same must be to a patch to count as at it, and how far a walk each is worth to avoid. */
+const RIVAL_NEAR = 6,
+  RIVAL_COST = 8;
+
 export function heldFood(m: MeadowState): { x: number; z: number; prey: boolean; d: number }[] {
   const held = meadowHeld(m);
   if (!held) return [];
@@ -1340,14 +1386,21 @@ export function heldFood(m: MeadowState): { x: number; z: number; prey: boolean;
   const feed = k.feed;
   if (feed === "graze" || feed === "peck" || feed === "great") {
     const cols = Math.round(MEADOW_W / 5),
-      cells: { x: number; z: number; v: number }[] = [];
+      cells: { x: number; z: number; v: number }[] = [],
+      // (Others eating the same, as it sees them: grass they stand in is grass they will have eaten by the time it comes.
+      // Of the grass it went for, two in five were gone to another first, 2026-12-01, the play tool.)
+      rivals = m.beasts.filter(
+        (o) => o !== b && o.doing !== "coming" && m.kinds[o.kind]!.feed === feed,
+      );
     for (let i = 0; i < m.grass.length; i++) {
       const g = m.grass[i]!;
       if (g < 0.3) continue;
       const x = -MEADOW_W / 2 + ((i % cols) + 0.5) * 5,
         z = -MEADOW_H / 2 + (Math.floor(i / cols) + 0.5) * 5,
         d = Math.hypot(x - b.x, z - b.z);
-      cells.push({ x, z, v: g * 30 - d });
+      let at = 0;
+      for (const o of rivals) if (Math.hypot(o.x - x, o.z - z) < RIVAL_NEAR) at++;
+      cells.push({ x, z, v: g * 30 - d - RIVAL_COST * at });
     }
     for (const c of cells.sort((a, c) => c.v - a.v).slice(0, 6)) add(c.x, c.z);
   }
@@ -1403,6 +1456,7 @@ export function holdMeadow(s: MeadowState, id: number): MeadowHand | null {
     called: 0,
     pack: [],
     packMost: 0,
+    friends: 0,
     ended: "",
     by: null,
   };
@@ -1481,13 +1535,17 @@ export function meadowOffers(
       };
     }
     if (act === "call") {
-      const n = ownNear(s, b).length;
+      const n = ownNear(s, b).length,
+        f = friendsNear(s, b).length;
       return {
         act,
         icon: "📣",
         label: "Call",
-        can: n > 0,
-        words: n ? `Call its own about it (${n} near)` : "None of its kind near to hear it",
+        can: n + f > 0,
+        words:
+          n + f
+            ? `Call its own about it (${n} near)${f ? `, and ${f} of other kinds that would keep with it` : ""}`
+            : "None of its kind near to hear it, nor any that would keep with it",
       };
     }
     return {
