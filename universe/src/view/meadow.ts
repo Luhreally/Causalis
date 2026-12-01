@@ -1127,6 +1127,8 @@ function courtNot(
 
 /** The most of its own a held beast keeps as its pack; how near they keep to it (m), and how far one strays and is lost. */
 const PACK_MOST = 4,
+  /** Of other kinds, the most that keep with it beside its own (its own fill the pack first: those come apart). */
+  FRIENDS_MOST = 2,
   PACK_KEEP = 5,
   PACK_LOST = 45;
 /** How near (m) its pack must be to count as many eyes about one. */
@@ -1278,18 +1280,23 @@ function handStep(
         o.doing = "walking";
     }
     h.called += own.length;
+    const kindIn = (same: boolean) =>
+      h.pack.filter((id) => {
+        const o = s.beasts.find((x) => x.id === id);
+        return !!o && (o.kind === b.kind) === same;
+      }).length;
     const joined = own
       .filter((o) => !h.pack.includes(o.id))
       .sort(
         (a, c) =>
           Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z) || a.id - c.id,
       )
-      .slice(0, Math.max(0, PACK_MOST - h.pack.length));
+      .slice(0, Math.max(0, PACK_MOST - kindIn(true)));
     for (const o of joined) h.pack.push(o.id);
-    // (And of other kinds that neither hunt it nor are hunted by it, the nearest keep with it too, where there is room.)
+    // (And of other kinds that neither hunt it nor are hunted by it, the nearest keep with it too, beside its own.)
     const friends = friendsNear(s, b)
       .filter((o) => !h.pack.includes(o.id))
-      .slice(0, Math.max(0, PACK_MOST - h.pack.length));
+      .slice(0, Math.max(0, FRIENDS_MOST - kindIn(false)));
     for (const o of friends) {
       h.pack.push(o.id);
       o.heading = Math.atan2(b.x - o.x, b.z - o.z);
