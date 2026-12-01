@@ -10,10 +10,10 @@ body.placing > .sound-button {
   display: none !important;
 }
 #hud > .place-hud {
-  --place-top: calc(env(safe-area-inset-top, 0px) + 6px);
-  --place-l: calc(env(safe-area-inset-left, 0px) + 8px);
-  --place-r: calc(env(safe-area-inset-right, 0px) + 8px);
-  --place-b: calc(env(safe-area-inset-bottom, 0px) + 6px);
+  --place-top: calc(var(--safe-top) + 6px);
+  --place-l: calc(var(--safe-left) + 8px);
+  --place-r: calc(var(--safe-right) + 8px);
+  --place-b: calc(var(--safe-bottom) + 6px);
   --place-red: #ff6a4d;
   --place-amber: #ffc94a;
   --place-grey: #a9bbe2;
@@ -298,7 +298,7 @@ body.placing > .sound-button {
 .place-sheet {
   bottom: calc(var(--place-b) + 62px);
   /* (Never up to the alert column, whose six keys end some 340 px down.) */
-  max-height: min(52vh, 520px, calc(100vh - 420px));
+  max-height: min(52vh, 520px, calc(100dvh - 420px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -567,7 +567,7 @@ body.placing .page-window {
   .place-alerts {
     top: calc(var(--place-top) + 60px);
     width: 270px;
-    max-height: calc(100vh - 80px);
+    max-height: calc(100dvh - 80px);
     overflow-y: auto;
   }
   .place-alert-row {

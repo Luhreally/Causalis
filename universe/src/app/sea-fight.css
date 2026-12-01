@@ -23,5 +23,5 @@
   display: none !important;
 }
 body.sea-filming .sound-button.free {
-  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  top: calc(var(--safe-top) + 8px);
 }

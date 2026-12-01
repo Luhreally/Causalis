@@ -129,7 +129,7 @@ body.godpalette .reign-hud :is(.reign-tray, .reign-sheet, .reign-told, .reign-wi
 }
 .reign-sheet,
 .reign-window {
-  max-height: calc(100vh - 330px);
+  max-height: calc(100dvh - 330px);
   background: rgba(10, 20, 40, 0.97);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -278,8 +278,8 @@ body.godpalette .reign-hud :is(.reign-tray, .reign-sheet, .reign-told, .reign-wi
 @media (min-width: 641px) and (min-height: 521px) {
   .reign-hud > :is(.reign-sheet, .reign-window) {
     box-sizing: border-box;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 86px);
-    max-height: calc(100dvh - var(--bar-bottom, 330px) - 98px - env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--safe-bottom) + 86px);
+    max-height: calc(100dvh - var(--bar-bottom, 330px) - 98px - var(--safe-bottom));
   }
   .reign-hud:has(> :is(.reign-sheet, .reign-window):not([hidden])) > .reign-told {
     visibility: hidden;

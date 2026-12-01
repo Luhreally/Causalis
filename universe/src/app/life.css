@@ -29,7 +29,7 @@ body.living #hud > *:not(.life-hud):not(.page-window):not(.panel.page-panel):not
 }
 .life-strip {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  top: calc(var(--safe-top) + 6px);
   left: 6px;
   right: 6px;
   padding: 6px 8px;
@@ -143,7 +143,7 @@ body.living #hud > *:not(.life-hud):not(.page-window):not(.panel.page-panel):not
   position: absolute;
   left: 8px;
   right: 8px;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 92px);
+  bottom: calc(var(--safe-bottom) + 92px);
   padding: 4px 8px;
   border-radius: 6px;
   font-size: 13px;
@@ -159,12 +159,12 @@ body.paging .life-tray {
 /* (Their book, or a choice that waits on them, stands just above the tray, however tall the tray is,
    so the tray's buttons stay to hand while it is open.) */
 .life-hud > :is(.life-book, .life-window) {
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px + var(--tray-h, 74px));
+  bottom: calc(var(--safe-bottom) + 12px + var(--tray-h, 74px));
 }
 @media (max-width: 640px), (max-height: 520px) {
   /* (The day's line waits under it. A reign's the same.) */
   .reign-hud > :is(.reign-sheet, .reign-window) {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 86px);
+    bottom: calc(var(--safe-bottom) + 86px);
   }
   .life-hud:has(> :is(.life-book, .life-window):not([hidden])) > .life-told,
   .reign-hud:has(> :is(.reign-sheet, .reign-window):not([hidden])) > .reign-told {
@@ -172,7 +172,7 @@ body.paging .life-tray {
   }
   /* (A reign's strip is the taller, its readings under the name: the sheet's head stays under it.) */
   .reign-hud > :is(.reign-sheet, .reign-window) {
-    max-height: calc(100dvh - 416px - env(safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 416px - var(--safe-bottom));
   }
   /* (The day's clock takes what the paces leave of their line, over two lines if it must, so the
      last of them is never pushed off the screen's edge.) */
@@ -187,7 +187,7 @@ body.paging .life-tray {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 6px);
+  bottom: calc(var(--safe-bottom) + 6px);
   display: flex;
   gap: 6px;
   padding: 0 6px;
@@ -233,7 +233,7 @@ body.living-walk #hud .possess-live {
   position: absolute;
   left: 8px;
   right: 8px;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 132px);
+  bottom: calc(var(--safe-bottom) + 132px);
   padding: 6px;
   border-radius: 8px;
   background: rgba(10, 20, 40, 0.85);
@@ -266,7 +266,7 @@ body.living-walk #hud .possess-live {
   position: absolute;
   left: 8px;
   right: 8px;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  bottom: calc(var(--safe-bottom) + 8px);
   max-height: 56vh;
   overflow-y: auto;
   z-index: 28;
@@ -294,9 +294,9 @@ body.living-walk #hud .possess-live {
 }
 .possess-live {
   position: absolute;
-  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  right: calc(var(--safe-right) + 8px);
   /* (Under the paces and the sprint, which stand above it on the right.) */
-  top: calc(env(safe-area-inset-top, 0px) + 152px);
+  top: calc(var(--safe-top) + 152px);
   min-height: 44px;
 }
 #hud .town-live {

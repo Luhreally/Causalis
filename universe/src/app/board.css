@@ -88,8 +88,10 @@
   text-align: left;
   cursor: pointer;
 }
-.price-board button.board-row:hover {
-  background: linear-gradient(180deg, #38362f 0%, #272520 100%);
+@media (hover: hover) {
+  .price-board button.board-row:hover {
+    background: linear-gradient(180deg, #38362f 0%, #272520 100%);
+  }
 }
 .price-board button.board-row.board-way {
   grid-template-columns: 26px minmax(0, 1fr);

@@ -231,7 +231,7 @@ body.paging #hud > .people-bar,
   }
   .people-row {
     flex-direction: column;
-    max-height: calc(100vh - var(--bar-bottom, 72px) - 100px);
+    max-height: calc(100dvh - var(--bar-bottom, 72px) - 100px);
     overflow: hidden auto;
     touch-action: pan-y;
   }

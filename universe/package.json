@@ -19,6 +19,7 @@
     "oracle": "node tools/oracle.ts",
     "app-check": "node tools/app-check.ts",
     "stability-check": "node tools/stability-check.ts",
+    "touch-look": "node tools/touch-look.ts",
     "gore-check": "node tools/gore-check.ts",
     "warfare-check": "node tools/warfare-check.ts",
     "body-check": "node tools/body-check.ts",

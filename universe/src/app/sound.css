@@ -12,7 +12,6 @@
   padding: 0;
   font-size: 1.2rem;
   line-height: 1;
-  touch-action: manipulation;
 }
 .sound-button[hidden] {
   display: none !important;
@@ -36,11 +35,11 @@
 .sound-button.free {
   position: fixed;
   z-index: 70;
-  right: calc(env(safe-area-inset-right, 0px) + 8px);
-  top: calc(env(safe-area-inset-top, 0px) + 206px);
+  right: calc(var(--safe-right) + 8px);
+  top: calc(var(--safe-top) + 206px);
 }
 .sound-button.free.on-title {
-  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  top: calc(var(--safe-top) + 8px);
 }
 /* (Where a sheet has put the corner's rail away and the scale's bar stays: just under the bar at
    the rail's edge, however many lines the bar takes, and never over the bar itself.) */
@@ -49,7 +48,7 @@ body:not(.filming):not(.fleet-filming):not(.living):not(.placing):not(.possessin
   )
   .sound-button.free:not(.on-title) {
   top: calc(var(--bar-bottom, 198px) + 8px);
-  right: calc(env(safe-area-inset-right, 0px) + 6px);
+  right: calc(var(--safe-right) + 6px);
 }
 body.paging .sound-button.free,
 body:has(.event-window:not([hidden])) .sound-button.free,

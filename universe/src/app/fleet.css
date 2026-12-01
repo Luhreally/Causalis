@@ -21,12 +21,12 @@ body.paging .fleet-film {
   display: none !important;
 }
 .fleet-film .film-words {
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
+  bottom: calc(var(--safe-bottom) + 74px);
 }
 .fleet-left {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 54px);
-  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  top: calc(var(--safe-top) + 54px);
+  left: calc(var(--safe-left) + 12px);
   padding: 3px 10px;
   border-radius: 4px;
   background: rgba(6, 18, 10, 0.8);
@@ -35,9 +35,9 @@ body.paging .fleet-film {
 }
 .fleet-tally {
   position: absolute;
-  left: calc(env(safe-area-inset-left, 0px) + 12px);
-  right: calc(env(safe-area-inset-right, 0px) + 12px);
-  top: calc(env(safe-area-inset-top, 0px) + 88px);
+  left: calc(var(--safe-left) + 12px);
+  right: calc(var(--safe-right) + 12px);
+  top: calc(var(--safe-top) + 88px);
   color: #c8d4f0;
   font-size: 12px;
   line-height: 1.25;
@@ -45,9 +45,9 @@ body.paging .fleet-film {
 }
 .fleet-bar {
   position: absolute;
-  left: calc(env(safe-area-inset-left, 0px) + 12px);
-  right: calc(env(safe-area-inset-right, 0px) + 12px);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+  left: calc(var(--safe-left) + 12px);
+  right: calc(var(--safe-right) + 12px);
+  bottom: calc(var(--safe-bottom) + 14px);
   display: flex;
   gap: 8px;
   align-items: center;
@@ -62,7 +62,6 @@ body.paging .fleet-film {
   font-size: 16px;
   color: #16264e;
   background: linear-gradient(180deg, #f4f7ff 0%, #c9d6f2 48%, #a9bbe4 52%, #d8e3fb 100%);
-  touch-action: manipulation;
 }
 .fleet-course {
   flex: 1;
@@ -83,8 +82,8 @@ body.paging .fleet-film {
 }
 .fleet-acts {
   position: absolute;
-  left: calc(env(safe-area-inset-left, 0px) + 12px);
-  top: calc(env(safe-area-inset-top, 0px) + 132px);
+  left: calc(var(--safe-left) + 12px);
+  top: calc(var(--safe-top) + 132px);
   display: flex;
   gap: 6px;
   pointer-events: auto;

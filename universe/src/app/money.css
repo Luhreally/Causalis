@@ -1,8 +1,8 @@
 /* A town's money (Lives L6): a legend and nothing else, clear of a thumb's way, gone when a page is up. */
 #hud > .money-legend {
   position: absolute;
-  left: calc(env(safe-area-inset-left, 0px) + 8px);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 92px);
+  left: calc(var(--safe-left) + 8px);
+  bottom: calc(var(--safe-bottom) + 92px);
   z-index: 12;
   width: min(250px, calc(100vw - 16px));
   padding: 8px 10px;
@@ -20,12 +20,12 @@
    side the tabs stand beside the cards, and 92px clears them.) */
 @media (max-width: 640px) {
   #hud > .money-legend {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 124px);
+    bottom: calc(var(--safe-bottom) + 124px);
   }
 }
 @media (min-width: 641px) and (min-height: 521px) {
   #hud > .money-legend {
-    left: calc(env(safe-area-inset-left, 0px) + 188px);
+    left: calc(var(--safe-left) + 188px);
   }
 }
 #hud > .money-legend[hidden] {

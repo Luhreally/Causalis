@@ -13080,6 +13080,44 @@ function gameSurface(): void {
   // (Safari's own pinch of the page.)
   for (const type of ["gesturestart", "gesturechange"])
     addEventListener(type, (e) => e.preventDefault(), { passive: false });
+  /** Whether `t` is a field typed in, or within one. */
+  const inField = (t: Element | null) => !!t?.closest("input, textarea, select, [contenteditable]");
+  // A touch on the world is the game's alone. On a phone, a second tap held (a double tap, the finger left down) or a
+  // long hold is Safari's own text selection: its magnifier came up over the world and took hold of the nearest words
+  // of the HUD, though nothing there may be selected; and a drag begun at the screen's left edge was Safari's "back",
+  // out of the world to the title. The scenes read pointers, which a touch refused here still sends; what it no longer
+  // sends is the mouse and click made up after it, which no scene listens for. (A field being typed in is left, as a
+  // press outside one leaves it, so the keyboard goes down.)
+  addEventListener(
+    "touchstart",
+    (e) => {
+      const t = e.target;
+      if (!(t instanceof HTMLCanvasElement) || t.closest("#hud") || !e.cancelable) return;
+      e.preventDefault();
+      if (inField(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    },
+    { passive: false, capture: true },
+  );
+  // (And nothing but a field's own words is ever selected, by a finger or a mouse dragged across the HUD.)
+  addEventListener("selectstart", (e) => {
+    const t = e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement;
+    if (!inField(t ?? null)) e.preventDefault();
+  });
+  // The page is never left pushed off its place. With a keyboard up, a phone slides the whole page to bring the field
+  // into sight, and when the keyboard goes down may leave it there: a strip of nothing at the foot, every button a
+  // little off from where it is drawn. Brought back whenever it is found moved with no field in hand, and as a field is
+  // left.
+  const settle = () => {
+    if (inField(document.activeElement)) return;
+    if (scrollX || scrollY) scrollTo(0, 0);
+    const page = document.scrollingElement;
+    if (page && (page.scrollTop || page.scrollLeft)) page.scrollTop = page.scrollLeft = 0;
+    if (document.body.scrollTop || document.body.scrollLeft)
+      document.body.scrollTop = document.body.scrollLeft = 0;
+  };
+  addEventListener("scroll", settle, { passive: true });
+  addEventListener("focusout", () => setTimeout(settle, 0));
+  visualViewport?.addEventListener("resize", settle);
 }
 
 async function main(): Promise<void> {

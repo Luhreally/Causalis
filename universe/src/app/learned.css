@@ -250,10 +250,15 @@
   background: none;
   cursor: pointer;
 }
-.evidence-mark:hover,
 .evidence-mark.on {
   border-color: var(--accent);
   background: rgba(40, 90, 200, 0.28);
+}
+@media (hover: hover) {
+  .evidence-mark:hover {
+    border-color: var(--accent);
+    background: rgba(40, 90, 200, 0.28);
+  }
 }
 .evidence-years {
   display: flex;

@@ -15,7 +15,7 @@
   position: fixed;
   z-index: 80;
   right: 10px;
-  bottom: calc(94px + env(safe-area-inset-bottom));
+  bottom: calc(94px + var(--safe-bottom));
   width: min(410px, calc(100vw - 20px));
   max-height: 60dvh;
   overflow-y: auto;
@@ -34,7 +34,7 @@
    and under the bar.) */
 @media (min-width: 641px) and (min-height: 521px) {
   .brush-panel {
-    right: calc(var(--rail-left, 60px) + env(safe-area-inset-right, 0px));
+    right: calc(var(--rail-left, 60px) + var(--safe-right));
     bottom: var(--right-foot, 10px);
     max-height: min(60dvh, calc(100dvh - var(--bar-bottom, 72px) - 8px - var(--right-foot, 10px)));
   }
@@ -45,7 +45,7 @@
   .brush-panel {
     left: 8px;
     right: 8px;
-    bottom: calc(8px + env(safe-area-inset-bottom));
+    bottom: calc(8px + var(--safe-bottom));
     width: auto;
     max-height: calc(100dvh - 520px);
     min-height: 0;
