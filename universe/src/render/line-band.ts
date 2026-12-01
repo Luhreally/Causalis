@@ -11,7 +11,10 @@ const M = 0.1,
   STONES = 7,
   HEARTHS = 8,
   STALKS = 120,
-  HOMES = 6;
+  /** Stalks to a field sown beside the first, rising; fields. */
+  FIELD_STALKS = 40,
+  FIELDS = 3,
+  HOMES = 10;
 
 export type BandMarks = {
   /** Where the hand looks (m), and whether an order can go there. */
@@ -35,6 +38,8 @@ export type BandMarks = {
   }[];
   /** Its grain reaped: stubble left. */
   readonly reaped?: boolean;
+  /** Its village's fields beside its first (m), each how near ripe (0 … 1): growing up from the ground till reaped. */
+  readonly fields?: readonly { x: number; z: number; r: number; ripe: number }[];
 };
 
 export class LineBandMarks {
@@ -52,8 +57,20 @@ export class LineBandMarks {
     this.ring = new InstancedBatch(stage, ball, [1, 0.86, 0.32], RING, parent);
     this.ringOff = new InstancedBatch(stage, ball, [0.62, 0.62, 0.66], RING, parent);
     this.stones = new InstancedBatch(stage, ball, [0.3, 0.28, 0.26], STONES * HEARTHS, parent);
-    this.stalks = new InstancedBatch(stage, rod, [0.56, 0.66, 0.26], STALKS, parent);
-    this.heads = new InstancedBatch(stage, ball, [0.86, 0.74, 0.34], STALKS, parent);
+    this.stalks = new InstancedBatch(
+      stage,
+      rod,
+      [0.56, 0.66, 0.26],
+      STALKS + FIELD_STALKS * FIELDS,
+      parent,
+    );
+    this.heads = new InstancedBatch(
+      stage,
+      ball,
+      [0.86, 0.74, 0.34],
+      STALKS + FIELD_STALKS * FIELDS,
+      parent,
+    );
     this.walls = new InstancedBatch(
       stage,
       cylinderMesh(stage, 0.5, 1, 8),
@@ -144,21 +161,45 @@ export class LineBandMarks {
         if (d.clear.some((c) => Math.hypot(c.x - x, c.z - z) < c.r)) continue;
         stalks.push({ x, z, a, lean: 0.12 * Math.sin(d.t * 1.3 + i) });
       }
+    // (Its village's fields: each a round of stalks, as tall as it is near ripe; heads once half grown.)
+    const first = stalks.length,
+      tallOf = stalks.map(() => tall),
+      headed = stalks.map(() => !d.reaped);
+    for (const f of (d.fields ?? []).slice(0, FIELDS)) {
+      const up = Math.min(1, Math.max(0.15, f.ripe)),
+        h = 1.3 * M * up;
+      for (let i = 0; i < FIELD_STALKS; i++) {
+        const a = i * 2.39996,
+          rr = f.r * Math.sqrt((i + 0.5) / FIELD_STALKS);
+        stalks.push({
+          x: f.x + Math.cos(a) * rr,
+          z: f.z + Math.sin(a) * rr,
+          a,
+          lean: 0.12 * Math.sin(d.t * 1.3 + i + first),
+        });
+        tallOf.push(h);
+        headed.push(up > 0.5);
+      }
+    }
     this.stalks.set(stalks.length, (i, out) => {
-      const k = stalks[i]!;
+      const k = stalks[i]!,
+        t = tallOf[i]!;
       out[0] = k.x * M;
-      out[1] = tall / 2;
+      out[1] = t / 2;
       out[2] = k.z * M;
       out[3] = out[5] = 0.12 * M;
-      out[4] = tall;
+      out[4] = t;
       out[6] = k.a;
       out[7] = k.lean;
     });
-    this.heads.set(d.reaped ? 0 : stalks.length, (i, out) => {
-      const k = stalks[i]!;
-      out[0] = k.x * M + Math.sin(k.lean) * tall * Math.cos(k.a) * 0.5;
-      out[1] = tall * Math.cos(k.lean);
-      out[2] = k.z * M + Math.sin(k.lean) * tall * Math.sin(k.a) * 0.5;
+    const heads = stalks.map((_, i) => i).filter((i) => headed[i]);
+    this.heads.set(heads.length, (j, out) => {
+      const i = heads[j]!,
+        k = stalks[i]!,
+        t = tallOf[i]!;
+      out[0] = k.x * M + Math.sin(k.lean) * t * Math.cos(k.a) * 0.5;
+      out[1] = t * Math.cos(k.lean);
+      out[2] = k.z * M + Math.sin(k.lean) * t * Math.sin(k.a) * 0.5;
       out[3] = out[5] = 0.32 * M;
       out[4] = 0.55 * M;
       out[6] = 0;

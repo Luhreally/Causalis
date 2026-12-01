@@ -713,8 +713,15 @@ export function riseGoals(): Goal[] {
       id: "hall",
       icon: "🏛️",
       need: 1,
-      words: "Raise its leaders' hall (🏛️ Hall)",
+      words: "Raise its leaders' hall (🏗️ Build)",
       why: "Leaders meet, judge and keep what is owed in a hall of their own: where a seat of rule begins.",
+    },
+    {
+      id: "grow",
+      icon: "🏘️",
+      need: 3,
+      words: "Grow its village: 3 more homes or fields (🏗️ Build)",
+      why: "A village grows by what its people raise: homes bring children sooner, fields feed them.",
     },
   ];
 }

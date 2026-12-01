@@ -252,3 +252,48 @@ test("a band settling by its grain stays there, raises its homes by daylight on 
   assert.match(l.raise(b, m, true) ?? "", /hall stands/);
   assert.deepEqual(b.camp, camp);
 });
+
+test("its village founded, it grows by choice: more homes on clear ground, fields sown by day that feed it every few days", () => {
+  const m = newMeadow(PLAN, 2, PLAN.seed),
+    b = newBand(m, 14, "the Ana", PLAN.seed),
+    l = lead(b, true);
+  l.sprouted = { x: b.camp.x + 4, z: b.camp.z };
+  l.rising = true;
+  until(b, m, 8);
+  assert.ok(l.settledAt(b));
+  // (Its first three homes, then three more: the fourth beyond is refused.)
+  for (let k = 0; k < 6; k++) {
+    assert.equal(l.raise(b, m), null, `home ${k + 1} begun`);
+    live(b, m, 1.2, () => (b.food = Math.max(b.food, 3)));
+    until(b, m, 8);
+  }
+  assert.equal(l.grown().homes, 3);
+  assert.match(l.raise(b, m) ?? "", /no more homes/);
+  // (A field by day, seed out of its store; none by night.)
+  until(b, m, 10);
+  b.food = 4;
+  assert.equal(l.sowField(b, m), null);
+  assert.equal(b.food, 3.5);
+  assert.equal(l.grown().fields, 1);
+  const f = l.fields[0]!;
+  for (const h of l.homes) assert.ok(Math.hypot(h.x - f.x, h.z - f.z) >= h.r + f.r);
+  // (Ripe three days on: reaped by the band itself, food stored, sown again.)
+  const before = f.yields;
+  live(b, m, 3.2, () => (b.food = Math.max(b.food, 3)));
+  assert.ok(f.yields > before, "reaped and sown again");
+  until(b, m, 22);
+  assert.match(l.sowField(b, m) ?? "", /by day|no clear ground|sown/);
+});
+
+test("a village begun at by the god's hand has its grain, its homes and its harvest, and can grow", () => {
+  const m = newMeadow(PLAN, 2, PLAN.seed),
+    b = newBand(m, 14, "the Ana", PLAN.seed),
+    l = lead(b, true);
+  l.rising = true;
+  assert.equal(l.settledAt(b), false, "no grain by it, before");
+  l.settledByHand(b, m);
+  assert.ok(l.settledAt(b));
+  assert.deepEqual(l.homesDone(), { done: 3, of: 3 });
+  assert.equal(l.raising, -1);
+  assert.equal(l.raise(b, m), null, "a fourth home begun, its village growing");
+});
