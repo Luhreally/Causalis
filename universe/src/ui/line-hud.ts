@@ -231,11 +231,12 @@ export class LineHud {
     this.element.addEventListener("pointermove", move);
     for (const end of ["pointerup", "pointercancel"])
       this.element.addEventListener(end, (e) => up(e as PointerEvent));
-    // (A wheel, or two fingers, stand the eye off or draw it near.)
-    this.element.addEventListener(
+    // (A wheel, or two fingers, stand the eye off or draw it near. Read on the window: over the scene beside the stick's
+    // zone the wheel reaches the canvas, not the HUD, and a desktop's wheel did nothing there, 2026-12-01, the play tool.)
+    addEventListener(
       "wheel",
       (e) => {
-        if ((e.target as HTMLElement).closest(".line-layer")) return;
+        if (this.element.hidden || (e.target as HTMLElement | null)?.closest?.(".line-layer")) return;
         e.preventDefault();
         this.pinch = Math.max(
           0.55,
