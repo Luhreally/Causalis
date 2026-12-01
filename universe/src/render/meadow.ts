@@ -15,6 +15,7 @@ import {
   cellMiddle,
   coatOf,
   meadowCellAt,
+  meadowPrey,
   lifeTint,
   posed,
   seasonGround,
@@ -179,6 +180,16 @@ const GHOSTS = [0.7, 0.45, 0.25] as const;
 const GRASS_BURIED = 0.3;
 const FADE = 0.25;
 
+/** The marks' colours under the beasts about the one held: itself, its own kind, what it may take, what hunts it. */
+const MARKS: Readonly<Record<"me" | "kin" | "prey" | "hunter", Rgb>> = {
+  me: [1, 1, 1],
+  kin: [0.45, 0.78, 1],
+  prey: [1, 0.78, 0.25],
+  hunter: [1, 0.25, 0.22],
+};
+/** How far from the one held (m) the beasts about it are marked. */
+const MARK_NEAR = 40;
+
 /** The pool's water. */
 const POOL: Rgb = [0.22, 0.46, 0.66];
 
@@ -301,6 +312,12 @@ export class MeadowScene {
   private readonly crowns: InstancedBatch;
   private readonly fallen: InstancedBatch;
   private readonly ring: pc.Entity;
+  /**
+   * Under each beast about the one held, a flat mark at the grass's top by what it is to it (2026-12-01, asked: "your
+   * body, kin, prey and hunters must each read at a glance"): its own kind, what it may take, what hunts it. Seen only
+   * while one is held (the body's stage), so the god's meadow is as it was.
+   */
+  private readonly marks: Record<"me" | "kin" | "prey" | "hunter", InstancedBatch>;
   /** Each lineage drawn, by its ref (those let go from the meadow let go here). */
   private drawn = new Map<string, Drawn>();
   private readonly parts: BeastPart[] = [];
@@ -373,6 +390,12 @@ export class MeadowScene {
       meshInstances: [new pc.MeshInstance(this.cyl, flatMaterial([1, 0.86, 0.3], 0.8))],
     });
     this.root.addChild(this.ring);
+    this.marks = {
+      me: new InstancedBatch(stage, this.cyl, MARKS.me, 1, this.root),
+      kin: new InstancedBatch(stage, this.cyl, MARKS.kin, 48, this.root),
+      prey: new InstancedBatch(stage, this.cyl, MARKS.prey, 48, this.root),
+      hunter: new InstancedBatch(stage, this.cyl, MARKS.hunter, 48, this.root),
+    };
     stage.root.addChild(this.root);
     this.root.enabled = false;
   }
@@ -606,6 +629,7 @@ export class MeadowScene {
           for (let j = 0; j < FLOATS; j++) out[j] = a[o + j]!;
         });
       }
+    this.markAll(s, me);
     this.ring.enabled = !!lit;
     if (lit) {
       this.ring.setLocalPosition(lit.x, 0.07, lit.z);
@@ -694,9 +718,10 @@ export class MeadowScene {
         out[0] = m.x * M;
         out[1] = h / 2;
         out[2] = m.z * M;
-        out[3] = size * M * 0.98;
+        // (Cell to cell, edge to edge: a seam between them showed the ground through as a dark grid, like a mesh's.)
+        out[3] = size * M;
         out[4] = h;
-        out[5] = size * M * 0.98;
+        out[5] = size * M;
         out[6] = 0;
       });
     });
@@ -723,6 +748,46 @@ export class MeadowScene {
       out[5] = w;
       out[6] = i;
     });
+  }
+
+  /** The marks under the beasts about the one held, by what each is to it; none where none is held. */
+  private markAll(s: MeadowState, me: MeadowState["beasts"][number] | undefined): void {
+    const lists: Record<"me" | "kin" | "prey" | "hunter", MeadowState["beasts"]> = {
+      me: [],
+      kin: [],
+      prey: [],
+      hunter: [],
+    };
+    if (me) {
+      const mk = s.kinds[me.kind]!;
+      lists.me.push(me);
+      for (const b of s.beasts) {
+        if (b === me || b.doing === "coming") continue;
+        const k = s.kinds[b.kind]!;
+        if (Math.hypot(b.x - me.x, b.z - me.z) > MARK_NEAR) continue;
+        if (b.kind === me.kind) lists.kin.push(b);
+        else if (meadowPrey(k, mk)) lists.hunter.push(b);
+        else if (meadowPrey(mk, k)) lists.prey.push(b);
+      }
+    }
+    for (const id of ["me", "kin", "prey", "hunter"] as const) {
+      const list = lists[id],
+        batch = this.marks[id];
+      batch.set(Math.min(list.length, batch.capacity), (i, out) => {
+        const b = list[i]!,
+          k = s.kinds[b.kind]!,
+          inPool = !!s.pond && Math.hypot(b.x - s.pond.x, b.z - s.pond.z) < s.pond.r,
+          top = inPool ? 0.02 : grassDrawn(s.grass[meadowCellAt(b.x, b.z)] ?? 0, this.grassCap),
+          r = Math.max(0.35, k.length * 0.42) * grownOf(k, b) * M * (id === "me" ? 1.15 : 1);
+        out[0] = b.x * M;
+        out[1] = top + 0.004;
+        out[2] = b.z * M;
+        out[3] = r * 2;
+        out[4] = 0.006;
+        out[5] = r * 2;
+        out[6] = 0;
+      });
+    }
   }
 
   /** The beast nearest a screen point, within a finger's reach (its id), or null. */

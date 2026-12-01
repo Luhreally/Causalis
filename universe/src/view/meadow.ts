@@ -16,6 +16,8 @@ import type { LifeWay } from "../rules/index.ts";
 
 /** The stretch of land, metres across and deep (the beasts drawn on it as the village draws them). */
 export const MEADOW_W = 140;
+/** How far a shrub's crown spreads, of its reach (`r`), at its leafiest: what a beast on the ground keeps out of. */
+export const SHRUB_CROWN = 0.7;
 export const MEADOW_H = 90;
 /** Its grass in cells of this many metres a side. */
 const CELL = 5;
@@ -569,6 +571,9 @@ function record(s: MeadowState): void {
  * What a hunter of a kind may take: the eaters of grass and leaf, no greater than it can master
  * (a hunter's prey worth the run, a small hunter's the small); never another that eats flesh.
  */
+export function meadowPrey(h: MeadowKind, p: MeadowKind): boolean {
+  return prey(h, p);
+}
 function prey(h: MeadowKind, p: MeadowKind): boolean {
   if (p === h || p.feed === "hunt" || p.feed === "small" || p.feed === "scavenge") return false;
   if (p.feed === "swim") return false;
@@ -900,6 +905,17 @@ export function stepMeadow(s: MeadowState): void {
         b.heading = Math.PI - b.heading;
       }
     }
+    // (Kept out of the woods' crowns, as out of the pool (2026-12-01, asked: "some of the creatures mesh into the
+    // grass"): a browser stands at a crown's edge to eat it, its head at the leaves, not its body through the bush.)
+    if (!k.flies || pace === 0)
+      for (const sh of s.shrubs) {
+        const d = Math.hypot(b.x - sh.x, b.z - sh.z),
+          edge = sh.r * SHRUB_CROWN + k.length * 0.35;
+        if (d < edge && d > 1e-6) {
+          b.x = sh.x + ((b.x - sh.x) / d) * edge;
+          b.z = sh.z + ((b.z - sh.z) / d) * edge;
+        }
+      }
     const p = s.pond;
     if (p && k.feed !== "swim" && !k.flies) {
       const d = Math.hypot(b.x - p.x, b.z - p.z),
