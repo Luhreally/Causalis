@@ -748,5 +748,12 @@ export function starsGoals(): Goal[] {
       words: "Meet a people among your stars: greet, gift, ally or fight",
       why: "Other realms of your world race yours to the stars: they are met by your ruler's word",
     },
+    {
+      id: "win",
+      icon: "🏆",
+      need: 1,
+      words: "Win a realm over with a pact, or beat one in a war of yours",
+      why: "Those you win over or beat no longer race you to the stars on their own terms",
+    },
   ];
 }

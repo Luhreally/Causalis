@@ -214,6 +214,11 @@ type SagaData = {
   way?: { pack: number; friends: number; kills: number };
   /** The words its realm gave the peoples among its stars (2026-12-01): to whom, which, and the year. */
   starMet?: { name: string; did: string; year: number }[];
+  /**
+   * The realms about its realm it won over (a pact sworn after a word of its own) or beat (a land taken, tribute paid or
+   * a knee bent to it, after a war of its own), 2026-12-01: by ref, the name, how, the year.
+   */
+  won?: { ref: string; name: string; how: "won over" | "beaten"; year: number }[];
   /** Where the god's hand moved the line on (2026-11-30): from which stage, to what, and when (its million years ago). */
   hand?: { from: string; words: string; my: number }[];
 };
@@ -1995,11 +2000,20 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     let stop = false,
       years = 0,
       stage = stage0,
-      st = stars0;
+      st = stars0,
+      turned: string[] = [],
+      toOthers = false;
     const progress = card(
         "An age passes…",
         [`${was.name} lives its years.`],
-        [key("Stop", () => (stop = true), true)],
+        [
+          key("Stop", () => (stop = true), true),
+          // (The realms about it, met in the age: it stops, and their page opens.)
+          key("👋 The realms about yours", () => {
+            stop = true;
+            toOthers = true;
+          }),
+        ],
         "help:year",
       ),
       line = progress.querySelector("p")!,
@@ -2051,6 +2065,18 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       ]);
       if (!st?.realm) break;
       await tell();
+      // (The realms about it, read again: a turn among them (a war, a rival, a pact made or broken, one won or beaten)
+      // stops the age, for the player to answer it. Not in its first ten years: an age moves on before it stops.)
+      if (years >= AGE_EVERY * 2) {
+        storyStars = st;
+        othersTurned = [];
+        await askOthers().catch(() => undefined);
+        const won = othersCame.filter((x) => x.startsWith("🏆"));
+        if (othersTurned.length || won.length) {
+          turned = [...won, ...othersTurned];
+          break;
+        }
+      }
       if (
         (stage && stage0 && stage.id !== stage0.id) ||
         st.wants.length < wants0 ||
@@ -2066,6 +2092,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     saga.realm = { ...saga.realm!, said: null, last: [] };
     void keepSaga();
     await openStory("story:year");
+    if (toOthers) {
+      await openStory("stars:others");
+      return;
+    }
     const now = storyCouncil,
       newAge = !!stage && !!stage0 && stage.id !== stage0.id;
     noises.play(newAge ? "rise" : "pop");
@@ -2073,9 +2103,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       payoff(
         newAge
           ? `${stage!.icon} The age of ${stage!.name}`
-          : stop
-            ? `Stopped, ${years} years on`
-            : `${years} years on`,
+          : turned.length
+            ? `A turn among the realms, ${years} years on`
+            : stop
+              ? `Stopped, ${years} years on`
+              : `${years} years on`,
         null,
         [
           ["The year", `${yearNow()}, ${years} ${years === 1 ? "year" : "years"} on`],
@@ -2085,6 +2117,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             "For the stars it lacks",
             st?.wants.length ? st.wants.join("; ") : "nothing: its ships may sail",
           ],
+          ...(turned.length
+            ? ([["Among the realms about", turned.join("; ")]] as [string, string][])
+            : []),
         ],
         [
           newAge
@@ -2100,7 +2135,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         ],
         [
           key("Its council", () => void openStory("story:year"), true),
-          key("🌌 Its stars", () => void openStory("story:stars")),
+          turned.length
+            ? key("👋 The realms about yours", () => void openStory("stars:others"))
+            : key("🌌 Its stars", () => void openStory("story:stars")),
         ],
         "help:year",
       ),
@@ -2871,6 +2908,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       ride: guide.done.includes("ride") ? 1 : 0,
       settle: st?.ships.filter((x) => x.arrived).length ?? 0,
       meet: saga?.starMet?.length ? 1 : 0,
+      win: saga?.won?.length ? 1 : 0,
     };
   };
   /** A goal as its page tells it: met or not, its words, how far it has come, and why it is the way on. */
@@ -3705,6 +3743,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     errands: ReignEnvoys["realms"][number]["errands"];
     foe: ReignWars["foes"][number] | null;
     war: boolean;
+    /** Won over by a pact, or beaten in a war of the line's own (null: neither). */
+    won: "won over" | "beaten" | null;
   };
   let peoples: Other[] = [],
     othersAt = -1,
@@ -3717,10 +3757,21 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
   const regardOf = (o: Other) =>
     o.war ? "at war with you" : (o.regard ?? o.foe?.regard ?? "not met");
+  /**
+   * A turn that asks an answer of the realm (a war on it, a pact broken): one stops an age. Not a war ended or a pact
+   * sworn (told on the age's card, nothing to answer), nor rivals: a realm's regard sways between wary and rival every few
+   * years, and an age stopped at each would be no age. Measured on a phone (2026-12-01): stopped at every turn of war or
+   * pact, an age stopped every 20 s of play.
+   */
+  const turnAsks = (was: string, now: string) =>
+    now === "at war with you" || was === "sworn to you by a pact";
+  /** The turns among them since they were last read: those an age stops at (2026-12-01). */
+  let othersTurned: string[] = [];
   const askOthers = async () => {
     const st = storyStars,
       who = othersWho();
     othersAt = yearNow();
+    othersCame = [];
     const by = new Map<string, Other>();
     for (const x of st?.stars ?? [])
       if (x.holderRef && x.holder) {
@@ -3734,6 +3785,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           errands: [],
           foe: null,
           war: false,
+          won: null,
         };
         o.stars++;
         by.set(x.holderRef, o);
@@ -3750,6 +3802,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         errands: [],
         foe: null,
         war: false,
+        won: null,
       };
       o.holds = r.holds;
       o.lacks = r.lacks;
@@ -3770,17 +3823,39 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         o.errands = e?.errands ?? [];
         o.foe = wars?.foes.find((x) => x.ref === o.ref) ?? null;
         o.war = !!wars?.wars.some((x) => x.foe === o.ref);
+        // (Won over: sworn by a pact. Beaten: a war with them over with a land of theirs taken, or they pay or bend the
+        // knee to the line's realm, as the world's own peace terms bind them.)
+        o.won =
+          o.regard === "sworn to you by a pact"
+            ? "won over"
+            : wars?.bonds.some(
+                  (b) => b.other === o.ref && (b.kind === "vassal" || b.kind === "paid"),
+                ) || wars?.lately.some((w) => w.foe === o.ref && /you took/.test(w.came))
+              ? "beaten"
+              : null;
+        // (Counted as the line's own only where its realm gave them a word first: won by how it played.)
+        const said = saga?.starMet?.some(
+          (m) =>
+            m.name === o.name && (o.won === "won over" ? m.did !== "fight" : m.did === "fight"),
+        );
+        if (o.won && said && saga && !saga.won?.some((x) => x.ref === o.ref)) {
+          (saga.won ??= []).push({ ref: o.ref, name: o.name, how: o.won, year: yearNow() });
+          othersCame.push(`🏆 ${o.name}: ${o.won} by your realm`);
+          void keepSaga();
+        }
       }
     }
     peoples = [...by.values()].sort(
       (a, b) => b.stars - a.stars || b.holds - a.holds || (a.ref < b.ref ? -1 : 1),
     );
     // (What came of the words given: each one's regard against what it was.)
-    othersCame = [];
     for (const o of peoples) {
       const was = othersWere.get(o.ref),
         now = regardOf(o);
-      if (was !== undefined && was !== now) othersCame.push(`${o.name}: ${was}, now ${now}`);
+      if (was !== undefined && was !== now) {
+        othersCame.push(`${o.name}: ${was}, now ${now}`);
+        if (turnAsks(was, now)) othersTurned.push(`${o.name}: ${was}, now ${now}`);
+      }
       othersWere.set(o.ref, now);
     }
   };
@@ -3851,6 +3926,16 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         ),
       );
     const NOT_MET = "No border or road lies between you: no one could reach them.";
+    // (The aim: win one over or beat one, as the line played; those won so far.)
+    const won = saga?.won ?? [];
+    parts.push(
+      fact(
+        "🏆 Your aim",
+        won.length
+          ? won.map((w) => `${w.name}, ${w.how} in the year ${w.year}`).join("; ")
+          : "win one over (a gift, then a pact sworn) or beat one (a war of yours that takes a land, or brings them to pay or bend the knee)",
+      ),
+    );
     // (How the line played marks its people's way here: a line that kept together and a band that feasted, gifts and
     // pacts; a line that hunted and a band that raided, war.)
     const nb = saga?.neighbours ?? [],
@@ -3872,7 +3957,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             : "✨ war, as its band raided its neighbours or its bodies hunted",
         ),
       );
-    for (const o of peoples) {
+    // (Those an age stopped at come first: the turn the player is answering.)
+    const turnedFirst = (o: Other) =>
+      othersTurned.some((t) => t.startsWith(`${o.name}:`)) ? 0 : 1;
+    for (const o of [...peoples].sort((a, b) => turnedFirst(a) - turnedFirst(b))) {
       const race =
         o.lacks === null
           ? ""
@@ -3881,8 +3969,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             : "; it can sail for the stars";
       parts.push(
         fact(
-          o.name,
-          `${o.stars ? `${o.stars} ${o.stars === 1 ? "star" : "stars"} in your reach held` : `${o.holds} ${o.holds === 1 ? "star" : "stars"} held`}${race}; ${regardOf(o)}`,
+          `${o.won ? "🏆 " : ""}${o.name}`,
+          `${o.stars ? `${o.stars} ${o.stars === 1 ? "star" : "stars"} in your reach held` : `${o.holds} ${o.holds === 1 ? "star" : "stars"} held`}${race}; ${regardOf(o)}${o.won ? `; ${o.won}` : ""}`,
         ),
       );
       const errand = (id: string) => o.errands.find((x) => x.errand === id),
@@ -5141,6 +5229,8 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       "Other realms of your world race yours to the stars. Those your realm meets, and any whose colony or ship holds a star your realm could sail for, are among your stars: the goals page (tap the bar at the top) has 👋 The peoples among your stars, each with what it lacks to sail and how many stars it holds.",
       "👋 Greet sends an embassy to their seat; 🎁 Gift sends some of what your people grow; 🤝 Ally offers a pact, for those who know you well enough; ⚔️ Fight goes to war on them. Each is the word your realm's ruler gives, and each says what it would cost, or why it cannot be, as your world would answer it: a realm no border or road joins to yours cannot be reached at all.",
       "A word takes its year: let a year pass on the page, and what came of it is told (how they stand to you now against before). What you said to them is kept in your line's story.",
+      "🏆 Your aim among them: win one over (a gift or an embassy, then a pact sworn) or beat one (a war of yours that takes a land of theirs, or ends with them paying you or bending the knee). Your people's way, from how your line lived and its band met its neighbours, is marked ✨ on the words that suit it.",
+      "While an age passes its years stop where the realms about yours ask an answer: a war on you, a pact broken, one won or beaten. Answer it on their page (👋 The realms about yours, also on the age's card), then let the age go on.",
     ],
   ],
   "help:neighbours": [
