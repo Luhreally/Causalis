@@ -1092,6 +1092,7 @@ export {
   MEADOW_W,
   beastPose,
   cellMiddle,
+  diesAt,
   followedLife,
   followBeast,
   holdMeadow,

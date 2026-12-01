@@ -20,6 +20,7 @@ import {
   holdMeadow,
   meadowHeld,
   cellMiddle,
+  diesAt,
   heldFood,
   kinWalkIn,
   meadowOffers,
@@ -95,8 +96,12 @@ export function nicheOf(way: string, diet: string, neck = 0): string {
  * a generation played, one young and grown, its life before it (asked 2026-11-29: "deaths and what caused them").
  */
 function youngest(m: MeadowState, k: number, not: number | null): Beast | undefined {
-  const of = m.beasts.filter((x) => x.kind === k && x.doing !== "coming" && x.id !== not),
-    kind = m.kinds[k]!,
+  const kind = m.kinds[k]!,
+    all = m.beasts.filter((x) => x.kind === k && x.doing !== "coming" && x.id !== not),
+    // (And one with its life before it: of a kind whose grown ones were all near their end, the hand was put into one that
+    // died of its years three seconds after, and the next after it the same (2026-11-30, the play tool's sea drifters).)
+    lasting = all.filter((x) => diesAt(kind, x) - x.age > LIVES_ON),
+    of = lasting.length ? lasting : all,
     up = of.filter((x) => x.age > kind.grown),
     // (Of those, one able to live on: not starving. The hand put into a kinswoman at a few in a hundred fed starved
     // seconds after, again and again, its line's play a string of deaths it could do nothing about.)
@@ -116,6 +121,8 @@ function youngest(m: MeadowState, k: number, not: number | null): Beast | undefi
     able.length ? a.age - b.age || a.id - b.id : b.energy - a.energy || a.id - b.id,
   )[0];
 }
+/** The life left (s) a beast the hand is put into should have, where any of its kind has: time to eat, call and court. */
+const LIVES_ON = 40;
 /** How often one of its kind may walk in where none grown is left about the one held (s). */
 const KIN_EVERY = 8;
 /** How far each of a kind's foods lies from a beast of it (m): its leaves, grass, kills or prey. None for a swimmer. */

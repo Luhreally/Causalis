@@ -572,6 +572,11 @@ export function stepMeadow(s: MeadowState): void {
   s.t += dt;
   for (const key of ["lush", "dry", "bold", "shelter"] as const) s[key] = Math.max(0, s[key] - dt);
   // The grass and the woods come back.
+/** The age a beast dies of its years (s): its kind's span, drawn from 0.9 to 1.3 of it by the beast's own id. */
+export function diesAt(k: MeadowKind, b: Beast): number {
+  return k.life * (0.9 + 0.4 * ((b.id * 0.618) % 1));
+}
+
   const grow = 0.0012 * s.growth * (s.lush > 0 ? 3 : 1) * (s.dry > 0 ? 0.15 : 1);
   for (let i = 0; i < s.grass.length; i++) {
     const g = s.grass[i]!;
@@ -902,7 +907,7 @@ export function stepMeadow(s: MeadowState): void {
       s.born++;
     }
     // Death: hungry, or old.
-    if (b.energy <= 0 || b.age > k.life * (0.9 + 0.4 * ((b.id * 0.618) % 1))) {
+    if (b.energy <= 0 || b.age > diesAt(k, b)) {
       dead.add(b.id);
       if (b.id === s.chosen) s.fate = { how: b.energy <= 0 ? "starved" : "old", by: null, at: s.t };
       if (s.hand && b.id === s.hand.id) s.hand.ended = b.energy <= 0 ? "starved" : "old";
