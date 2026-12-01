@@ -850,12 +850,17 @@ for (const view of [
         if (/Send your realm's ship/.test(what) && shipAt < 0) {
           await toStory("Its stars");
           await page.waitForTimeout(900);
-          const text = await shownText();
+          // (The whole page: its ships are told below its lacks and words, past what shownText keeps.)
+          const text = (
+            await k<string>(
+              `(document.querySelector(".line-layer .line-card") ?? document.querySelector(".line-page"))?.textContent ?? ""`,
+            )
+          ).replace(/\s+/g, " ");
           if (/Under way|Come down/.test(text)) {
             shipAt = secs();
             await shot(`stars-ship-${Math.round(secs())}`);
             say(
-              `${secs().toFixed(0)} s: SHIP sails, ${(shipAt - standingAt).toFixed(0)} s into its stars (by its ruler's word): ${text.slice(0, 300)}`,
+              `${secs().toFixed(0)} s: SHIP sails, ${(shipAt - standingAt).toFixed(0)} s into its stars (by its ruler's word): ${/(Under way|Come down)[^.]*/.exec(text)?.[0] ?? ""}`,
             );
           } else say(`${secs().toFixed(0)} s: NOT under way after the word: ${text.slice(0, 300)}`);
           break;
