@@ -1030,6 +1030,8 @@ export {
   installVoyages,
   landingWorld,
   voyageReach,
+  voyagePath,
+  type VoyageStep,
   voyageTarget,
   voyageYear,
   worldsOf,

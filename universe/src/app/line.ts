@@ -214,6 +214,11 @@ type SagaData = {
    * of other kinds that kept with it, the kills brought down. Its way, read from these, carries into its people's band.
    */
   way?: { pack: number; friends: number; kills: number; home?: number };
+  /**
+   * Sparks its bodies earned by their deeds, to shape the young they go on in (2026-12-01): one a dare met, two an age
+   * earned; each spent makes a young one larger, keener or swifter, as its world's physics bear it. The line's own.
+   */
+  sparks?: number;
   /** The words its realm gave the peoples among its stars (2026-12-01): to whom, which, and the year. */
   starMet?: { name: string; did: string; year: number }[];
   /**
@@ -294,6 +299,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     /** Past the cells: whether its body is being lived now, and the young offered (or the founders). */
     living = false,
     offered: LineBody[] | null = null,
+    /** The young one chosen as it was before its sparks shaped it (each spend shapes it from this). */
+    shapedFrom: LineBody | null = null,
+    // (Its shaping card up: the young are chosen, so none is told as offered still.)
+    shaping = false,
     pickMs = 0,
     turnMs = 0,
     /** Of the last turn, the asking of the host (its round trip, the worker's own time in it bounded by tests/host). */
@@ -317,6 +326,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     /** The realm that came to hold its land once its people rose ("": not yet); the band's born when its village came. */
     risen = "",
     bornAtVillage = 0,
+    /** The neighbouring bands met (feasted or raided) when its village was founded: its rise asks one more. */
+    metAtVillage = 0,
     /** What came of the band's land in the world, as last asked (S7). */
     storyWorld: LineStory | null = null,
     /** The realm holding the band's land at the stars, as last asked (S8). */
@@ -341,11 +352,21 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     homeSeen = 0,
     callsSeen = 0,
     bodyBorn: { x: number; z: number } | null = null,
+    /**
+     * The ground its bodies have crossed this age (5 m squares, by the age's step), for its Explore goal (2026-12-01):
+     * before, it asked for a straight line so far from where the body was born, and the young are born at home, so each
+     * generation had to go out again from there (one age took 450 s of the bot's 1,106 in its bodies). Now each square
+     * new to the line this age counts, the way out and the way back by other ground both.
+     */
+    trod = new Set<number>(),
+    trodStep = -1,
     bodyChased = false,
     /** Seconds the body has lived this generation without a hunter about it (one is sent where its goal is to escape). */
     calmFor = 0;
   /** A meal's seconds of eating (view/meadow.ts EATS: what one press of eat eats). */
-  const MEAL_S = 4;
+  const MEAL_S = 4,
+    /** The squares of ground new to the line, its Explore goal (m a side). */
+    TROD = 5;
   /** How each body's life under the hand ended, and when on the mode's clock (for the play tools). */
   const bodyDeaths: string[] = [];
   const noises = new LineSound(d.sound);
@@ -580,7 +601,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       if (cell) cell.energy += 0.35 * worth(traits.size);
       noises.play("grow");
       hud.pop();
-      hud.say(`🎲 Dare met: ${gen.dare.words}. A meal's worth for it`);
+      if (saga) saga.sparks = (saga.sparks ?? 0) + 1;
+      hud.say(
+        `🎲 Dare met: ${gen.dare.words}. A meal's worth for it, and ✨ a spark to shape its first body`,
+      );
       guide.did("dare");
     }
     if (!choosing && allMet(g.goals, g.tally)) earnStep();
@@ -1347,6 +1371,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       g.tally.hall = l.hallBuilt() >= 1 ? 1 : 0;
       const grown = l.grown();
       g.tally.grow = grown.homes + grown.fields;
+      // (One more neighbour bound to its village, feasted or raided: either way on; none left to meet, met.)
+      const metNow = neighbours.filter((n) => n.met).length;
+      g.tally.bind =
+        metNow > metAtVillage || (neighboursAsked && metNow >= neighbours.length) ? 1 : 0;
     } else if (g) {
       // (Settling: camped by its grain once, its homes raised, its harvest reaped.)
       g.tally.camp = Math.max(g.tally.camp ?? 0, l.settledAt(b) ? 1 : 0);
@@ -1569,6 +1597,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (band.band && band.meadow) band.led.settledByHand(band.band, band.meadow);
     for (const id of ["seed", "sow", "village"] as const) guide.did(id);
     bornAtVillage = band.led.born;
+    metAtVillage = neighbours.filter((n) => n.met).length;
     saga.goal = { stage: "band", step: 2, goals: riseGoals(), tally: {}, gen: null };
     hud.say("Lead its rise: hunt, grow its village and raise its leaders' hall (🏗️ Build)", true);
   };
@@ -2102,6 +2131,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       stage0 = await d.client.query<WorldStage>({ type: "world.stage" }).catch(() => null),
       stars0 = await d.client.query<LineStars | null>({ type: "line.stars", args }),
       wants0 = stars0?.wants.length ?? 99,
+      way0 = stars0 ? stars0.path.done / Math.max(1, stars0.path.of) : 0,
       ships0 = stars0?.ships.length ?? 0;
     let stop = false,
       years = 0,
@@ -2226,7 +2256,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ["Its lands", `${now?.tally.lands ?? was.tally.lands}`],
           [
             "For the stars it lacks",
-            st?.wants.length ? st.wants.join("; ") : "nothing: its ships may sail",
+            st?.wants.length
+              ? `${st.path.steps.map((x) => `${x.want} (waits on ${x.waits.split(":")[0]})`).join("; ")} · ${Math.round((100 * st.path.done) / Math.max(1, st.path.of))}% of its way`
+              : "nothing: its ships may sail",
           ],
           ...(turned.length
             ? ([["Among the realms about", turned.join("; ")]] as [string, string][])
@@ -2243,7 +2275,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             ? `Your world came into the age of ${stage!.name} in the year ${yearNow()}.`
             : st && st.wants.length < wants0
               ? `${was.name} came nearer the stars: it lacks ${st.wants.length} of ${wants0} things it lacked.`
-              : `${was.name} lived ${years} years.`,
+              : st && st.path.done / Math.max(1, st.path.of) > way0 + 1e-9
+                ? `${was.name} came nearer the stars: ${Math.round((100 * st.path.done) / Math.max(1, st.path.of))}% of its way to a ship, from ${Math.round(100 * way0)}%.`
+                : `${was.name} lived ${years} years.`,
           ...(!before && realmMet()
             ? [
                 "Its stars are open to you: its ships sail when it lacks nothing, and you choose where.",
@@ -2489,10 +2523,20 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       count(t, "kill", kills);
       count(t, "call", calls);
     }
-    if (bodyBorn) {
+    if (trodStep !== g.step) {
+      trod.clear();
+      trodStep = g.step;
+    }
+    const square = Math.floor(st.x / TROD) * 4096 + Math.floor(st.z / TROD);
+    if (!trod.has(square)) {
+      // (The first square, where it stands as the age begins, is not new ground.)
+      if (trod.size) count(g.tally, "range", TROD);
+      trod.add(square);
+    }
+    if (bodyBorn && gen) {
+      // (A generation's dare to range: as far from where it was born.)
       const far = Math.hypot(st.x - bodyBorn.x, st.z - bodyBorn.z);
-      g.tally.range = Math.max(g.tally.range ?? 0, far);
-      if (gen) gen.tally.range = Math.max(gen.tally.range ?? 0, far);
+      gen.tally.range = Math.max(gen.tally.range ?? 0, far);
     }
     const now = beast.chased();
     if (now) {
@@ -2525,7 +2569,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       beast.boost(0.25);
       noises.play("grow");
       hud.pop();
-      hud.say(`🎲 Dare met: ${gen.dare.words}. Fed for it`);
+      saga!.sparks = (saga!.sparks ?? 0) + 1;
+      hud.say(`🎲 Dare met: ${gen.dare.words}. Fed for it, and ✨ a spark to shape its young`);
       guide.did("dare");
     }
   };
@@ -2592,13 +2637,14 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       "Each is one of the first kinds of body your world's seas grew, a little changed. Its physics are your world's: the weight its frame bears in the water under its pull, the oxygen its skin or gills can feed.",
       list,
       "help:body",
-      (i) => found(i),
+      (i) => ((saga?.sparks ?? 0) > 0 ? shapeCard(i, {}, () => found(i)) : found(i)),
     );
   };
   const found = (i: number) => {
     const b = offered?.[i];
     if (!b || !saga) return;
     offered = null;
+    shaping = false;
     saga.stage = "body";
     my = Math.min(my, bodiesAt());
     saga.my = my;
@@ -2709,8 +2755,71 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       })(),
       list,
       "help:young",
-      (i) => void goOnIn(i),
+      (i) => ((saga?.sparks ?? 0) > 0 ? shapeCard(i, {}, () => void goOnIn(i)) : void goOnIn(i)),
     );
+  };
+  /**
+   * The young one chosen, shaped by the line's sparks before it goes on (2026-12-01): each spent makes it larger, keener
+   * or swifter, its world's physics bearing it, twice of each at most; its picture redrawn as it changes.
+   */
+  const shapeCard = (
+    i: number,
+    shape: { bigger?: number; eyes?: number; swift?: number },
+    then: () => void,
+  ) => {
+    const y = offered?.[i];
+    if (!y || !saga) return;
+    shaping = true;
+    const sparks = saga.sparks ?? 0,
+      opt = (id: "bigger" | "eyes" | "swift", label: string, words: string) => {
+        const n = shape[id] ?? 0,
+          k = key(`${label} · ✨1`, () => void spend(id));
+        k.disabled = sparks < 1 || n >= 2;
+        k.title = n >= 2 ? "Twice is the most" : words;
+        return k;
+      },
+      spend = async (id: "bigger" | "eyes" | "swift") => {
+        const next = { ...shape, [id]: (shape[id] ?? 0) + 1 },
+          base = shapedFrom ?? y,
+          made = await d.client
+            .query<LineBody | null>({
+              type: "line.shape",
+              args: { genome: base.genome, way: base.way, my, name: base.name, shape: next },
+            })
+            .catch(() => null);
+        if (!made || !offered) {
+          hud.say(
+            "Its world's physics would not bear that body: another way, or go on in it as it is",
+            false,
+          );
+          return;
+        }
+        shapedFrom ??= y;
+        offered[i] = made;
+        saga!.sparks = Math.max(0, (saga!.sparks ?? 0) - 1);
+        noises.play("pop");
+        shapeCard(i, next, then);
+      };
+    const box = card(
+      "Shape your young",
+      [
+        `✨ ${sparks} ${sparks === 1 ? "spark" : "sparks"}, earned by your bodies' deeds (a dare met, an age earned). Spend them on the one you chose, as its world's physics allow:`,
+        `${y.name[0]!.toUpperCase()}${y.name.slice(1)} · ${massText(y.genome.mass)} · ${y.genome.eyes} eyes · tail ${Math.round(Number(y.genome.tail ?? 0) * 100)}%`,
+      ],
+      [
+        opt("bigger", "🏋️ Larger", "A quarter heavier: harder for a hunter to take, more to feed"),
+        opt("eyes", "👁️ Keener", "Two eyes more: it sees a hunter, and food, from farther"),
+        opt("swift", "💨 Swifter", "A longer tail to drive it: quicker away, and to its food"),
+        key("Go on in it", () => {
+          shapedFrom = null;
+          shaping = false;
+          then();
+        }),
+      ],
+      "help:young",
+    );
+    box.querySelector(".line-card-head")?.after(beastPicture(y.body, saga.body?.body ?? null));
+    layer(box);
   };
   /**
    * The line on in the young chosen. Its chapter's goals all met: bred on through the ages between (off the screen) into
@@ -2720,6 +2829,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   const goOnIn = async (i: number, toNow = false) => {
     const y = offered?.[i];
     if (!y || !saga) return;
+    shaping = false;
     layer(null);
     const g = saga.goal?.stage === "body" ? saga.goal : null,
       chs = chaptersNow(),
@@ -2749,8 +2859,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (earned && ch) {
       // (The chapter earned: the next drawn when its world is entered, its goals of what can be done there.)
       saga.goal = undefined;
+      saga.sparks = (saga.sparks ?? 0) + 2;
       noises.play("rise");
-      stepUp(`✨ ${ch.name}`, `${myWords(to)[0]!.toUpperCase()}${myWords(to).slice(1)}: earned`);
+      stepUp(
+        `✨ ${ch.name}`,
+        `${myWords(to)[0]!.toUpperCase()}${myWords(to).slice(1)}: earned, and ✨ 2 sparks to shape your young`,
+      );
     }
     my = to;
     saga.my = my;
@@ -2850,6 +2964,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         guide.did("move");
       }
     } else hud.takePressed();
+    beast.zoom = hud.zoom;
     beast.frame(dt, paused);
     if (!paused) {
       bodyCount(Math.min(0.1, dt));
@@ -3031,6 +3146,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   const starsTally = (): Tally => {
     const st = storyStars;
     return {
+      // (Its way to a ship, in a hundred: every craft on the way, its firsts in orbit, its machines; all once one sails.)
+      way:
+        st?.ships.length || (st && !st.wants.length)
+          ? 100
+          : st
+            ? Math.floor((100 * st.path.done) / Math.max(1, st.path.of))
+            : 0,
       ask: st?.asked || guide.done.includes("ask") ? 1 : 0,
       sail: st?.ships.length ? 1 : 0,
       ride: guide.done.includes("ride") ? 1 : 0,
@@ -3133,6 +3255,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               ]
             : []),
           ...genFacts(g.gen),
+          fact(
+            "✨ Sparks to shape your young",
+            `${saga?.sparks ?? 0}: one for each dare met, two for each age earned. When you choose your young, spend them to make it larger, keener or swifter.`,
+          ),
           para("Its ages, from its first bodies to now:"),
           stepList(
             chs.map((c) => c.name),
@@ -4998,7 +5124,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             ? { name: saga.body.name, way: saga.body.way, mass: saga.body.genome.mass }
             : null,
           bodies: saga?.bodies?.length ?? 0,
-          offered: offered?.length ?? 0,
+          offered: shaping ? 0 : (offered?.length ?? 0),
+          // (Its realm's way to a ship, in a hundred, as its stars' goal counts it: null before its stars are read.)
+          starsWay: storyStars ? starsTally().way : null,
           pickMs,
           turnMs,
           askMs,
@@ -5043,6 +5171,14 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       beastEyes: () => beast?.eyes() ?? null,
       /** Its home from the beast held (m) and how often it has rested there, for the look tools (null: none). */
       beastHome: () => beast?.homeFrom() ?? null,
+      /** The look tools' setting: a hunter near its home, a young one there, it away (what a threatened home tells). */
+      threatenHome: () => beast?.threatenHome() ?? "no body",
+      /** The look tools' setting: how its bodies lived, as its saga keeps it (a line that came home to rest, say). */
+      setWay: (w: { home?: number; pack?: number; friends?: number; kills?: number }) => {
+        if (!saga) return false;
+        Object.assign((saga.way ??= { pack: 0, friends: 0, kills: 0 }), w);
+        return true;
+      },
       /** What its first body will carry of its cells, in words (the goals page's), for the look tools. */
       cellCarries: () => carriesWords(),
       /** The grass where a patch of the meadow lies (m), for the look tools: eaten down, or standing. */
@@ -5278,7 +5414,8 @@ const HINTS: Readonly<Record<string, string>> = {
   together: "When you divide, choose the ✨ daughter.",
   dare: "Meet this generation's dare: the 🎲 at the end of the bar at the top.",
   meals: "Press the eat key where your food is.",
-  range: "Go: the land, or the water, is wider than you have seen.",
+  range:
+    "Go where your line has not been this age: each stretch of ground new to it counts, out or back.",
   escape: "When a hunter comes for you, bolt, and keep away until it gives up.",
   kill: "Stalk close to prey, and press 🐾 Spring.",
   call: "Press 📣 Call when your own are near.",
@@ -5501,6 +5638,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       "Each young one is one change from its mother: a little larger or smaller, a skin or a limb unlike hers. Only what its world's physics allow is offered.",
       "Fitter means it suits its way of life better here, by the same measure your world's own lines were bred by. You need not choose the fittest.",
       "Once this age's goals are met (the bar at the top), the young you choose carries your line into the next age: the years between pass by themselves, your line bred on, the fittest of each generation kept. A line outdone by its kin may die out; you go on as the nearest of them. Before the goals are met, the young you choose is the next generation in the same age, in a land of its own.",
+      "✨ Sparks: your line earns one for each dare met (in the cells and the bodies) and two for each age earned. Once you choose a young one (or your first body), spend them on it: 🏋️ larger, 👁️ keener, 💨 swifter, twice each at most, as far as your world's physics bear it.",
     ],
   ],
   "help:goals": [

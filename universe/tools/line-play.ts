@@ -32,6 +32,12 @@ const argv = process.argv.slice(2),
   // --resume: the world so saved taken up, as the title's Continue does, and the kept line gone on with.)
   until = arg("--until"),
   resume = argv.includes("--resume"),
+  // (--looks: at the body ashore, the band and settling, the eye drawn near, middling and far on the nearest beast, a
+  // shot at each: whether figures read against the grass, seen, not counted.)
+  looks = argv.includes("--looks"),
+  // (--force: the paths no run reached set up by the look tools' settings and seen on the screen: a hunter near its home
+  // while young are there; a band whose line came home to rest raided back in the night, its watchers halving it.)
+  force = argv.includes("--force"),
   only = arg("--only"),
   minutes = Number(arg("--minutes") ?? 6),
   // (--simple: the nearest speck always, as a player who does not watch the crowd; else the nearest drawn bright, one no
@@ -415,11 +421,17 @@ for (const view of [
     fullSaid = -99,
     metTried = -99,
     othersTried = false,
+    // (At the stars: when its way to a ship was last read, and whether its stars' page was read for what each lack waits on.)
+    wayAt = -1e9,
+    waySeen = false,
     mealWatch = false,
     homeRests = 0,
     homeSeen = false,
     homeWarned = "",
     stageTimes: string[] = [],
+    homeForced = false,
+    homeForcedTry = -99,
+    raidSeen = false,
     tallyAt = "",
     builds = 0,
     noKeyHead = "",
@@ -606,6 +618,30 @@ for (const view of [
     if (/nears your home/.test(toldNow) && toldNow !== homeWarned) {
       homeWarned = toldNow;
       say(`${secs().toFixed(0)} s: HOME threatened: ${toldNow}`);
+      await shot(`home-threatened-${Math.round(secs())}`);
+    }
+    // (Forced once its home is made: a hunter brought by it, a young one there, the body away.)
+    if (force && home && !homeForced && secs() - homeForcedTry > 15) {
+      homeForcedTry = secs();
+      const why = await k<string>("globalThis.causalis.lineMode.threatenHome()");
+      homeForced = why === "set";
+      say(
+        `${secs().toFixed(0)} s: FORCE a hunter by its home: ${homeForced ? "set" : `NOT set (${why})`}`,
+      );
+      if (homeForced) {
+        for (let i = 0; i < 20; i++) {
+          await page.waitForTimeout(250);
+          const t = await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`);
+          if (/nears your home/.test(t)) {
+            homeWarned = t;
+            say(`${secs().toFixed(0)} s: HOME threatened (forced): ${t}`);
+            await shot("home-threatened-forced");
+            break;
+          }
+          if (i === 19)
+            say(`${secs().toFixed(0)} s: NOT told of the hunter by its home; told: ${t}`);
+        }
+      }
     }
     if (!after && home && (open("home") || /nears your home/.test(toldNow)) && e.fed > 0.35) {
       if (home.d < 3) {
@@ -810,6 +846,13 @@ for (const view of [
       act = (re: RegExp) => a.find((x) => re.test(x.label)),
       open = (id: string) =>
         !!g && g.goals.some((x) => x.id === id && (g.tally[x.id] ?? 0) < x.need - 1e-9);
+    // (A raid back in the night, as told: its watchers' half where its line came home to rest.)
+    const toldBand = await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`);
+    if (/raided your camp/.test(toldBand) && !raidSeen) {
+      raidSeen = true;
+      say(`${secs().toFixed(0)} s: RAIDED back: ${toldBand}`);
+      await shot("band-raided");
+    }
     if (secs() - bandLog >= 30) {
       bandLog = secs();
       say(
@@ -837,16 +880,20 @@ for (const view of [
     };
     // (A neighbouring band to meet: the goals bar tapped, its link to the bands about, a feast where the food allows it,
     // else a raid; what came of it read off the screen.)
-    if (open("met") && secs() - metTried > 40) {
+    if ((open("met") || open("bind")) && secs() - metTried > 40) {
       metTried = secs();
       await hold([]);
       await tapText(".line-clock");
       await page.waitForTimeout(500);
       const link = await tapText(".line-page .line-link", /bands about yours/);
       await page.waitForTimeout(500);
-      const did =
-        (await tapText(".line-page .line-feast:not([disabled])")) ??
-        (await tapText(".line-page .line-raid"));
+      // (Forced: its line came home to rest, and a neighbour raided, so that it raids back by night.)
+      if (force) await k("globalThis.causalis.lineMode.setWay({ home: 3 })");
+      const did = force
+        ? ((await tapText(".line-page .line-raid:not([disabled])")) ??
+          (await tapText(".line-page .line-feast:not([disabled])")))
+        : ((await tapText(".line-page .line-feast:not([disabled])")) ??
+          (await tapText(".line-page .line-raid")));
       await page.waitForTimeout(600);
       say(
         `${secs().toFixed(0)} s: NEIGHBOURS ${link ? "page reached" : "NOT reached by its link"}; pressed ${did?.trim() ?? "nothing"}; told: ${await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`)}; the page: ${await shownText()}`,
@@ -1148,6 +1195,54 @@ for (const view of [
     }
     await send("touchEnd", null);
   };
+  const looked = new Set<string>();
+  /** Shots near, middling and far on the nearest beast (or the band's look on one), the eye let settle at each. */
+  const looksAt = async (label: string) => {
+    if (!looks || looked.has(label)) return;
+    looked.add(label);
+    const aim = async () => {
+      for (let i = 0; i < 8; i++) {
+        if (label.startsWith("body")) {
+          const ee = await k<(Eyes & { near: Spot | null }) | null>(
+            "globalThis.causalis.lineMode.beastEyes()",
+          );
+          await hold(
+            ee?.near && ee.near.d > 4
+              ? [...new Set(["KeyW", ...steerTo(ee.yaw, ee.near.dx, ee.near.dz)])]
+              : [],
+          );
+        } else {
+          const b = await k<BandNow>("globalThis.causalis.lineMode.band()"),
+            q = b?.takeable[0];
+          if (b && q) {
+            const dx = q.x - b.look.x,
+              dz = q.z - b.look.z,
+              want: string[] = [];
+            if (dx > 1) want.push("KeyD");
+            if (dx < -1) want.push("KeyA");
+            if (dz > 1) want.push("KeyW");
+            if (dz < -1) want.push("KeyS");
+            await hold(want);
+          }
+        }
+        await page.waitForTimeout(200);
+      }
+      await hold([]);
+      await page.waitForTimeout(600);
+    };
+    const tag = label.replace(/[^a-z0-9]+/gi, "-");
+    await zoomBy(-1);
+    await aim();
+    await shot(`looks-${tag}-near`);
+    await zoomBy(1);
+    await aim();
+    await shot(`looks-${tag}-mid`);
+    await zoomBy(1);
+    await aim();
+    await shot(`looks-${tag}-far`);
+    await zoomBy(-1);
+    say(`${secs().toFixed(0)} s: LOOKS ${label}: near, middling and far shot`);
+  };
   const dollied = new Set<string>();
   /**
    * The eye brought past the figures near, every frame read: drawn near (wheel or two fingers), the body walked or swum to
@@ -1352,6 +1447,24 @@ for (const view of [
       await closeTop();
       continue;
     }
+    // (Its way to a ship, read as the years go: the goal's count, and once the stars' page for what each lack waits on.)
+    if (standingNow === "stars" && secs() - wayAt > 45) {
+      wayAt = secs();
+      const way = (await state()) as unknown as { starsWay: number | null };
+      say(`${secs().toFixed(0)} s: WAY to a ship ${way.starsWay ?? "not read yet"} of 100`);
+      if (!waySeen && !s.layer) {
+        waySeen = true;
+        await hold([]);
+        if (await toStory("Its stars")) {
+          await page.waitForTimeout(700);
+          await shot(`stars-way-${Math.round(secs())}`);
+          await uiCheck("the stars' way to a ship");
+          say(`${secs().toFixed(0)} s: STARS PAGE: ${(await shownText()).slice(0, 900)}`);
+          await closeTop();
+        } else say(`${secs().toFixed(0)} s: NOT its stars' page reached by taps`);
+        continue;
+      }
+    }
     if (skip && standingNow === "stars" && secs() - standingAt > 20) {
       say(`${secs().toFixed(0)} s: SKIP at the stars, the last stage: the run is done`);
       await uiCheck("the stars by the hand");
@@ -1555,6 +1668,30 @@ for (const view of [
       say(
         `${secs().toFixed(0)} s: the card says: ${(await k<string>(`document.querySelector(".line-card")?.textContent ?? ""`)).replace(/\s+/g, " ").slice(0, 260)}`,
       );
+      // (Its young shaped by its sparks: keener, then swifter, then larger, while sparks and the physics allow; then on.)
+      if (
+        /Shape your young/.test(
+          await k<string>(`document.querySelector(".line-card h3")?.textContent ?? ""`),
+        )
+      ) {
+        const spent: string[] = [];
+        for (let n = 0; n < 6; n++) {
+          const t =
+            (await tapText(".line-layer .line-card-go:not([disabled])", /Keener/)) ??
+            (await tapText(".line-layer .line-card-go:not([disabled])", /Swifter/)) ??
+            (await tapText(".line-layer .line-card-go:not([disabled])", /Larger/));
+          if (!t) break;
+          spent.push(t.replace(/\s+/g, " ").trim());
+          await page.waitForTimeout(500);
+        }
+        const now = (await shownText()).slice(0, 200);
+        await shot(`shape-${Math.round(secs())}`);
+        await tapText(".line-layer button", /Go on in it/);
+        say(
+          `${secs().toFixed(0)} s: SHAPED its young: ${spent.join(", ") || "nothing spent"}; the card: ${now}`,
+        );
+        continue;
+      }
       // (A picker that came up as the card was read: chosen from on the next round, never closed.)
       if (
         await k<boolean>(`[...document.querySelectorAll(".line-body")].some((e) => e.offsetParent)`)
@@ -1664,6 +1801,7 @@ for (const view of [
             }
           // (The dolly on land: toward the nearest creature and past it, every frame read.)
           await dolly("body on land");
+          await looksAt("body on land");
           say(
             `ON LAND: lights marked ${landSpots}; arrow ${landArrow || "never seen"}; first meal ${(landBite - landAt).toFixed(1)} s`,
           );
@@ -1735,6 +1873,10 @@ for (const view of [
     }
     if (stage === "band") {
       if (secs() - stageAt > 20) await dolly("band");
+      if (secs() - stageAt > 20) {
+        const bs = await k<BandNow | null>("globalThis.causalis.lineMode.band()");
+        await looksAt(bs?.settling ? "settling" : bs?.rising ? "rising" : "band");
+      }
       await bandTick(g);
       continue;
     }

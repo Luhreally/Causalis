@@ -487,7 +487,7 @@ export function bodyGoals(i: number, o: BodyGoalsOf): Goal[] {
       icon: "🧭",
       need: range,
       unit: "m",
-      words: `Explore: go ${range} m from where you began`,
+      words: `Explore: cross ${range} m of ground new to your line`,
       why: "A line that ranges finds the land's other food and other ways: new reaches are where new kinds begin.",
     },
     ...(o.hunted
@@ -723,6 +723,13 @@ export function riseGoals(): Goal[] {
       words: "Grow its village: 3 more homes or fields (🏗️ Build)",
       why: "A village grows by what its people raise: homes bring children sooner, fields feed them.",
     },
+    {
+      id: "bind",
+      icon: "🤝",
+      need: 1,
+      words: "Bind one more neighbouring band to it: feast it or raid it",
+      why: "A seat of rule is made among others: friends feasted stand by it, foes raided pay into it. Tap this bar for the bands about.",
+    },
   ];
 }
 
@@ -756,6 +763,13 @@ export function realmGoals(): Goal[] {
 /** The stars' goals: a ship asked, sailed, ridden, come down, three worlds settled. */
 export function starsGoals(): Goal[] {
   return [
+    {
+      id: "way",
+      icon: "🛰️",
+      need: 100,
+      words: "Make its way to a ship (in a hundred)",
+      why: "A ship comes of crafts its lands learn, its firsts in orbit and machines to spare; the stars page (📜) says what each waits on and what to do now.",
+    },
     { id: "ask", icon: "🎯", need: 1, words: "Choose a star for your next ship", why: "" },
     { id: "sail", icon: "🚀", need: 1, words: "A ship of yours sails", why: "" },
     { id: "ride", icon: "🛸", need: 1, words: "Ride aboard it", why: "" },

@@ -22,6 +22,7 @@ import {
   diplomacyOf,
   starTaken,
   voyageReach,
+  voyagePath,
 } from "../sim/index.ts";
 import { starWords } from "./inspect/sky.ts";
 import { realmColor } from "./colors.ts";
@@ -162,6 +163,19 @@ export type LineStars = {
   /** What it lacks to send a ship (none: it can, when its own time comes). */
   readonly wants: readonly string[];
   /**
+   * Its way to a ship step by step (2026-12-01): each lack with what it waits on and what may be done now, and how many of
+   * the way's steps (crafts, the programme's firsts, tenths of a ship's machines) are done.
+   */
+  readonly path: {
+    readonly done: number;
+    readonly of: number;
+    readonly steps: readonly {
+      readonly want: string;
+      readonly waits: string;
+      readonly now: string;
+    }[];
+  };
+  /**
    * The realms of its world it meets, as they race it to the stars (2026-12-01): what each lacks to sail, and how many
    * stars its colonies and ships hold. Six at most, the nearest the stars first.
    */
@@ -267,6 +281,7 @@ export function starsOf(world: World, at: unknown): LineStars | null {
       realm: null,
       year: Math.floor(world.now / YEAR),
       wants: [],
+      path: { done: 0, of: 1, steps: [] },
       asked: null,
       ships: [],
       stars: [],
@@ -321,6 +336,7 @@ export function starsOf(world: World, at: unknown): LineStars | null {
     realm: { ref: realm.ref, name: realmName(realm) },
     year,
     wants: reach.wants,
+    path: voyagePath(ctx, realm),
     asked:
       asked && star ? { ref: asked, words: starText(star), taken: starTaken(world, asked) } : null,
     ships: (starSitesOf(world)?.all() ?? [])

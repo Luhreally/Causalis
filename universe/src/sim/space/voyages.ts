@@ -35,12 +35,14 @@ import {
   longestCrossing,
   routeMachines,
   routeYears,
+  PRINCIPLES,
+  STAR_DRIVES,
   starDriveFor,
   thrownYears,
   type LaneRoute,
   type StarDrive,
 } from "../../rules/index.ts";
-import { politiesOf, type Polity } from "../polity/polity.ts";
+import { politiesOf, realmName, type Polity } from "../polity/polity.ts";
 import { knows, loreOf } from "../lore/lore.ts";
 import { Province } from "../population/model.ts";
 import type { PopulationContext } from "../population/systems.ts";
@@ -307,6 +309,145 @@ export type ReachStar = {
   /** Another's ship or colony has it already. */
   readonly taken: boolean;
 };
+
+/** One step of a realm's way to the stars, as Live a Line shows it: what it lacks, what that waits on, what may be done. */
+export type VoyageStep = {
+  readonly want: string;
+  /** What it waits on now: the craft not yet known nearest it, the programme's next first, or the machines. */
+  readonly waits: string;
+  /** What a ruler may do about it now, by the world's own rules. */
+  readonly now: string;
+};
+
+/** The crafts each of a ship's wants comes of (a drive: the nearest of the star drives'). */
+const PATH_CRAFTS: Readonly<Record<string, readonly string[]>> = {
+  station: ["orbital-flight", "life-support", "stations"],
+  habitats: ["habitats"],
+  drive: [...new Set(STAR_DRIVES.flatMap((d) => d.needs))].slice(0, 1),
+};
+
+/**
+ * A realm's way to the stars step by step (Live a Line's stars, 2026-12-01, asked: "each lack says what it waits on and
+ * what the player can do; a progress goal that moves"): every craft a ship's wants come of, with all they need before
+ * them, known or not; the programme's firsts (a satellite, a crew, a station); its machines. Each want with the first
+ * craft on its way its realm does not know (who of its world knows it), or else the programme's next first. A pure
+ * reading, asked by host/line-story.ts.
+ */
+export function voyagePath(
+  ctx: PopulationContext,
+  p: Polity,
+): { done: number; of: number; steps: VoyageStep[] } {
+  const k = (id: string) => knows(ctx, p.seat, id),
+    byId = new Map(PRINCIPLES.map((x) => [x.id, x])),
+    nameOf = (id: string) => byId.get(id)?.name.toLowerCase() ?? id.replace(/-/g, " "),
+    seen = new Set<string>(),
+    order: string[] = [];
+  // (Every craft on the way, those it needs first before it.)
+  const walk = (id: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    for (const n of byId.get(id)?.needs ?? []) {
+      const alts = n.split("|");
+      walk(alts.find(k) ?? alts[0]!);
+    }
+    order.push(id);
+  };
+  for (const ids of Object.values(PATH_CRAFTS)) for (const id of ids) walk(id);
+  // (The lands of its world that know a craft, and whether one is its own.)
+  const lands = ctx.provinces.all(),
+    realms = politiesOf(ctx.world),
+    knownBy = (id: string): { lands: number; realm: string | null } => {
+      let n = 0,
+        realm: string | null = null;
+      for (const prov of lands)
+        if (knows(ctx, prov.cell, id)) {
+          n++;
+          const r = realms.of(prov.cell);
+          if (!realm && r && r.ref !== p.ref) realm = r.ref;
+        }
+      return { lands: n, realm };
+    },
+    firstUnknown = (id: string): string | null => {
+      for (const c of order) if (!k(c) && (c === id || needsOf(c, id))) return c;
+      return null;
+    },
+    needsOf = (c: string, of: string): boolean => {
+      const stack = [of],
+        met = new Set<string>();
+      while (stack.length) {
+        const x = stack.pop()!;
+        if (met.has(x)) continue;
+        met.add(x);
+        if (x === c) return true;
+        for (const n of byId.get(x)?.needs ?? []) stack.push(...n.split("|"));
+      }
+      return false;
+    };
+  const craftStep = (want: string, ids: readonly string[]): VoyageStep | null => {
+    for (const id of ids) {
+      const c = firstUnknown(id);
+      if (!c) continue;
+      const who = knownBy(c),
+        ready = (byId.get(c)?.needs ?? []).every((n) => n.split("|").some(k)),
+        other = who.realm ? realms.get(who.realm as Ref) : undefined;
+      return {
+        want,
+        waits: `the craft of ${nameOf(c)}${c !== id ? `, on the way to ${nameOf(id)}` : ""}: ${
+          who.lands
+            ? `known in ${who.lands} ${who.lands === 1 ? "land" : "lands"} of your world, none of your realm's seat`
+            : "no land of your world knows it yet"
+        }`,
+        now: who.lands
+          ? `Lands learn what the lands about them know, sooner by road, by a tongue alike, by a realm in common${other ? `: ${realmName(other)} knows it` : ""}. Peace and pacts keep the roads open; a land taken brings what it knows`
+          : ready
+            ? "Its lands could find it now: lands that read and keep scholars find sooner (a heavier tithe to the seat keeps more of them)"
+            : `First its lands must know what it needs: ${(byId.get(c)?.needs ?? [])
+                .filter((n) => !n.split("|").some(k))
+                .map((n) => nameOf(n.split("|")[0]!))
+                .join(", ")}`,
+      };
+    }
+    return null;
+  };
+  const steps: VoyageStep[] = [],
+    space = spaceOf(ctx.world).of(p.ref),
+    prog = { satellite: !!space?.satellite, crew: !!space?.crew, station: !!space?.station },
+    machines = machinesOfRealm(ctx, p) * COLONY_SHARE;
+  if (!prog.station) {
+    const s = craftStep("a station kept in orbit", PATH_CRAFTS.station!);
+    const next = !prog.satellite
+      ? "its first satellite"
+      : !prog.crew
+        ? "its first crew in orbit"
+        : "its station";
+    steps.push(
+      s ?? {
+        want: "a station kept in orbit",
+        waits: `${next}: its crafts are known; it flies once it has a launcher and machines to spare for it`,
+        now: "Machines to spare come of its lands and works: grow them in peace, and keep its lands",
+      },
+    );
+  }
+  if (!k("habitats"))
+    steps.push(craftStep("habitats its people could live in out there", PATH_CRAFTS.habitats!)!);
+  if (!starDriveFor(k))
+    steps.push(craftStep("a drive to cross between the stars", PATH_CRAFTS.drive!)!);
+  if (machines < STARSHIP_MACHINES)
+    steps.push({
+      want: "machines to spare enough to build a ship",
+      waits: `${Math.floor((100 * machines) / STARSHIP_MACHINES)}% of what a ship asks, to spare`,
+      now: "Machines come of its lands, its people and its works: keep its lands, grow them by pacts and peace",
+    });
+  const crafts = order.filter(k).length,
+    firsts = Number(prog.satellite) + Number(prog.crew) + Number(prog.station),
+    // (Its machines, a step in each tenth of a ship's.)
+    tenths = Math.min(10, Math.floor((10 * machines) / STARSHIP_MACHINES));
+  return {
+    done: crafts + firsts + tenths,
+    of: order.length + 3 + 10,
+    steps: steps.filter(Boolean),
+  };
+}
 
 /**
  * What a realm lacks to send a ship to the stars, by the voyage's own rules (none: it can, when it chooses), and the stars in its
