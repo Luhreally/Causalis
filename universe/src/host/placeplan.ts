@@ -87,6 +87,7 @@ import {
   HAP,
   PLACE_HOOKS,
   HAP_GRAVE,
+  graveLot,
   hapMany,
   armsWanted,
   watchWanted,
@@ -1251,15 +1252,18 @@ export function placeNotices(world: World, place: Place): PlaceNotice[] {
     for (let k = 0; k < place.due.length; k += 4) {
       if (place.due[k]! > place.t + DAY) break;
       if (place.due[k + 1] !== DUE.bury) continue;
+      // (Where it will be held, as the burial when it comes is: graveLot. Told nowhere, it was a notice with nowhere to go,
+      // and What now? offered it so: first light at 150 on the release's rules.)
       const name = goneNames(world, place)(place.due[k + 2]!),
-        hour = Math.floor((place.due[k]! % DAY) / 3600);
+        hour = Math.floor((place.due[k]! % DAY) / 3600),
+        lot = graveLot(place);
       add(
         `bury${place.due[k]}`,
         "⚱️",
         1,
-        `${name ?? "One of the town"} is buried ${Math.floor(place.due[k]! / DAY) === day ? "today" : "tomorrow"} at ${String(hour).padStart(2, "0")}:00`,
+        `${name ?? "One of the town"} is buried ${Math.floor(place.due[k]! / DAY) === day ? "today" : "tomorrow"} at ${String(hour).padStart(2, "0")}:00, at ${lotWords(place, lot)}`,
         HAP.buried,
-        {},
+        { lot, ref: lot === AT.square ? null : placeLotRef(place.town, lot) },
       );
       break;
     }

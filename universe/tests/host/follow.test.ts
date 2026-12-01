@@ -44,7 +44,11 @@ const surname = (name: string) => name.split(" ").slice(1).join(" ");
 
 /** A realm whose ruling house sits at court beside its ruler, and that house. */
 function ruledByAHouse(world: World): { r: Polity; event: Ref; kin: number } {
-  for (const r of politiesOf(world).living()) {
+  // (The largest first: the likeliest to stand the forty years followed. Under earth-26 the first such realm's house was gone by 140.)
+  const realms = [...politiesOf(world).living()].sort(
+    (a, b) => b.members.length - a.members.length || (a.ref < b.ref ? -1 : 1),
+  );
+  for (const r of realms) {
     const crown = housesOf(world)
         ?.of(r.ref)
         ?.houses.find((h) => h.crown && h.name === surname(r.ruler.name)),

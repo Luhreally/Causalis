@@ -134,6 +134,8 @@ const wars = await q<{
     ended: number | null;
     to: number;
     siege: number | null;
+    from: number;
+    next?: number | null;
     attacker: { ref: string };
   }[];
 }>("wars.map");
@@ -159,16 +161,45 @@ else {
         `${e.classList.contains("ours") ? "ours " : e.classList.contains("foe") ? "foe " : ""}${e.textContent}`,
     ),
   );
-  const cell = await k<number>(
-    `globalThis.causalis.client.latestFrame("globe").arrays.province[${war.to}]`,
-  );
-  await k(`globalThis.causalis.descend(${cell})`);
-  await until("the land fought over", async () => (await scale()) === "region", 60000);
-  const land = await until(
-    "counters in the land",
-    async () => (await shown(".labels .counter")) > 0,
-    45000,
-  );
+  // (Its hosts stand in one land of those it is fought over at a time of the year: the land it marches to, else the one it
+  // marches from, its siege's or its next battle's. On the release's Earth at year 400 the war first found had none in
+  // the land it marches to at the moment the clock stood, and the gate went down into that one only.)
+  // (And the next wars fought, where the first's hosts stand in its battle: on the release's Earth at 400 the first war's
+  // land held its battle's 18 who fought and fell, and no host on the march.)
+  const spots = [
+    ...new Set(
+      wars.wars
+        .filter((w) => w.ended === null)
+        .slice(0, 4)
+        .flatMap((w) => [w.to, w.from, w.siege, w.next])
+        .filter((s): s is number => s != null && s >= 0),
+    ),
+  ].slice(0, 8);
+  let land = false;
+  for (const spot of spots) {
+    const cell = await k<number>(
+      `globalThis.causalis.client.latestFrame("globe").arrays.province[${spot}]`,
+    );
+    await k(`globalThis.causalis.descend(${cell})`);
+    await until("the land fought over", async () => (await scale()) === "region", 60000);
+    // (From one land to the next: the scale is the land's already, so its frame is given time to come.)
+    await page.waitForTimeout(3000);
+    if (spot === spots.at(-1))
+      land = await until(
+        "counters in the land",
+        async () => (await shown(".labels .counter")) > 0,
+        45000,
+      );
+    else
+      for (const end = Date.now() + 20000; !land && Date.now() < end;) {
+        land = (await shown(".labels .counter")) > 0;
+        if (!land) await page.waitForTimeout(250);
+      }
+    say(
+      `the land of spot ${spot}: ${land ? "counters" : "no counters"}; ${JSON.stringify(await k("globalThis.causalis.armies?.()"))}`,
+    );
+    if (land) break;
+  }
   say(
     `counters on the globe: ${counters.slice(0, 4).join(", ")}; edged: ${stances}; in the land: ${land ? await shown(".labels .counter") : 0}`,
   );

@@ -161,6 +161,10 @@ export class RowStore implements StateStore {
   keys(): string[] {
     return [...this.rows.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   }
+  /** The keys in no order: for a pass whose order tells nothing (dropping what is past keeping folds nothing in). */
+  keysAnyOrder(): string[] {
+    return [...this.rows.keys()];
+  }
   get size(): number {
     return this.rows.size;
   }

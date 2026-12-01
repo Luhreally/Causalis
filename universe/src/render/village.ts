@@ -214,11 +214,11 @@ import { CraftsLayer, type BoardsAt, type ClampAt, type LoomAt, type WheelAt } f
 import { FoundryLayer, type FoundryAt } from "./foundry.ts";
 import { FloorLayer, type FloorAt } from "./floor.ts";
 import { BlazeLayer } from "./blaze.ts";
-import { RaidLayer } from "./raid.ts";
+import { RaidLayer, smokeAt } from "./raid.ts";
 import { GraveyardLayer } from "./graveyard.ts";
 import { MemorialLayer } from "./memorial.ts";
 import { CourtLayer } from "./court.ts";
-import { DIVE_SEEN, courtCaseAt, courtSitting, diveAt, type RaidNow } from "../view/index.ts";
+import { DIVE_SEEN, courtCaseAt, courtSitting, type RaidNow } from "../view/index.ts";
 import { WoundsLayer, bandageOn, propAt, type WornPiece } from "./wounds.ts";
 import { LittersLayer, litterApart, litterHeld } from "./litters.ts";
 import { FolkPoses, nearReach, redrawn } from "./folk.ts";
@@ -1366,11 +1366,12 @@ export class VillageScene {
    * What drawing a plan works out on its own, worked out ahead over the frames that follow (PREP_SLICE ms each), the village
    * drawn as it was till then: its ground's reading, its people's ways and their day's legs, kept where build() and the frames
    * after it read them. Then build(plan, t) lays out the same as without, sooner (2026-11-23: a great city's build was 2.3 s
-   * in one frame on a phone, at four times the desk's time).
+   * in one frame on a phone, at four times the desk's time). `now`: all of it at once.
    */
-  prepare(plan: VillagePlan, t: number): Promise<void> {
+  prepare(plan: VillagePlan, t: number, now = false): Promise<void> {
     const run = this.prepareSteps(plan, t, this.lastFine),
-      budget = this.root.enabled ? SEEN_SLICE : PREP_SLICE;
+      // (`now`: read again for what was just done to it, worked out whole in this frame: app/main.ts loadPlan.)
+      budget = now ? Infinity : this.root.enabled ? SEEN_SLICE : PREP_SLICE;
     return new Promise((done) => {
       const slice = () => {
         const t0 = performance.now();
@@ -3395,10 +3396,14 @@ export class VillageScene {
     // The woodlot (Phase 41 M200): a tree coming down at its feller's first blows' end, lying
     // as it is cut up, then its stump; saplings growing where trees were felled.
     if (this.forest.length) {
-      const f = fellingNow(plan, t);
-      if (f.key !== this.fellKey) {
-        this.fellKey = f.key;
-        this.plant(f);
+      const f = fellingNow(plan, t),
+        // (The greatest fire's ash, as far as it has gone, takes the trees it reaches with all else: W5. Read in steps of
+        // 4 m as it goes out, the trees set again at each.)
+        ash = this.town.ashGone(t),
+        key = `${f.key}|${Math.ceil(ash / 4)}`;
+      if (key !== this.fellKey) {
+        this.fellKey = key;
+        this.plant(f, ash);
       }
       this.fallen(f);
       this.fellNow = f;
@@ -4428,14 +4433,23 @@ export class VillageScene {
 
   /**
    * The trees as the woodlot has them (Phase 41 M200): each part's trees, those felled hidden and
-   * saplings grown small (none felled: `f` null); and the stumps.
+   * saplings grown small (none felled: `f` null), and those the greatest fire's ash has reached (within `ash` m of the
+   * middle) gone; and the stumps.
    */
-  private plant(f: Felling | null): void {
+  private plant(f: Felling | null, ash = 0): void {
     for (const part of this.forest)
       part.batch.set(part.list.length, (i, out) => {
         const t = part.list[i]!,
           k = part.index[i]!;
         let as = t;
+        if (ash > 0 && Math.hypot(t.x, t.z) < ash) {
+          out[0] = t.x * M;
+          out[1] = -10;
+          out[2] = t.z * M;
+          out[3] = out[4] = out[5] = 0;
+          out[6] = 0;
+          return;
+        }
         if (f?.down.has(k)) {
           const g = f.saplings.get(k);
           if (g === undefined) {
@@ -4549,17 +4563,18 @@ export class VillageScene {
   }
 
   /** Where rockets' streaks are now, the head and part way up, in the village's units (W3's look tools). */
-  streaksShown(): { x: number; y: number; z: number }[] {
-    const d = [0, 0, 0];
-    return this.town.raid(this.lastT).streaks.map((k) => {
-      // (Part way up the smoke it left: as far up its way from its head as the smoke goes, at most 180 m.)
-      diveAt(Math.min(k.head + 180, DIVE_SEEN), d);
-      return {
-        x: (k.ax - Math.sin(k.yaw) * d[0]!) * 0.1,
-        y: (k.ay + d[1]!) * 0.1,
-        z: (k.az - Math.cos(k.yaw) * d[0]!) * 0.1,
-      };
-    });
+  streaksShown(up: readonly number[] = [180]): { x: number; y: number; z: number; of: number }[] {
+    const d = [0, 0, 0, 0, 0, 0];
+    return this.town.raid(this.lastT).streaks.flatMap((k, of) =>
+      // (Part way up the smoke it left: as far up its way from its head as the smoke goes, at most `up` metres; for a look
+      // tool, at each of several heights, each told whose streak it is on.)
+      // (Where it is drawn, drifted on the wind and risen as it has hung: render/raid.ts smokeAt. Until 2026-11-30 its dive's own
+      // line, which on a world of lesser pull, its rockets slower down and their smoke older, stood off the trail drawn.)
+      up.map((m) => {
+        smokeAt(k, Math.min(k.head + m, DIVE_SEEN), d);
+        return { x: d[3]! * 0.1, y: d[4]! * 0.1, z: d[5]! * 0.1, of };
+      }),
+    );
   }
 
   blazeShown(): {
@@ -5753,14 +5768,16 @@ export class VillageScene {
       out: { key: string; text: string; at: { x: number; y: number } | null; priority: number }[] =
         [];
     this.moments.forEach((m, i) => {
+      // (Moments are posed from the plan of the last frame; a plan laid since with fewer people has none for the rest.)
+      const p = plan.people[i];
+      if (!p) return;
       const text = sayOf(plan, i, m, clock, this.blazed !== null, this.mourning);
       if (!text) return;
-      const p = plan.people[i]!,
-        // (Over their heads, as high as their figure stands.)
-        tall =
-          (Math.max(...this.figure.parts.map((q) => q.y + partExtent(q)[1] / 2)) + 0.11) *
-          (p.child ? 0.7 : 1) *
-          this.figure.scale;
+      // (Over their heads, as high as their figure stands.)
+      const tall =
+        (Math.max(...this.figure.parts.map((q) => q.y + partExtent(q)[1] / 2)) + 0.11) *
+        (p.child ? 0.7 : 1) *
+        this.figure.scale;
       head.set(m.x * M, tall, m.z * M);
       const d = head.distance(eye);
       if (d > 14) return;

@@ -322,6 +322,23 @@ export function seasYear(ctx: PopulationContext, t: SimTime): void {
       }
     }
   }
+  // (What a reach gives for good. Off a land's shore, its cells' open sea as SEA.feeds reckons it. A people of the water live in
+  // their reach, each of its cells a land of theirs, and what it gives for good is what the wild of those lands feeds of it, the
+  // part that goes with it (provinceCapacity's forage, the same the take above is read against). Until 2026-11-30 it was the shore's
+  // reckoning for them too: harrow 348's reaches gave 800 people a cell where their lands' wild fed some 4,000 of the sea's part,
+  // a people taking a tenth of what their waters feed pressing them past a quarter of what they bear for good, and a reach of two
+  // or three cells past all of it: their stock 0.9 in their first years, 0.4 to 0.5 on the small reaches, and their wild food with it.)
+  const givesWater = new Map<number, number>();
+  if (water) {
+    for (let c = 0; c < of.length; c++) {
+      const reach = of[c]!;
+      if (reach < 0 || !pressed.has(reach) || offworldSite(g, c)) continue;
+      givesWater.set(
+        reach,
+        (givesWater.get(reach) ?? 0) + provinceCapacity(ctx, c).forage * SEA.lives,
+      );
+    }
+  }
   // (Reaches no longer fished grow back, and are let go when whole.)
   for (const s of [...store.all()])
     if (!pressed.has(s.reach)) pressed.set(s.reach, { p: 0, lands: 0, most: s.most, mostBy: 0 });
@@ -329,7 +346,8 @@ export function seasYear(ctx: PopulationContext, t: SimTime): void {
     const was = store.get(reach),
       stock = was?.stock ?? 1,
       out = was?.out ?? 1,
-      press = r.p / Math.max(1, (size[reach] ?? 1) * SEA.feeds),
+      press =
+        r.p / Math.max(1, water ? (givesWater.get(reach) ?? 0) : (size[reach] ?? 1) * SEA.feeds),
       next = dmath.clamp(
         stock +
           SEA.grows * 4 * stock * (1 - stock) * (stock / (stock + SEA.thin)) +

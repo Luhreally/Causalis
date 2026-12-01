@@ -32,7 +32,12 @@ const argv = process.argv.slice(2),
   shots = arg("--shots"),
   // (Alien 132 as it was made, life kept: of its own tree of life (B3 to B5) its people swim, and a swimming people's towns
   // string no wire, so the poles, the wire and the mast are seen on the people it bore before.)
-  seed = arg("--seed") ?? keptLife("alien 132");
+  // (Alien 9 from 2026-11-29: under the release's rules alien 132 is a world of 3 million at 750 where it was 272 million,
+  // and comes to orbit in 1217 and to no web by 2400. Alien 65's people, who come to the web in 1404, swim, and a swimming
+  // people's towns raise no poles (view/town.ts townSignals); alien 41's globe is as dark after orbit as before, its own
+  // ground dark (77% and 79%, though its spots painted dark went from 24% to 5%). Alien 9, kept, flies in 1057, wires its
+  // web in 1262 and has its pocket machines in 1321.)
+  seed = arg("--seed") ?? keptLife("alien 9");
 if (shots) mkdirSync(shots, { recursive: true });
 const slow = (ms: number) => (ci || soft ? ms * 4 : ms);
 const GPU = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11"];

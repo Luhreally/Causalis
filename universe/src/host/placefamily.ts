@@ -335,7 +335,10 @@ export function placeDead(world: World, place: Place, id: number): PlaceInspectD
   met(person(m.friend, "their friend"));
   for (const t of m.ties)
     met(
-      person(t.id, `${regardWords(t.opinion)} to them (${t.opinion > 0 ? "+" : ""}${t.opinion})`),
+      person(
+        t.id,
+        `${regardWords(t.opinion)} to them (${Math.round(t.opinion) > 0 ? "+" : ""}${Math.round(t.opinion)})`,
+      ),
     );
   const life = [
     m.mother || m.father

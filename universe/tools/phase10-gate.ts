@@ -536,6 +536,10 @@ await page.waitForTimeout(1500);
     );
     const fight = view.on;
     say(`on into its village: ${await scale()}, the view on ${fight ?? "nothing"}`);
+    if ((await scale()) !== "village")
+      say(
+        `the zoom as it stood: ${JSON.stringify(await k<unknown>("globalThis.causalis.zoomState?.() ?? null"))}`,
+      );
     check(
       (await scale()) === "village",
       "zooming into a land's battle did not come to its village",
@@ -551,6 +555,12 @@ await page.waitForTimeout(1500);
       120000,
     );
     await page.waitForTimeout(1500);
+    // (Where it did not come back: the zoom as it stood, read for why. On ci/release-11 it did not, twice, where on
+    // ci/release-10 it did with the same camera and zoom; and drawn in software here it did not at release-10's tip either.)
+    if ((await scale()) !== "globe")
+      say(
+        `the zoom as it stood: ${JSON.stringify(await k<unknown>("globalThis.causalis.zoomState?.() ?? null"))}`,
+      );
     check((await scale()) === "globe", "zooming out from a village did not come back to the globe");
   }
 }

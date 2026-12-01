@@ -70,6 +70,7 @@ import {
   underEmergency,
 } from "../order/charter.ts";
 import { actOn, hazardBy, struckBy } from "../acts/person.ts";
+import { fortunesOf } from "../acts/fortune.ts";
 
 export const POLITY = defineKind("pol", "realm", "minted");
 
@@ -475,6 +476,22 @@ export function holdsLands(f: typeof HELD): void {
   HELD = f;
 }
 
+/**
+ * Whether a land's breaking away weighs its means against the seat's answer, not its grievance alone: grievance is a motive,
+ * and a land goes its own way only where someone leads it and it can hold off its seat (false: grievance alone, as before).
+ * So it secedes, and so its grievance contests a throne its far lands would break from at a ruler's death.
+ */
+export const SECEDING = { means: true } as const;
+/**
+ * How far a land has the means to break from its realm against the seat's answer there (0 … 1): sim/war/occupation.ts sets it
+ * at its loading (those to lead it, the arms in its people's hands and the ground to fight from, against the host the seat keeps
+ * there); 1 before.
+ */
+let MEANS: (ctx: PopulationContext, p: Polity, cell: number) => number = () => 1;
+export function secedesBy(f: typeof MEANS): void {
+  MEANS = f;
+}
+
 /** A realm's name: what it is, by who leads it now, and the town it is ruled from. */
 export function realmName(p: { leadership: number; town: string }): string {
   return `the ${REALM_WORDS[p.leadership]} of ${p.town}`;
@@ -654,6 +671,10 @@ export function polityYear(ctx: PopulationContext, t: SimTime): void {
     strength: number;
     chance: number;
   }[] = [];
+  // (No one bows to a realm under a god's curse: what it lays is seen from beyond its lands. Only a player's hand lays one, so a
+  // world no one has cursed joins as it always did.)
+  const fortunes = fortunesOf(world),
+    cursed = (p: Polity) => !!fortunes?.over(p.ref).some((f) => f.sign < 0);
   for (const q of provinces) {
     if (store.of(q.cell) || !q.total()) continue;
     // A land still aggrieved will not bow to a realm.
@@ -668,7 +689,7 @@ export function polityYear(ctx: PopulationContext, t: SimTime): void {
     for (const n of markets.seaPartners(q.cell)) near.push([n, SEA_CROSSING]);
     for (const [n, step] of near) {
       const p = store.of(n);
-      if (!p || p.ended !== null) continue;
+      if (!p || p.ended !== null || cursed(p)) continue;
       // A realm reaches three steps from its seat, and further with writing, clerks and roads.
       if ((reach(ctx, p).get(n) ?? 99) + step > 3 + loreOf(world).effect(p.seat, "reach")) continue;
       const theirs = culture.get(p.seat)!,
@@ -863,7 +884,9 @@ export function polityYear(ctx: PopulationContext, t: SimTime): void {
       if (d.level < 0.9) continue;
       if (held === undefined) held = HELD(ctx, p);
       const hand = held?.get(c) ?? 0;
-      if (!(world.rng.real(JOIN, c, t, 7) < 0.15 * (d.level - 0.8) * slipsAway(hand))) continue;
+      const means = SECEDING.means ? MEANS(ctx, p, c) : 1;
+      if (!(world.rng.real(JOIN, c, t, 7) < 0.15 * (d.level - 0.8) * slipsAway(hand) * means))
+        continue;
       const prov = ctx.provinces.get(c)!;
       const decision = world.decisions.record({
         rule: "polity.secede",
@@ -880,6 +903,16 @@ export function polityYear(ctx: PopulationContext, t: SimTime): void {
           },
           { name: "tribute", value: p.tribute, contribution: p.tribute * 1.5, source: null },
           { name: "the seat's hand in the land", value: hand, contribution: -hand, source: null },
+          ...(SECEDING.means
+            ? [
+                {
+                  name: "the means to hold off its seat",
+                  value: means,
+                  contribution: means,
+                  source: null,
+                },
+              ]
+            : []),
         ],
       });
       const seceded = world.events.emit({
@@ -990,8 +1023,12 @@ export function rulerDies(ctx: PopulationContext, p: Polity, t: SimTime, struck:
     steps = near.length > 3 ? reach(ctx, p) : null,
     far = steps ? Math.max(...near.map((c) => steps.get(c) ?? 0)) : 0,
     edge = steps ? near.filter((c) => (steps.get(c) ?? far) >= Math.max(1, far)) : [],
+    // (Their grievance as far as they have the means to break away, where that is weighed: SECEDING.)
     unrest = edge.length
-      ? edge.reduce((s, c) => s + store.discontent(c).level, 0) / edge.length
+      ? edge.reduce(
+          (s, c) => s + store.discontent(c).level * (SECEDING.means ? MEANS(ctx, p, c) : 1),
+          0,
+        ) / edge.length
       : 0,
     // (A throne is contested where no choice binds those who lose it (its voice), where arms lie in many hands to back a rival
     // (its force), and, where rule passes by birth, the more as its people count kin first: many kin, many claims. Then by the

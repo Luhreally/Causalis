@@ -956,8 +956,34 @@ async function phone(f: Forged): Promise<void> {
   check(/answers: "/.test(refusal), `a refusal not in their voice: "${refusal}"`);
   await settle(300);
   await shot("3-refused");
-  // A demand on those it is beating: an oath refused, in words; then tribute met.
-  await tap(`.reign-peace[data-foe="${f.winning}"][data-offer="take-tribute"]`, "Demand tribute");
+  // A demand on those it is beating, one the rule lets it hold them to: tribute where its hold on them makes a tribute worth
+  // more than a year of the war, else the land (rules/terms.ts dealOf). (Tribute asked whatever its hold, first light at 450
+  // set Novi, its hold 0.12, three battles of three against Vaikaiston: rightly refused, a tribute it could never collect.)
+  const winOffers = win?.offers ?? [],
+    tribute = winOffers.find((o) => o.id === "take-tribute")?.can === true,
+    demand = tribute ? "take-tribute" : "take-land";
+  say(
+    `their foe's offers: ${winOffers.map((o) => `${o.label} [${o.can ? "yes" : "no"}]`).join("; ")}`,
+  );
+  check(
+    tribute || winOffers.find((o) => o.id === "take-land")?.can === true,
+    "the war it is winning offers no demand the beaten would meet",
+  );
+  if (!tribute) {
+    const why = winOffers.find((o) => o.id === "take-tribute")?.words ?? "";
+    check(
+      !/have not beaten us/.test(why),
+      `a beaten foe that cannot be held to tribute says it is unbeaten: "${why}"`,
+    );
+    say(`tribute refused: ${why}`);
+  }
+  const landsBefore = (
+    await ask<{ lands: number } | null>("reign.now", { realm: f.realm, ruler: "" })
+  )?.lands;
+  await tap(
+    `.reign-peace[data-foe="${f.winning}"][data-offer="${demand}"]`,
+    tribute ? "Demand tribute" : "Demand a land",
+  );
   await until(
     "the demand met",
     async () => {
@@ -970,8 +996,18 @@ async function phone(f: Forged): Promise<void> {
   await shot("4-demand-met");
   const after = await ask<ReignWars>("reign.wars", { realm: f.realm }),
     paysMe = after.bonds.find((b) => b.other === f.winning);
-  check(paysMe?.kind === "paid", `a demand met binds no one: ${JSON.stringify(paysMe)}`);
-  say(`a demand met: ${paysMe?.words}`);
+  if (tribute)
+    check(paysMe?.kind === "paid", `a demand met binds no one: ${JSON.stringify(paysMe)}`);
+  else {
+    const landsAfter = (
+      await ask<{ lands: number } | null>("reign.now", { realm: f.realm, ruler: "" })
+    )?.lands;
+    check(
+      landsBefore !== undefined && landsAfter === landsBefore + 1,
+      `a land demanded was not given: ${landsBefore} lands, then ${landsAfter}`,
+    );
+  }
+  say(`a demand met: ${tribute ? paysMe?.words : "a land"}`);
   // Tribute offered to those beating it: the war is over, and it pays.
   await tap(`.reign-act[data-act="wars"]`, "War, peace");
   await until(
@@ -1075,6 +1111,10 @@ async function phone(f: Forged): Promise<void> {
   await settle(300);
   await shot("9-vassal");
   if (await seen(".reign-rise")) {
+    // (The wars it was in before it rose: one may be another's upon it, and the rising's is told among them.)
+    const was = new Set(
+      (await ask<ReignWars>("reign.wars", { realm: f.vassal })).wars.map((w) => w.ref),
+    );
     await tap(".reign-rise", "Rise");
     await until(
       "the oath thrown off",
@@ -1084,11 +1124,15 @@ async function phone(f: Forged): Promise<void> {
       },
       slow(30000),
     );
-    const told = await ask<ReignWars>("reign.wars", { realm: f.vassal });
-    say(`risen: ${told.wars[0]?.words ?? "no land between them"}`);
+    // (Its rising's war, the one it is in now that it was not before: on pop-fix's world, b7ae994d, the vassal was already
+    // fought by another, "They came for Staistaelaeck's land", and that war was told first.)
+    const told = await ask<ReignWars>("reign.wars", { realm: f.vassal }),
+      fresh = told.wars.filter((w) => !was.has(w.ref)),
+      rose = fresh.find((w) => /throw off the oath/.test(w.words)) ?? fresh[0];
+    say(`risen: ${rose?.words ?? "no land between them"}`);
     check(
-      !told.wars.length || /throw off the oath/.test(told.wars[0]!.words),
-      `a rising does not say its aim: ${told.wars[0]?.words}`,
+      !fresh.length || fresh.some((w) => /throw off the oath/.test(w.words)),
+      `a rising does not say its aim: ${fresh.map((w) => w.words).join(" | ")}`,
     );
     await settle(300);
     await shot("10-risen");

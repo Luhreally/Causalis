@@ -98,8 +98,57 @@ function showingIn(
   }
 }
 
+/**
+ * A reading kept by world (keptKey), medium, kind, a number of its own (a furnace's heat) and land, each by itself: where it was kept
+ * by one key spelled out of them all each time it was asked, thousands of times a year. Let go whole past so many.
+ */
+export class KeptByLand<T> {
+  private readonly by = new Map<string, Map<string, Map<number, Map<number, T>>>>();
+  private n = 0;
+  private lastWorld = "";
+  private lastMedium = "";
+  private lastKinds: Map<string, Map<number, Map<number, T>>> | null = null;
+
+  private readonly most: number;
+
+  constructor(most: number) {
+    this.most = most;
+  }
+
+  private kinds(world: string, medium: string): Map<string, Map<number, Map<number, T>>> {
+    if (this.lastKinds && world === this.lastWorld && medium === this.lastMedium)
+      return this.lastKinds;
+    const key = `${world}:${medium}`;
+    let kinds = this.by.get(key);
+    if (!kinds) this.by.set(key, (kinds = new Map()));
+    this.lastWorld = world;
+    this.lastMedium = medium;
+    return (this.lastKinds = kinds);
+  }
+
+  /** What is kept (undefined: nothing). */
+  get(world: string, medium: string, kind: string, of: number, cell: number): T | undefined {
+    return this.kinds(world, medium).get(kind)?.get(of)?.get(cell);
+  }
+
+  set(world: string, medium: string, kind: string, of: number, cell: number, value: T): void {
+    if (this.n > this.most) {
+      this.by.clear();
+      this.lastKinds = null;
+      this.n = 0;
+    }
+    const kinds = this.kinds(world, medium);
+    let ofs = kinds.get(kind);
+    if (!ofs) kinds.set(kind, (ofs = new Map()));
+    let cells = ofs.get(of);
+    if (!cells) ofs.set(of, (cells = new Map()));
+    cells.set(cell, value);
+    this.n++;
+  }
+}
+
 // What ore of each kind each land can reach: a pure function of the generated world, kept.
-const WITHIN = new Map<string, OreAt | null>();
+const WITHIN = new KeptByLand<OreAt | null>(200_000);
 
 /**
  * The ore of a kind a land can work: its own first, then a neighbour's within a few days' walk
@@ -117,12 +166,11 @@ export function oreWithin(ctx: PopulationContext, cell: number, kind: string): O
 
 /** The ore of a kind the world laid down within a land's reach, as though no one had ever dug it: a people may know of what is gone. */
 export function oreLaid(ctx: PopulationContext, cell: number, kind: string): OreAt | null {
-  const key = `${keptKey(ctx.generated)}:${ctx.medium}:${cell}:${kind}`,
-    known = WITHIN.get(key);
+  const world = keptKey(ctx.generated),
+    known = WITHIN.get(world, ctx.medium, kind, 0, cell);
   if (known !== undefined) return known;
-  if (WITHIN.size > 200_000) WITHIN.clear();
   const found = findWithin(ctx, cell, kind);
-  WITHIN.set(key, found);
+  WITHIN.set(world, ctx.medium, kind, 0, cell, found);
   return found;
 }
 

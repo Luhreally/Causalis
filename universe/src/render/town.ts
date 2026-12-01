@@ -160,10 +160,19 @@ class PartBatches {
       string,
       { mesh: AnyMesh; lamp: boolean; roof: boolean; shape: boolean; n: number; groups: Group[] }
     >();
+    // (Each group's parts as they stand when it begins, copied: worked out over frames, the parts it was handed may be changed
+    // meanwhile (a town's parts are kept from year to year and filled again, its ground, its own and its far), and a part read
+    // in the second pass at a place the first did not read stood in a piece the first never made: "reading 'i'" of undefined
+    // on CI's gate 70, 2026-11-30, run 46505593124. Now both passes read the one copy.)
     for (const parts of all)
-      for (const [key, g] of parts.groups) {
-        const n = g.data.length / 7;
+      for (const [key, live] of parts.groups) {
+        const n = live.data.length / 7;
         if (n === 0) continue;
+        const g: Group = {
+          ...live,
+          data: live.data.slice(),
+          ...(live.extra ? { extra: live.extra.slice() } : {}),
+        };
         const k = partBatch(key, g);
         let kind = kinds.get(k);
         if (!kind)

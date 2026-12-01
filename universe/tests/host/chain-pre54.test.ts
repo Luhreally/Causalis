@@ -92,20 +92,31 @@ const KIND_ROWS = new Set([
 // (Re-recorded once the six rounds were merged and calibrated, 2026-11-16: the world at 300 is another history, so its
 // tools, stuff, ground, arms, workshops and camps are other ones, and the principles, substances and reactions pages are
 // the merged rounds' (new principles and matter). No page's words for an unchanged world were meant to move.)
+// (Re-recorded for the release pass, earth-26, 2026-11-29: lands break from their realms only as far as they have the means,
+// beaten rulers swear oaths, a land's villages are lived in and its towns build one year in three; Earth's history moves from
+// its first realms and towns on, and with it the early camps and every page of 700. The guide to matter stays.)
 const BEFORE: Record<string, string> = {
-  tools: "13ccc39d:15658",
-  stuff: "abb4d063:13194",
-  ground: "99bb0ece:78879",
-  deposits: "e252e02c:97867",
-  arms: "e840f29b:23668",
-  designs: "41e57aac:31230",
-  workshops: "46f9253b:474081",
-  substances: "9f8f9828:139216",
-  reactions: "dd52e1ed:72054",
+  // (Re-recorded on pop-fix's rules, dc6dce93: Earth at 700 holds 470 million where it held 170, so every page that reads its
+  // lands, towns and realms moved. Its twelve greatest towns hold 1.3 to 1.6 million where they held 0.47 to 0.67, and grew
+  // past the 8000 lots a plan draws before their smiths came (Drashaien's smithy in 490 at lot 24952; the old greatest
+  // towns' in 311 and 312, within them): their works stand past what is drawn, so the workshops read are their kilns and a
+  // few workshops, 39801 letters where 562681 were. Substances, reactions and principles say who knows them.
+  // Re-recorded on the final pop-fix, 10d336ac (2026-11-30): its war retune (557425cb, hatred and covetousness lower in a war's
+  // will) and a river watering its valley's fields at any rain move Earth's wars and harvests from the first realms on, and with
+  // them every page but the guide; its workshops read 55960 letters.)
+  tools: "40e5472d:14965",
+  stuff: "ebae40a0:13233",
+  ground: "b02272f9:84962",
+  deposits: "f429c739:97868",
+  arms: "cbb9c0bc:23941",
+  designs: "965ff0f8:31948",
+  workshops: "77991951:55960",
+  substances: "9f04d9d3:139194",
+  reactions: "e4b06555:72037",
   // (Its pages no longer list what only a people of the water could find: F1, canBeFoundHere.)
-  principles: "6616dbef:174277",
+  principles: "fb24d767:176504",
   guide: "ced49326:17137",
-  camps: "9335c139:315906",
+  camps: "d1107960:491685",
 };
 
 /**

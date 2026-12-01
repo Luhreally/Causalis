@@ -52,13 +52,16 @@ test("a town watched is given no order, and its world runs exactly as a twin's n
     twin = copy(base()),
     ref = near(watched, 400).ref;
   assert.equal(setMode(watched, ref, "watch"), "watch");
+  // (Forty days at a time, to a hundred and sixty: what a town of four hundred tells is its people's hurts, comings of age, comings
+  // and goings, and forty days of one may hold none of them. Its homes and buildings are the same at any cadence of the world's
+  // building: a town's rising is laid at a year's turn, and none comes within these days.)
   const seen = ranFor(watched, ref, 40 * DAY, 3 * HOUR);
-  // (A watched town of four hundred tells little: forty days of it told a single hurt and its mending before the tiers,
-  // and none with them, the day's draws falling otherwise. So long again, twice at the most, till it tells something.)
-  for (let k = 0; k < 2 && seen.sights.length === 0; k++) {
-    const more = ranFor(watched, ref, 40 * DAY, 3 * HOUR);
-    seen.sights.push(...more.sights);
-    seen.orders.push(...more.orders);
+  // (A watched town of four hundred tells little: forty days of it told a single hurt and its mending before the tiers, and
+  // none with them, the day's draws falling otherwise. So long again, three times at the most, till it tells something.)
+  for (let more = 0; more < 3 && !seen.sights.length; more++) {
+    const next = ranFor(watched, ref, 40 * DAY, 3 * HOUR);
+    seen.sights.push(...next.sights);
+    seen.orders.push(...next.orders);
   }
   twin.runTo(watched.now);
   assert.equal(seen.orders.length, 0, "no order is given a town watched");
@@ -72,7 +75,7 @@ test("a town watched is given no order, and its world runs exactly as a twin's n
   // What it told over those days: things of its log, each said, placed, and worth the eye by how seldom its kind comes.
   assert.ok(
     seen.sights.length > 0,
-    "forty days of a town, or twice or thrice that, tell something worth the eye",
+    "forty days of a town, or up to a hundred and sixty, tell something worth the eye",
   );
   const place = placesOf(watched)!.get(ref)!;
   for (const x of seen.sights) {
@@ -243,7 +246,9 @@ test("an order of the player's overrules the head's, and the head leaves that ma
     ctx = populationContext(w);
   // (The twelve largest towns under fifteen hundred whose crafters make of stuff, the first whose head sets an idle hand to
   // other work within twenty days. Their stuff taken out of the town each morning: they stand with nothing to work, as the
-  // crafters of a town that ran out of it would. A world whose crafters never run short has none idle of itself.)
+  // crafters of a town that ran out of it would. A world whose crafters never run short has none idle of itself. Left to
+  // themselves, on the release line's world, one town in eight or so had hands idle for want of stuff, and it looked to the
+  // twenty-four largest; with the stuff taken, any town whose crafters make of stuff has them idle, and twelve are enough.)
   const makesOf = (pl: Place): number[] => {
       const x: number[] = [];
       for (let i = 0; i < pl.people.n; i++) {

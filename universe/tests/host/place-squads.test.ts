@@ -135,7 +135,13 @@ test("those under arms are formed into squads of neighbours, each led; posted wh
   assert.equal(page.muster, null, "the town stands to arms already");
   assert.ok(page.posts.some((x) => x.key === "gate") && page.posts.some((x) => x.key === "walls"));
   assert.ok(!/undefined|NaN/.test(words(page)), words(page));
-  assert.ok(!NEVER_HOW.test(words(page)));
+  // (Its words, not its people's names: a name is of the world's own tongue, and first light's on the release's rules has
+  // a Drawen among the town's under arms.)
+  const said = words(page).replace(/"name":"[^"]*"/g, "");
+  assert.ok(
+    !NEVER_HOW.test(said),
+    said.match(/.{0,60}(tick|code|draw|hash|reckoning|cache|stream).{0,60}/i)?.[0],
+  );
   // Posted at the walls: those of it standing to arms in their working hours stand there.
   const q0 = page.squads[0]!;
   assert.deepEqual(ask(w, "place.squad", { ref: s.ref, lead: q0.lead.id, at: AT.walls }), {

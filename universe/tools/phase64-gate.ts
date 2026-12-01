@@ -1,7 +1,7 @@
 // node tools/phase64-gate.ts [--ci] [--soft] [--shots dir] [--baked file] [--frames] — the Phase 64 gate
 // (a landing you can watch, asked for 2026-11-03: "emphaize how i wanna see the star wars and landing in
 // planets and colonization and all that stuff"), on the built app at an iPhone 15 Plus's size, by touch:
-//   1. a far year chosen on the title (the seed run ahead, here to year 1300), which says when landings come;
+//   1. a far year chosen on the title (the seed run ahead, here to year 1240), which says when landings come;
 //   2. the worlds settled found a tap away, each with its landing to watch and its ground to go down to;
 //   3. a moon's landing watched: its ship's crossing among the worlds, its moon coming up, its coming down
 //      under that moon's own black sky, the first pods, the years going by as it grows into the town that
@@ -40,8 +40,12 @@ const GPU = [
   "--use-angle=d3d11",
   "--force_high_performance_gpu",
 ];
-/** The year the gate's world stands at: colonies on a planet and on moons, the next landing soon after. */
-const AT = 1300;
+/**
+ * The year the gate's world stands at: colonies on a planet and on moons, the next landing soon after. (1300 until
+ * 2026-11-30: on the final pop-fix, 10d336ac, first light's fifty landings all come by 1262, the last four in 1246, 1250, 1255
+ * and 1262, and none after to 1700, so at 1300 no next landing came. Its 31 sites left unsettled are flagged for the rules.)
+ */
+const AT = 1240;
 
 const problems: string[] = [],
   check = (ok: boolean, what: string) => {

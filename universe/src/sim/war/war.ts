@@ -11,7 +11,7 @@
 // people's grievance may raise it in rebellion back to the realm it was taken from.
 // Weariness brings peace, and the war is remembered in the realms' regard.
 import { groundOf, supplyOf } from "./ground.ts";
-import { OccupationStore, occupationYear, occupy } from "./occupation.ts";
+import { OccupationStore, occupationYear, occupy, secessionMeans } from "./occupation.ts";
 import { godFall, godMen, godPower } from "./godhost.ts";
 import { ArmingStore, armingYear, footingPower, mobilising } from "./arming.ts";
 import { orderOf } from "../order/order.ts";
@@ -133,7 +133,7 @@ import { fearFields, warBonds } from "../finance/finance.ts";
 import { CREDIT, warChest } from "../credit/credit.ts";
 import { STRIFE, battlesOf, settleCivil } from "../strife/strife.ts";
 import { driveHerds } from "../ecology/herds.ts";
-import { GENERAL } from "../polity/polity.ts";
+import { GENERAL, secedesBy } from "../polity/polity.ts";
 import {
   bindPeace,
   bondsOf,
@@ -1284,6 +1284,16 @@ function thrown(
 }
 
 /** The year's wars: declarations, a battle in each war, rebellions, peace. */
+/**
+ * A realm's will to war on a rival a year, before its strength, its valour and its temper: of each unit of hatred past rivalry,
+ * and of a hunger for the other's stores. Calibrated on main's war rate with ways as the prehistory draws them (d24eeebd:
+ * drawn back toward what body and land make of a people, first light's mean valour 0.53 where a walk with nothing drawing it
+ * back had left it at 0.67, and with it the rivalries its valour fed). Set first at 0.12 and 0.08 on that walk's world, they
+ * gave first light 89 wars its first century and 181 realms standing at 500 (main: 359 and 91, calibration band 10 to 160);
+ * twice as much, 125 at 500 and its wars a realm a century 2.2 to 4 from the second (main 4.5 to 5.1).
+ */
+const WILL = { hatred: 0.24, covets: 0.16 } as const;
+
 export function warYear(ctx: PopulationContext, t: SimTime): void {
   const { world, generated: g } = ctx,
     wars = warsOf(world),
@@ -1353,7 +1363,9 @@ export function warYear(ctx: PopulationContext, t: SimTime): void {
       base =
         Math.min(
           0.5,
-          (hatred * 0.12 + (covets ? 0.08 : 0)) * Math.min(2, thought) * (0.5 + valour),
+          (hatred * WILL.hatred + (covets ? WILL.covets : 0)) *
+            Math.min(2, thought) *
+            (0.5 + valour),
         ) *
         rested *
         daring,
@@ -2052,6 +2064,8 @@ export function installWar(world: World, ctx: () => PopulationContext): WarStore
   // (Lands held by force, and those who fight their holder there: sim/war/occupation.ts.)
   const held = world.register(new OccupationStore());
   world.addPinner(() => held.pinned());
+  // (And a land breaks from its realm as far as it has the means to, against the seat's answer: polity.ts SECEDING.)
+  secedesBy(secessionMeans);
   world.system({ key: "185.war.zoccupied", every: YEAR, run: (t) => occupationYear(ctx(), t) });
   // (What realms turn to arms, their fleets and the sea fought for, before the war's year reads them; sieges let go after it.)
   const arming = world.register(new ArmingStore());

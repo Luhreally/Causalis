@@ -70,8 +70,26 @@ test("a town that digs its own ore smelts it at the furnace by its diggings, its
     assert.match(told, new RegExp(`Charging the furnace with ${ore} and charcoal of`), told);
     assert.match(told, /working the bellows/i);
     assert.match(told, /drawing the copper from the furnace/i);
+    // (Those a going takes off in the working day aside, as the one at the furnace is: a smith of first light's at 300 cast
+    // his sickle and went to guard a family's house before he hung it, on the rules of named-once, 2026-11-28.)
+    const goneOff = (i: number) =>
+      lifeParts(smelting, i, day, ground).some((part) =>
+        part.stays.some(
+          (st) => !st.own && Math.min(st.to, 17 * HOUR) > Math.max(st.from, 7 * HOUR),
+        ),
+      );
+    // (And a digger who spent the working day watching the court, whose sittings the town's people watch: on pop-fix's rules,
+    // dc6dce93, one of its diggers spent day 109623 watching the ruler's court of Wogockar, from 8:30 to 14:00.)
+    // (Nor one the town's justice holds, locked in its cell, shut in the pit or in the stocks: on the final pop-fix, 10d336ac,
+    // one of its diggers was locked in the town's cell until 302 on one of the eight days.)
+    const atCourt = (i: number) =>
+      dayTold(smelting, i, day).some((l) =>
+        /^Watching .*court|^Locked in the town's cell|^Shut in the pit|^In the stocks/.test(
+          l.words,
+        ),
+      );
     // Its diggers heap the ore by the furnace, for it.
-    for (const i of miners.slice(0, 2))
+    for (const i of miners.filter((i) => !goneOff(i) && !atCourt(i)).slice(0, 2))
       assert.match(
         dayTold(smelting, i, day)
           .map((l) => l.words)
@@ -79,7 +97,7 @@ test("a town that digs its own ore smelts it at the furnace by its diggings, its
         /heaping it by the furnace/i,
       );
     // Its smiths take copper, not ore, to the forge, and hang what they make on the rack.
-    for (const i of smiths.slice(0, 2)) {
+    for (const i of smiths.filter((i) => !goneOff(i)).slice(0, 2)) {
       const theirs = dayTold(smelting, i, day)
         .map((l) => l.words)
         .join(" | ");

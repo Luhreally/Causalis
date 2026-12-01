@@ -38,6 +38,7 @@ import { fearOf } from "../finance/finance.ts";
 import { holdsOf } from "../order/holds.ts";
 import { strengthOf, warsOf } from "./war.ts";
 import { aimOf, warCosts } from "./bonds.ts";
+import { refNumber as serialOf } from "../money/kept.ts";
 
 export const ARMING_EVENTS = {
   /** Two realms each arming against the other. */
@@ -378,8 +379,45 @@ export function armingYear(ctx: PopulationContext, t: SimTime): void {
   const next = new Map<Ref, Footing>(),
     made = new Map<Ref, number>();
   for (const p of living) {
-    const was = store.of(p.ref),
-      { made: m, spare: read } = madeAndSpare(ctx, p),
+    const was = store.of(p.ref);
+    // (Between its councils a realm at peace keeps what it last weighed, its footing moving toward it as each year does: its
+    // books, its rivals' strength and its own are read only in council. ARMING.council.)
+    if (
+      was &&
+      was.made > 0 &&
+      was.war === null &&
+      (serialOf(p.ref) + year) % ARMING.council !== 0 &&
+      !wars.fighting(p.ref).length
+    ) {
+      const held = disarmed(world, was),
+        wanted = held > 0 ? 0 : was.wanted;
+      made.set(p.ref, was.made);
+      next.set(p.ref, {
+        ...fresh(p.ref),
+        ...(held > 0
+          ? { disarm: was.disarm, disarmUntil: was.disarmUntil, disarmEvent: was.disarmEvent }
+          : {}),
+        spare: was.spare,
+        stake: was.stake,
+        realm: p.ref,
+        footing: r4(footingYear(was.footing, wanted)),
+        wanted: r4(wanted),
+        against: was.against,
+        threat: was.threat,
+        ratio: was.ratio,
+        fatigue: was.fatigue,
+        war: null,
+        backs: null,
+        helps: null,
+        sends: 0,
+        gift: 0,
+        made: was.made,
+        race: was.race,
+        backed: was.backed,
+      });
+      continue;
+    }
+    const { made: m, spare: read } = madeAndSpare(ctx, p),
       // (What it reckons it can spare turns toward what its books show a part a year, the books' own span of it: a realm does
       // not remake its host for one reading. A realm not yet read takes its lands' books as they stand.)
       spare = was && was.made > 0 ? was.spare + (read - was.spare) / MARKET_YEARS : read,

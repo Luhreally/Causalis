@@ -217,19 +217,21 @@ try {
   await fits(".pick-more, .pick-open", "a world's detail");
 
   // 4. A seed typed in: read at once, allowed or shut with why, with no history run.
-  await page.tap(".picker .choice:has-text('Earth-like')");
+  // (An alien world whose people nothing burns for: no Earth-like seed is shut at Engines since F1–F3, where a steam engine
+  // burns what its land grows, and kestrel 154, once without coal, reaches Coal and steam in 740.)
+  await page.tap(".picker .choice:has-text('Never seen')");
   await page.tap(".pick-age[data-id='engines']");
-  await page.fill(".pick-own .seed-input", "kestrel 154");
+  await page.fill(".pick-own .seed-input", "alien 46");
   await page.tap(".pick-own .pick-read");
   await until("the seed's reading", async () => (await text(".pick-own-said")).includes("Read in"));
   const own = await text(".pick-own-said"),
     shutWhy = await text(".pick-own-said .pick-age-line.shut");
-  say(`kestrel 154, read: ${shutWhy}`);
-  check(/✗/.test(shutWhy) && /coal/.test(shutWhy), `kestrel 154 is said to want coal: ${shutWhy}`);
+  say(`alien 46, read: ${shutWhy}`);
   check(
-    /Never came to Engines|does not allow/.test(own),
-    `kestrel 154 at Engines says: ${own.slice(0, 80)}`,
+    /✗/.test(shutWhy) && /burns/.test(own),
+    `alien 46 is not said to want what burns: ${shutWhy} | ${own.slice(0, 200)}`,
   );
+  check(/Never came to|does not allow/.test(own), `alien 46 at Engines says: ${own.slice(0, 80)}`);
   await page.evaluate(() =>
     document.querySelector(".pick-own")?.scrollIntoView({ block: "start" }),
   );

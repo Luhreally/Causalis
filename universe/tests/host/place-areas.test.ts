@@ -79,11 +79,17 @@ const keptIn = (place: Place, i: number, lots: ReadonlySet<number>): boolean => 
   const ok = (lot: number) => lot === home || lots.has(lot);
   return ok(p.to[i]!) && (p.eta[i]! > 0 || ok(p.at[i]!));
 };
+// (Eight young, and three home lots with none of them in it for an area to lie away from them: on the release's rules
+// first light's town nearest three hundred with eight young has young in every home.)
 const town = (t: { skip: (why: string) => void }) =>
-  townWhere(placeWorld(150), (place, w) => youngOf(w, place).length >= 8, {
-    near: 300,
-    least: 120,
-  }) ?? noTown(t, "with eight young");
+  townWhere(
+    placeWorld(150),
+    (place, w) => {
+      const young = youngOf(w, place);
+      return young.length >= 8 && someHomes(place, young).length >= 3;
+    },
+    { near: 300, least: 120 },
+  ) ?? noTown(t, "with eight young and homes without them");
 
 test("the young kept to an area keep to it over days: company at its nearest lot, the square never; their page says why", (t) => {
   const s = town(t);

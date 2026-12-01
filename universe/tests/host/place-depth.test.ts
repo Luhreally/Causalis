@@ -450,8 +450,12 @@ test("what its land's count brings a town watched is lived on the days of the ye
     lived = due.filter((x) => x.t <= place.t),
     count = (what: number) => told.filter((x) => x.what === what).length,
     of = (what: string) => lived.filter((x) => x.what === what).length;
-  // (And what it lives of its own, day by day: placeOwn. Nothing besides: a month's turn holds each band to its own.)
-  const own = placeOwn(place);
+  // (And what it lives of its own, day by day: placeOwn. Nothing besides: a month's turn holds each band to its own. On the
+  // release line, without placeOwn, a month's turn brought the town's own births besides those the year's turn set, 9 and 9
+  // on a town of 2,033 at 151, each told once: here those are its own, and none is told twice.)
+  const own = placeOwn(place),
+    born = told.filter((x) => x.what === HAP.born);
+  assert.equal(new Set(born.map((x) => x.id)).size, born.length, "one born told twice");
   assert.equal(
     count(HAP.born),
     of("born") + own.born,

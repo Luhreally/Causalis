@@ -287,6 +287,8 @@ type Leg = {
   effect: Effect | null;
   /** The larger thing it belongs to (view/townlife.ts). */
   of?: { readonly ref: string; readonly name: string };
+  /** Kept to in a downpour as on a dry day: the one brought before a court, and those who judge them, as it sits (J1). */
+  rainOrShine?: true;
 };
 
 /**
@@ -879,6 +881,9 @@ const BUTT_FROM = 16,
 const HEARS = 260;
 /** How long after one bier the next is taken up and borne off (seconds): a procession, not a crowd. */
 const BIER_APART = 20;
+/** How far apart two of a bier's bearers stand at most under it (metres, at a folk's drawn size 1): its poles' ends, 4.8 along
+ * and 2.6 across, and a step more. */
+const BIER_REACH = 8;
 /** How long a bier's bearers take to step in and take it up (seconds). */
 const TAKE_UP = 6;
 
@@ -1101,12 +1106,7 @@ function* fightsSteps(
       !onTrip(i),
     onTrip = (i: number) => {
       const p = plan.people[i]!;
-      return (
-        p.occupation === OCC.trader &&
-        !p.child &&
-        !oldOf(plan, p) &&
-        !!tripOn(plan, traderSeat(plan, i), day)
-      );
+      return onRoad(plan, p) && !!tripOn(plan, traderSeat(plan, i), day);
     };
   for (const d of [...days.keys()]) if (d < day - 2) days.delete(d);
   days.set(day, out);
@@ -1617,6 +1617,9 @@ function* fightsSteps(
         from: gather + n * 20,
         until: sets,
         at,
+        // (Set out in time from wherever the day has them, as a litter's bearers do: kin at work across a great town were still
+        // on the road when the bier was taken up, on the final pop-fix's Bikriath, 10d336ac, 2026-11-30.)
+        inTime: true,
         task: "mourn",
         carry: null,
         face: Math.atan2(rests[b]!.x - at.x, rests[b]!.z - at.z),
@@ -1998,8 +2001,22 @@ export function burialNow(
         );
         return;
       }
-      const ms = four.map((i) => momentOf(plan, i, t));
-      biers.push({ ...bierBetween(ms), borne: true, bearers: four });
+      // (On the shoulders of those of its four who stand together, at its poles' reach of another of them: one still on their
+      // way to it, kin come from their work across a great town, takes it up when they reach it, though their day already says
+      // they bear it. Until 2026-11-30 it was drawn amid all four, between three under it and one far off on the road: on the
+      // final pop-fix, 10d336ac, a bier of first light's Bikriath at 300 hung 600 m from those bearing it, and gate 43 found it
+      // on no one's shoulders. Where none stand together it is amid all four, as before.)
+      const ms = four.map((i) => momentOf(plan, i, t)),
+        reach = BIER_REACH * folkOf(plan),
+        under = four.filter((_, k) =>
+          ms.some((o, j) => j !== k && Math.hypot(o.x - ms[k]!.x, o.z - ms[k]!.z) <= reach),
+        ),
+        on = under.length >= 2 ? under : four;
+      biers.push({
+        ...bierBetween(on.map((i) => ms[four.indexOf(i)]!)),
+        borne: true,
+        bearers: on,
+      });
     });
     if (t >= Math.max(...r.filled)) graves += r.f.dead;
   }
@@ -2935,7 +2952,13 @@ function ofCase(plan: VillagePlan, day: number, c: CourtRole, legs: Leg[]): Leg[
   }
   if (!sit || (c.kind !== "accused" && c.kind !== "judge" && c.kind !== "watch")) return legs;
   const of = { ref: sit.ref, name: `the case of ${sit.who}` };
-  for (const l of legs) if (l.why === c.why) l.of = of;
+  for (const l of legs)
+    if (l.why === c.why) {
+      l.of = of;
+      // (A court sits in the rain as a drill or a funeral goes on in it: the one brought and those who judge stand to it, and
+      // only those come to watch go in. A ring of elders sat empty in a downpour, its sitting told, its accused at home.)
+      if (c.kind !== "watch" && l.activity === ACTIVITY.gathering) l.rainOrShine = true;
+    }
   return legs;
 }
 
@@ -3224,11 +3247,9 @@ function dayBase(plan: VillagePlan, index: number, day: number, fine: boolean): 
   if (cared) return careDay(cared);
   // A trader's trip down the road (Phase 48 M210): loaded at the store of a morning and out
   // along the road, away a night or two in the land they trade with, and back of an afternoon to
-  // unload what they bring.
-  const trip =
-    fine && p.occupation === OCC.trader && !p.child && !oldOf(plan, p)
-      ? tripOn(plan, traderSeat(plan, index), day)
-      : null;
+  // unload what they bring. (Not its healer or one it names at a trade, at that work whatever they were counted as: a
+  // healer counted among its traders was away down the road for days, its sick unseen. See onRoad.)
+  const trip = fine && onRoad(plan, p) ? tripOn(plan, traderSeat(plan, index), day) : null;
   if (trip) return tripDay(trip);
   stay(0, rise, at, ACTIVITY.asleep);
   stay(rise, rise + 0.75 * HOUR, at, ACTIVITY.eating, null, null, null, "Breakfast at home");
@@ -3759,9 +3780,10 @@ function dayBase(plan: VillagePlan, index: number, day: number, fine: boolean): 
       s1 = Math.max(part.from, part.until) - day * DAY;
     let s0 = part.from - day * DAY;
     if (part.inTime) {
-      // (By the streets and with a while in hand: the straight way's half as long again.)
+      // (By the streets they walk and with a while in hand. Until 2026-11-30 the straight way's half as long again: in a great
+      // town its streets wind further, and on the final pop-fix, 10d336ac, Bikriath's bearers at 300 still came late.)
       const w = whereAt(plain, s0),
-        walk = (Math.hypot(part.at.x - w.x, part.at.z - w.z) / pace) * 1.4 + 360;
+        walk = lengthOf(wayOf(w, part.at)) / pace + 360;
       s0 = Math.max(0, Math.min(s0, s1 - walk));
     }
     legs.push(...cutLegs(plain, 0, s0));
@@ -5308,6 +5330,14 @@ export function longWalks(
   return out;
 }
 
+/**
+ * Whether one of the plan goes down the road on its traders' trips (Phase 48 M210): one counted among its traders, grown and
+ * not old, and not its healer or one it names at a trade, who are at that work whatever they were counted as.
+ */
+function onRoad(plan: VillagePlan, p: VillagePlan["people"][number]): boolean {
+  return p.occupation === OCC.trader && !p.child && !oldOf(plan, p) && !p.healer && !p.trade;
+}
+
 /** Whether one of the plan is old (their years against their people's span): who no longer goes to work. */
 export function oldOfPerson(plan: VillagePlan, p: VillagePlan["people"][number]): boolean {
   return p.age >= (62 * (plan.body?.span ?? 70)) / 70;
@@ -5413,8 +5443,9 @@ function atEase(leg: Leg): boolean {
     leg.activity === ACTIVITY.playing ||
     leg.activity === ACTIVITY.resting ||
     leg.activity === ACTIVITY.feasting ||
-    // (A drill goes on in the rain; and a funeral, and prayer: Phase 48 M210.)
+    // (A drill goes on in the rain; and a funeral, and prayer: Phase 48 M210; and a court's sitting, J1.)
     (leg.activity === ACTIVITY.gathering &&
+      !leg.rainOrShine &&
       leg.task !== "drill" &&
       leg.task !== "mourn" &&
       leg.task !== "pray")
@@ -6962,6 +6993,8 @@ const ROOF: Readonly<Record<string, Rgb>> = {
   mound: [0.58, 0.44, 0.28],
   open: [0.98, 0.6, 0.54],
 };
+/** The least a tent's skin is pitched at (degrees): a thatch's, on a dry land. */
+const TENT_PITCH = 35;
 /** A colour a shade darker. */
 const shade = (c: Rgb, k: number): Rgb => [c[0] * k, c[1] * k, c[2] * k];
 
@@ -6991,8 +7024,11 @@ export function houseLook(house: VillagePlan["house"], lifeLook?: string): House
     tent,
     length: form === "great-hall" ? 1.7 : long ? 1.15 : court ? 0.9 : form === "warren" ? 1.1 : 0.7,
     width: form === "great-hall" ? 1 : long ? 0.5 : court ? 0.9 : form === "warren" ? 1.1 : 0.55,
-    // A dome rises high over its walls; a flat roof not at all.
-    rise: domed ? 1.4 : Math.tan((house.pitch * Math.PI) / 180),
+    // A dome rises high over its walls; a flat roof not at all. (A tent's skin is pitched as a tent's is, whatever roof its
+    // land would build: a tent of a flat-roofed land, its skin at 3°, was drawn as a flat-topped drum.)
+    rise: domed
+      ? 1.4
+      : Math.tan(((tent ? Math.max(house.pitch, TENT_PITCH) : house.pitch) * Math.PI) / 180),
     height:
       form === "shell-tower"
         ? 3

@@ -20,7 +20,14 @@ import {
   type World,
 } from "../src/kernel/index.ts";
 import { ALIEN, EARTH } from "../src/host/planet.ts";
-import { COIN_WORDS, coinBand, coinOf, reckonDay, standingWords } from "../src/rules/index.ts";
+import {
+  COIN_WORDS,
+  MADE_USUAL,
+  coinBand,
+  coinOf,
+  reckonDay,
+  standingWords,
+} from "../src/rules/index.ts";
 import { politiesOf, populationContext, warsOf } from "../src/sim/index.ts";
 import type { HomeMoney } from "../src/bridge/index.ts";
 import { MONEY_RAMP, moneyStep } from "../src/view/money.ts";
@@ -57,7 +64,8 @@ console.log("gate 88, what things cost and who pays");
     wages: 6.4,
     bread: 1.2,
     mouths: 4,
-    madeHead: 25,
+    // (A land making the usual a head, whose wages are the table's: 14 since 5e59cc8c, where it stood at 25.)
+    madeHead: MADE_USUAL,
     standing: 0.5,
     court: false,
     rent: 0.5,
@@ -385,9 +393,11 @@ type MoneyState = {
 type Spot = { n: number; x: number; y: number; colour: number };
 const money = () => k<MoneyState>("globalThis.causalis.money.state()"),
   moneySpots = () => k<Spot[]>("globalThis.causalis.money.spots()");
+/** The lens's own button: the board's, the ask's and town mode's "Run town" (first of the row since town mode) wear its class. */
+const MONEY_LENS = ".town-money:not(.town-board):not(.town-ask):not(.town-place)";
 /** 💰 by touch, and its homes laid. */
 const lensOn = async (): Promise<MoneyState> => {
-  await press(".town-money");
+  await press(MONEY_LENS);
   await until("the lens on", async () => {
     const s = await money();
     return s.on && !!s.legend;
@@ -396,7 +406,7 @@ const lensOn = async (): Promise<MoneyState> => {
   return money();
 };
 const lensOff = async (): Promise<void> => {
-  await press(".town-money");
+  await press(MONEY_LENS);
   await until("the lens off", async () => !(await money()).on);
   await page.waitForTimeout(slow(300));
 };
@@ -520,7 +530,10 @@ say(
   `the lens: ${first.homes} homes, ${first.shown} laid in ${first.drawnMs} ms; ${first.lo}…${first.hi} coin; ${(parted * 100).toFixed(0)}% of the shot differs; ramp in the pixels ${shares.map((s) => (s * 100).toFixed(1)).join("/")}%`,
 );
 check(first.shown > 0, "the lens laid nothing");
-check(parted > 0.08, `on and off look alike in the shot: ${(parted * 100).toFixed(1)}%`);
+// (At least 5% of the phone's picture: how much it changes is how much of it the homes' roofs take. On the release's world,
+// CI 2026-11-30, the town looked at is Tatilwick at year 30, its 221 homes at night under rain at the eye's first distance,
+// and every roof in the picture took the lens's colour (town-on.png), 7.1% of the picture; the ramp's colours were 6.2% of it.)
+check(parted > 0.05, `on and off look alike in the shot: ${(parted * 100).toFixed(1)}%`);
 check(seenSteps >= 3, `only ${seenSteps} of the ramp's colours are to be seen in the shot`);
 check(/coin/.test(first.legend) && /spend/i.test(first.legend), `its legend says ${first.legend}`);
 readWell(first.legend, "the legend");

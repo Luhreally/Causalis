@@ -43,6 +43,7 @@ import {
 import {
   WAR,
   WAR_EVENTS,
+  fireAnswerProblem,
   fireOf,
   frontier,
   loreOf,
@@ -174,15 +175,22 @@ function worldAtBrink(
     started = performance.now(),
     base = file ? loaded(u, file) : u.build(seedFromText(seed));
   if (!file) base.runTo(year * YEAR);
-  // (Each try on a copy of the one world, some years on: what one try does to it does not spoil the next.)
+  // (Each try on a copy of the one world, some years on: what one try does to it does not spoil the next. And in each year the
+  // first few pairs of realms, not the first alone: on the final pop-fix, 10d336ac, first light's first pair at each of 450 to
+  // 462 made peace at the next year's turn, the holder yielding before its ruler's word was carried out, by the war's own
+  // reckoning; its fourth at 450 stood at the brink and fell.)
   for (let tries = 0; tries < 6; tries++) {
     if (tries) base.runTo(base.now + 3 * YEAR);
-    const made = forgeBrink(u, universe, seed, copyOf(u, base), started);
-    if (made) return made;
+    for (let pair = 0; pair < PAIRS; pair++) {
+      const made = forgeBrink(u, universe, seed, copyOf(u, base), started, pair);
+      if (made) return made;
+    }
   }
   throw new Error(`no fall could come of it on ${seed}, to year ${Math.floor(base.now / YEAR)}`);
 }
 
+/** How many pairs of realms a year is tried with (forgeBrink's `which`). */
+const PAIRS = 4;
 const copyOf = (u: typeof EARTH, world: World): World =>
   loadWorld(
     JSON.parse(JSON.stringify(saveWorld(world, rulesetId(world, u.version), { universe: u.name }))),
@@ -198,6 +206,8 @@ function forgeBrink(
   seed: string,
   world: World,
   started: number,
+  /** Which of the pairs of realms that would do, in their order (0: the first). */
+  which = 0,
 ): Forged | null {
   const ctx = populationContext(world),
     wars = warsOf(world),
@@ -207,18 +217,20 @@ function forgeBrink(
     now = () => Math.floor((world.now - 1) / YEAR),
     living = [...realms.living()].sort((a, b) => b.members.length - a.members.length);
   // (The holder a realm of some size beside a far greater one: a great attacker's people are not soon weary, so its war lasts its year.)
-  let pair: [Polity, Polity] | null = null;
+  let pair: [Polity, Polity] | null = null,
+    skip = which;
   for (const foe of living) {
     const beside = living.filter(
         (a) => a !== foe && a.members.length >= 3 && frontier(ctx, foe, a).length,
       ),
       // (Where realms have come to be much of a size, the greatest neighbour is no far greater one: half its size or less, if it has one.)
       a = beside.find((x) => x.members.length * 2 <= foe.members.length) ?? beside[0];
-    if (a) {
+    if (a && skip-- === 0) {
       pair = [a, foe];
       break;
     }
   }
+  if (!pair && which > 0) return null;
   if (!pair)
     for (const foe of living) {
       for (const a of living)
@@ -298,8 +310,19 @@ function forgeBrink(
   // (A war may yet end in the year after, before the word is carried out, and then it does not fall, by history's own reading:
   // the world the owner is shown is one where it does. Tried on a copy.)
   const trial = copyOf(u, world),
-    toldFalls = fireOf(trial).state.falls.length;
-  trial.submit("fire.answer", { realm: holder.ref, ruler: crisis.ruler, answer: "loose" });
+    toldFalls = fireOf(trial).state.falls.length,
+    loose = { realm: holder.ref, ruler: crisis.ruler, answer: "loose" } as const,
+    // (A ruler whose word would not be carried out at all, as one whose rule is held rightful by too few after a year of lost
+    // battles, is tried again some years on, as a war that would end first is: on pop-fix's world, b7ae994d, first light's
+    // holder at its second try, three years after 450, was held rightful by under 30 in a hundred, and the word was refused.)
+    refused = fireAnswerProblem(trial, loose);
+  if (refused) {
+    say(
+      `${seed}: year ${crisis.year}: the word would not be carried out (${refused}): some years on`,
+    );
+    return null;
+  }
+  trial.submit("fire.answer", loose);
   trial.runTo((Math.floor(world.now / YEAR) + 1) * YEAR + 1);
   if (fireOf(trial).state.falls.length === toldFalls) {
     say(
@@ -549,7 +572,7 @@ async function watch(f: Forged, tag: string): Promise<void> {
         year: number;
         dead: number;
         homes: number;
-        rocket?: { to: number };
+        cell: number;
       }[];
     }[];
   }>("wars.map").catch(() => null);
@@ -767,13 +790,13 @@ async function watch(f: Forged, tag: string): Promise<void> {
   await k(`globalThis.causalis.closePage?.()`);
   // The dark years: run the turns; harvests by the same code, the weather says so, the panel shows it.
   const sky = await ask<{ dark?: { soot: number; cold: number }; year: number }>("land.sky", {
-    cell: strike.rocket?.to ?? 0,
+    cell: strike.cell,
   });
   say(`${tag}: the sky now ${JSON.stringify(sky.dark)}`);
   check((sky.dark?.soot ?? 0) > 0, `${tag}: no soot in the sky`);
   const shadow2 = await ask<{ cold: number; falls: number }>("fire.shadow");
   check(shadow2.falls >= 1, `${tag}: the panel does not know it fell`);
-  await k(`globalThis.causalis.goTo("cell:0:${strike.rocket?.to ?? 0}")`);
+  await k(`globalThis.causalis.goTo("cell:0:${strike.cell}")`);
   await settle(2500);
   await shot(`${tag}-12-land-dark`);
   // On the land's map it lies burned from the moment it is told, the clock held or not: the land has no film of it.
@@ -799,9 +822,7 @@ async function watch(f: Forged, tag: string): Promise<void> {
   await settle(1000);
   const later = await ask<{ cold: number; near: number }>("fire.shadow");
   say(`${tag}: two years on: ${JSON.stringify(later)}`);
-  const landPage = JSON.stringify(
-    await ask<unknown>("page", { ref: `cell:0:${strike.rocket?.to ?? 0}` }),
-  );
+  const landPage = JSON.stringify(await ask<unknown>("page", { ref: `cell:0:${strike.cell}` }));
   check(/greatest fire fell here/.test(landPage), `${tag}: the land's page does not tell it`);
   await k(`globalThis.causalis.zoomThrough?.("out")`);
   await settle(2500);
@@ -812,7 +833,18 @@ async function watch(f: Forged, tag: string): Promise<void> {
 const STRIPED_MOST = 0.1;
 /** Of the ground far off under the film's horizon (clear of the cloud's stem and the buttons), how much differs sharply from the pixel over it. */
 async function striped(p: typeof page): Promise<number> {
+  // (The places' names laid over the screen hidden while it is taken: a name's box is no stripe of the ground. On first light's
+  // Kraelaemmere, CI 2026-11-30, a near town's name stood in the strip looked at, a third of the 11.7% read.)
+  const named = (shown: boolean) =>
+    p.evaluate(
+      (v) => {
+        for (const e of document.querySelectorAll<HTMLElement>(".labels")) e.style.visibility = v;
+      },
+      shown ? "" : "hidden",
+    );
+  await named(false);
   const data = (await p.screenshot()).toString("base64");
+  await named(true);
   return p.evaluate(async (d) => {
     const bitmap = await createImageBitmap(
         await (await fetch(`data:image/png;base64,${d}`)).blob(),

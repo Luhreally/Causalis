@@ -90,7 +90,14 @@ test("a town's potters throw at their wheels, set each pot on the boards to dry,
         `${name} on day ${day}: ${text}`,
       );
       // Their first errand, before their first throw: the pots dried overnight taken off the boards to fire.
-      if (broken) continue;
+      // (Not where a going took their morning, its work before their first throw: on pop-fix's rules, dc6dce93, one of the
+      // potters of first light's at 300 was at work for a cloth workshop from 7 to 16 on day 109621, and threw after.)
+      const legs = legsTold(potting, i, day),
+        firstThrow = legs.findIndex((l) => l.why?.startsWith("Throwing ")),
+        morningGone = legs
+          .slice(0, firstThrow < 0 ? legs.length : firstThrow)
+          .some((l) => l.why !== null && goingsDoing.has(l.why));
+      if (broken || morningGone) continue;
       const first = text.slice(0, text.search(/Throwing/i));
       assert.match(
         first,

@@ -1090,7 +1090,11 @@ export function compose(
 ): Part[] {
   const parts: Part[] = [];
   for (const role of roles) {
-    let best: { part: Part; value: number } | null = null,
+    // (The best so far by what it is, its part made once at the end: a part and its holder were made for each better one.)
+    let bestId: string | null = null,
+      bestM: Material | null = null,
+      bestLocal: PartHere | null = null,
+      bestValue = 0,
       kept: number | null = null;
     const had = keep.find((p) => p.role === role);
     for (const r of REALIZATIONS) {
@@ -1107,19 +1111,23 @@ export function compose(
         if (!gripped && !(local && body && strapped(body))) continue;
         const value = worth(r.does(m, local ? { ...MATERIAL[m], ...local } : undefined), doctrine);
         if (had && had.id === r.id && had.material === m) kept = value;
-        if (!best || value > best.value + 1e-12)
-          best = {
-            part: local
-              ? { role, id: r.id, material: m, here: local }
-              : { role, id: r.id, material: m },
-            value,
-          };
+        if (bestId === null || value > bestValue + 1e-12) {
+          bestId = r.id;
+          bestM = m;
+          bestLocal = local;
+          bestValue = value;
+        }
       }
     }
+    if (bestId === null) continue;
     // (What it has, while it can still be made, gives way only to what is better by the margin.)
-    if (best && had && kept !== null && best.value - kept <= margin * Math.abs(kept))
-      best = { part: had, value: kept };
-    if (best) parts.push(best.part);
+    if (had && kept !== null && bestValue - kept <= margin * Math.abs(kept)) parts.push(had);
+    else
+      parts.push(
+        bestLocal
+          ? { role, id: bestId, material: bestM!, here: bestLocal }
+          : { role, id: bestId, material: bestM! },
+      );
   }
   return parts;
 }

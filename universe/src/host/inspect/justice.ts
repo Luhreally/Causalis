@@ -2629,6 +2629,13 @@ export function heldCaseOf(world: World, town: string, ref: string): Case | null
   return heldNow(world, town).find((x) => x.accused.ref === ref) ?? null;
 }
 
+/** Those of a town its court holds now, by who they are, each with the case that holds them (heldCaseOf for many at once). */
+export function heldCasesOf(world: World, town: string): ReadonlyMap<string, Case> {
+  const out = new Map<string, Case>();
+  for (const c of heldNow(world, town)) if (!out.has(c.accused.ref)) out.set(c.accused.ref, c);
+  return out;
+}
+
 /** The last grave case one of a town stood in that has been heard, these years (null: none): what came of it is theirs to tell. */
 export function lastCaseOf(world: World, town: string, ref: string): Case | null {
   const year = yearNow(world);

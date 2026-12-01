@@ -554,14 +554,39 @@ async function walk(
   // (Where none of them is within 60 m, as when at the morning read they are at their work already or a long walk off, the
   // nearest of them past 6 m, within what a run of the walk's minute takes: which of a town's people stand where at one hour is
   // the world's history, and the release rules moved first light's.)
-  const all = await k<Candidate[]>(`globalThis.causalis.possess.candidates()`),
-    order = ["smith", "potter", "weaver", "farmer"],
-    grown = all.filter((c) => !c.child && c.far >= 6 && order.includes(c.trade)),
-    chosen =
-      grown
+  // (Where none is, read again a little later in the morning, a few times: first light's Nackar at 300 on the rules of
+  // named-once had every craftsman at his work or more than 150 m off at half past ten, 2026-11-27.)
+  const order = ["smith", "potter", "weaver", "farmer"],
+    grownOf = (all: Candidate[]) =>
+      all.filter((c) => !c.child && c.far >= 6 && order.includes(c.trade)),
+    pickNear = (all: Candidate[]): Candidate | undefined =>
+      grownOf(all)
         .filter((c) => c.far <= 60)
-        .sort((a, b) => order.indexOf(a.trade) - order.indexOf(b.trade) || a.far - b.far)[0] ??
-      grown.filter((c) => c.far <= 150).sort((a, b) => a.far - b.far)[0];
+        .sort((a, b) => order.indexOf(a.trade) - order.indexOf(b.trade) || a.far - b.far)[0],
+    pickFar = (all: Candidate[]): Candidate | undefined =>
+      grownOf(all)
+        .filter((c) => c.far <= 150)
+        .sort((a, b) => a.far - b.far)[0];
+  // (One a short walk from their work first, the town's time let on to find one: one far out at a field is walked a long way,
+  // and finds no one about him to speak to. On pop-fix's world, b7ae994d, the first asked was a farmer 125 m from his row:
+  // the walk off and back took fourteen minutes of CI's gate, and no one walked near him there.)
+  let all = await k<Candidate[]>(`globalThis.causalis.possess.candidates()`),
+    chosen = pickNear(all);
+  for (let tries = 0; !chosen && tries < 6; tries++) {
+    const at = (await k<number>(`globalThis.causalis.client.status?.t ?? 0`)) + 20 * 60;
+    await k(`globalThis.causalis.client.advance(${at})`);
+    await page.waitForFunction(
+      (to) =>
+        ((globalThis as { causalis?: { client: { status?: { t: number } } } }).causalis?.client
+          .status?.t ?? 0) >=
+        to - 1,
+      at,
+      { timeout: slow(60_000) },
+    );
+    all = await k<Candidate[]>(`globalThis.causalis.possess.candidates()`);
+    chosen = pickNear(all);
+  }
+  chosen ??= pickFar(all);
   if (!chosen) {
     const by = new Map<string, number[]>();
     for (const c of all.filter((x) => !x.child))
@@ -755,8 +780,10 @@ async function walk(
   check(turned > 0.2, n(`a drag did not turn the eye (${turned.toFixed(2)} rad)`));
   // A word to the nearest of those about him: the stick held, the word said with another finger.
   let listener: number | null = null;
+  // (The nearest drawn about him, on their way or at their work: whether a word was said to one is what counts. Only those on
+  // their way until 2026-11-30: a farmer at a far row of pop-fix's world, b7ae994d, had none.)
   const others = (s?.live?.bodies ?? [])
-    .filter((b) => b.id !== s!.agent && b.doing === "way")
+    .filter((b) => b.id !== s!.agent)
     .map((b) => ({ ...b, d: Math.hypot(b.x - s!.me!.x, b.z - s!.me!.z) }))
     .sort((a, b) => a.d - b.d);
   for (const o of others.slice(0, 4)) {
@@ -952,6 +979,13 @@ async function walk(
     )
     .catch(() => undefined);
   await page.waitForTimeout(slow(1500));
+  // (Flown all the way back, however slowly the frames come: a frame steps the flight at most a tenth of a second, and in a
+  // great town drawn in software on CI the second's ease took longer than the wait. On the final pop-fix, 10d336ac, in
+  // Bikriath it was read six tenths of the way out, 51 m across on a desk and 45 on a phone.)
+  for (const by = Date.now() + slow(20_000); Date.now() < by;) {
+    if (!(await k<boolean>("!!globalThis.causalis.rig.flying"))) break;
+    await page.waitForTimeout(200);
+  }
   // (And the orbit handed back over where he stood, as much of the town across the screen as a
   // desk shows at the nearest: metres across at its target, the lens 45° high, along the screen's longer side. Since
   // 1a15a6a0 a phone held upright is handed back 90 m off, a desk 60: across a phone's narrow width that is 34 m, and 75 up it.)

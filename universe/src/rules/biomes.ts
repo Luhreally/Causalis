@@ -140,7 +140,13 @@ export type LandUse = {
  * than the woods' fruit and nut (a grazer eats the grass, a forager only the mast); fields where its warmth ripens a grass and its
  * rain waters it, less where trees must first be cleared; pasture by what is open.
  */
-export function landUseOf(c: Cover, t: number, grows: number = FORM.grows): LandUse {
+export function landUseOf(
+  c: Cover,
+  t: number,
+  grows: number = FORM.grows,
+  /** The share of its ground a river running through it waters whatever its rain (RIVER_WATERS where one runs, else 0). */
+  river = 0,
+): LandUse {
   const g = Math.max(0, c.growth),
     forage =
       FORM.forage *
@@ -149,7 +155,8 @@ export function landUseOf(c: Cover, t: number, grows: number = FORM.grows): Land
         0.15 * g),
     // (Its seed ripens as far over where its world's growth starts as Earth's grasses do over Earth's.)
     ripens = dmath.clamp((t - (grows - FORM.grows) - 1) / 7, 0, 1),
-    watered = dmath.clamp((c.moist - FORM.grass) / FORM.watered, 0, 1),
+    // (Its fields watered by its rain, or by a river where one runs: a river waters its valley however little it rains.)
+    watered = Math.max(river, dmath.clamp((c.moist - FORM.grass) / FORM.watered, 0, 1)),
     arable =
       FORM.arable *
       dmath.pow(g, FORM.arablePower) *
@@ -160,6 +167,14 @@ export function landUseOf(c: Cover, t: number, grows: number = FORM.grows): Land
       FORM.pasture * (c.open + FORM.browse * (1 - c.woody)) * dmath.pow(g, FORM.pasturePower);
   return { forage, arable: Math.min(0.6, arable), pasture };
 }
+
+/**
+ * The share of a land's ground a river running through it waters for its fields whatever its rain: its valley floor. (As the tables
+ * the fitted numbers replace held a hot desert's river land: a fiftieth of its ground arable, two and a half times that by its
+ * river. Read through its rain alone, 61 of first light's 89 desert river lands had no field at all, and 129 of its peopled lands
+ * none: their people lived on the wild, and starved in its dry years.)
+ */
+export const RIVER_WATERS = 0.05;
 
 /**
  * The fitted numbers (first light's 11,452 fine lands, 2026-11-23, against the tables they replace: tools in

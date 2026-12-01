@@ -35,8 +35,11 @@ const EARTH_LANDS = 550,
    * were not yet on 2026-11-16 (elections, great houses, groups, faiths' clashes, bodies, the underworld), and more realms
    * (406 at 1,500 where there were 113); an ended realm no longer holds every tithe it raised (d88a14aa): 22.18 MB, and 22.62 with
    * events cold at thirty years (45ca17c3: what is cold packs a little less tightly, for 3 MB less heap at 1,500).
+   * 23.5 since 2026-11-29, the owner's word for the release: its towns and history are richer, and the save is packed exactly
+   * (save-trim 2fd70df0: the towns' fabric in columns), from 27.08 MB to 24.98 for Earth's 605 lands at 3,100, the same world.
+   * What is left is what the world holds: 25.9 MB for those 605 lands. Its worst step writing is 0.14 s, where main's was 0.7.
    */
-  SAVE_BYTES = 21_000_000,
+  SAVE_BYTES = 23_500_000,
   /** The phone floor (an iPhone 15 Plus) runs at two thirds of this machine's pace; a century a minute there, at least. */
   PHONE = 1.5,
   LEAST_PACE = 100,

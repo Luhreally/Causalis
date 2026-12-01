@@ -175,7 +175,8 @@ test("on a real world: one taken comes before the court of their land, where it 
   const world = universeWorld(EARTH, "first light", 240),
     ctx = populationContext(world),
     store = bodiesOf(world)!;
-  world.runTo(world.now + 20 * YEAR);
+  // (Forty years on: under earth-26 first light's realms kept 2 courts at 260, 11 at 280 and 25 at 300.)
+  world.runTo(world.now + 40 * YEAR);
   let tried = 0,
     held = 0,
     none = 0;
@@ -326,6 +327,16 @@ test("a ruler's word falls on a faith's seat in their realm by the faith's name,
       charterProblem(world, { realm: p.ref, ruler: "No One", target: clergy.keeper, to: "outlaw" }),
       "No One no longer rules there",
     );
+    // (A ruler whose rule too few hold rightful outlaws no one: their word stops at the seat's door, sim/order/reign.ts.)
+    if (
+      charterProblem(world, {
+        realm: p.ref,
+        ruler: p.ruler.name,
+        target: clergy.keeper,
+        to: "outlaw",
+      })?.includes("stops at the seat's door")
+    )
+      continue;
     world.submit("reign.charter", {
       realm: p.ref,
       ruler: p.ruler.name,

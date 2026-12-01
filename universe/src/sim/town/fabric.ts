@@ -18,6 +18,7 @@ import {
   defineEventType,
   defineStream,
   dmath,
+  finish,
   type Hasher,
   hashString,
   mix,
@@ -70,6 +71,7 @@ const FIRST_WALLS: Material = "wood",
   FIRST_ROOF: Material = "reed";
 import type { MarketStore } from "../economy/market.ts";
 import type { PopulationContext } from "../population/systems.ts";
+import type { ManagedStore } from "./managed.ts";
 import type { Settlement } from "../population/stores.ts";
 import { knows, loreOf } from "../lore/lore.ts";
 import { watersOf } from "../ecology/ecology.ts";
@@ -86,7 +88,7 @@ import {
   QUARTERS,
   floodGround,
   floodWary,
-  quarterOf,
+  quartersOf,
   townSeed,
 } from "./sites.ts";
 
@@ -251,6 +253,19 @@ const STICKS = 4;
 /** A town weighs its other buildings and its walls one year in so many (each in its own). */
 export const CIVIC_EVERY = 3;
 
+/**
+ * Two levers on the towns' year, each off (the world as it is) until a ruleset turns it on. Since a land's villages are lived in
+ * (2026-11-28), first light's 24,000 towns cost the towns' year 73 ms a year against 50: most of it weighing their buildings and
+ * rebuilding their homes.
+ *  `sparseBelow`: a town of fewer people than this (and some) weighs its buildings every other of its weighing years (one year
+ *   in six, not three), its turns spread over the six by its name (0: off).
+ *  `growEvery`: a town short of homes builds (rebuilding its homes to their ring's level, then new ones) one year in so many,
+ *   its own, with so many years' hands (1: every year it is short, as it does). A first try, its rebuilding alone so slowed, its
+ *   new homes each year, built at its edge what the rebuilding would have: on first light from 1,300 to 1,450 it rebuilt a third
+ *   as many homes higher and built twice as many new, and its towns held 83 million homes, not 52.
+ */
+export const TOWN_LEVERS = { sparseBelow: 0, growEvery: 3 };
+
 /** What a fold into the digest tells. */
 const FOLD = {
   found: 0,
@@ -389,8 +404,13 @@ export class TownStore implements StateStore {
   get(town: Ref): Fabric | undefined {
     return this.map.get(town) ?? this.seen?.(town);
   }
-  /** How many times a fabric has been added or the store loaded: what fabricsOf keeps its lists by. Not hashed, not saved. */
+  /** How many times the store has been loaded: what fabricsOf keeps its lists by. Not hashed, not saved. */
   private added = 0;
+  /**
+   * (fabricsOf's: the land each settlement it was asked of lies in, so that a fabric added lets go of that land's list only. A
+   * world adds towns every year, and letting go of every land's list at each made the roofless's year read them all again.)
+   */
+  private readonly listed = new Map<Ref, number>();
   /** By a land's cell: the list it was read from (as SettlementStore.kept holds it), how long, at which add, and the pairs. */
   private readonly lists = new Map<
     number,
@@ -398,8 +418,8 @@ export class TownStore implements StateStore {
   >();
   /**
    * The settlements of a land's list (`cell`'s, as SettlementStore.kept holds it) that have a fabric, each with it (as of), in
-   * the list's order: kept until a fabric is added or the store loaded, or the list grows or is another (a land's list only
-   * grows). A land's hamlets have none, and asking each of them by of was most of the roofless's year.
+   * the list's order: kept until a fabric is added for one of them or the store loaded, or the list grows or is another (a
+   * land's list only grows). A land's hamlets have none, and asking each of them by of was most of the roofless's year.
    */
   fabricsOf(cell: number, list: readonly Settlement[]): readonly [Settlement, Fabric][] {
     const kept = this.lists.get(cell);
@@ -407,6 +427,7 @@ export class TownStore implements StateStore {
       return kept.pairs;
     const pairs: [Settlement, Fabric][] = [];
     for (const s of list) {
+      this.listed.set(s.ref, cell);
       const f = this.of(s);
       if (f) pairs.push([s, f]);
     }
@@ -489,7 +510,8 @@ export class TownStore implements StateStore {
     return [...this.map.values()].sort((a, b) => (a.town < b.town ? -1 : 1));
   }
   add(f: Fabric): Fabric {
-    this.added++;
+    const cell = this.listed.get(f.town);
+    if (cell !== undefined) this.lists.delete(cell);
     this.map.set(f.town, f);
     this.fold(f.town, FOLD.found, TOWN_FAMILIES.indexOf(f.family));
     return f;
@@ -540,7 +562,7 @@ export class TownStore implements StateStore {
     }
   }
   /**
-   * save(), a thousand towns a piece (a world at 1,500 has twenty-three thousand): its columns written town by town, its long
+   * save(), forty thousand runs and buildings a piece (a world at 1,500 has twenty-three thousand towns): its columns written town by town, its long
    * ones (the towns' runs, designs, buildings and fallen, millions of numbers late) each into one array of numbers made as long
    * as they come to, which the save's packing reads as the list it was (kernel/pack.ts): growing a list a number at a time was
    * most of what the save cost.
@@ -554,9 +576,16 @@ export class TownStore implements StateStore {
       civics += f.civics.length;
     }
     const columns = newColumns(runs, civics);
+    // (A step after every forty thousand or so of runs and buildings written: a thousand towns of first light at 3,100 were
+    // 190 ms of one step, as many as a hundred and fifty thousand runs.)
+    let written = 0;
     for (let i = 0; i < all.length; i++) {
       intoColumns(columns, all[i]!);
-      if (i % 1000 === 999) yield;
+      written += all[i]!.changes.length + all[i]!.civics.length;
+      if (written >= 40_000) {
+        written = 0;
+        yield;
+      }
     }
     return { digest: [this.a, this.b], towns: laidOut(columns) };
   }
@@ -564,6 +593,8 @@ export class TownStore implements StateStore {
     // (Town by town, in a save from before Phase 66.)
     const s = state as { digest: [number, number]; fabrics?: Saved[]; towns?: SavedColumns };
     this.added++;
+    this.lists.clear();
+    this.listed.clear();
     this.map.clear();
     this.bySettlement.clear();
     this.atSettlement.length = 0;
@@ -604,6 +635,14 @@ type SavedColumns = {
   readonly civicsOf: readonly number[];
   readonly fallen: readonly number[];
   readonly fallenOf: readonly number[];
+  /**
+   * Each town's years, every year one of its runs was begun or last changed in, once each and in order, as each less the one
+   * before (the first as it is), and how many are its own. Where they are kept, a run's begun year is its place among its
+   * town's (runs[3]) and its last year how many places after it (runs[4]); in a save from before, each less the one before.
+   * First light at 3,100: 3.45 MB of its runs' years so, 2.79 this way (a town's homes go up in few years, each a block a run).
+   */
+  readonly years?: readonly number[];
+  readonly yearsOf?: readonly number[];
 };
 const HEADS = 13,
   /** (The heads of a save from before a town's form's numbers were kept.) */
@@ -627,6 +666,8 @@ type Columns = {
   civicsOf: number[];
   fallen: Laid;
   fallenOf: number[];
+  years: Laid;
+  yearsOf: number[];
 };
 
 /** The columns of towns of so many runs and buildings in all (a town's designs no more than its runs, its fallen two a building). */
@@ -642,6 +683,8 @@ function newColumns(runs: number, civics: number): Columns {
     civicsOf: [],
     fallen: laid(2 * civics),
     fallenOf: [],
+    years: laid(2 * runs),
+    yearsOf: [],
   };
 }
 
@@ -658,8 +701,21 @@ function laidOut(c: Columns) {
     civicsOf: c.civicsOf,
     fallen: out(c.fallen),
     fallenOf: c.fallenOf,
+    years: out(c.years),
+    yearsOf: c.yearsOf,
   };
 }
+
+/** (Scratch: a town's runs' years, as intoColumns gathers them; by year, the town it was last marked for and its place.) */
+let YEARS = new Float64Array(1024),
+  MARK = new Int32Array(4096),
+  PLACE = new Int32Array(4096),
+  STAMP = 0;
+const grownInt32 = (a: Int32Array, n: number): Int32Array<ArrayBuffer> => {
+  const b = new Int32Array(n);
+  b.set(a);
+  return b;
+};
 
 /** A town written into the columns as toColumns writes what pack gives of it, with no list of its own between. */
 function intoColumns(c: Columns, f: Fabric): void {
@@ -681,13 +737,60 @@ function intoColumns(c: Columns, f: Fabric): void {
     designs: number[] = [],
     runs = c.runs,
     at = runs[0]!.n;
-  let to = 0,
-    start = 0;
+  // (Its years, once each and in order: those its runs were begun and last changed in. Marked by year where every one is a
+  // whole year not below 0, as they are, and only those marked sorted: a great city has thousands of runs and few years.)
+  if (YEARS.length < 2 * R.length) YEARS = new Float64Array(4 * R.length);
+  if (++STAMP > 2e9) {
+    MARK.fill(0);
+    STAMP = 1;
+  }
+  let kinds = 0,
+    whole = true;
+  for (let i = 0; i < 2 * R.length && whole; i++) {
+    const y = R.v(R.slot(i >> 1), 3 + (i & 1));
+    if (!Number.isInteger(y) || y < 0 || y > 1e7) whole = false;
+    else {
+      if (y >= MARK.length) {
+        const n = Math.max(y + 1, 2 * MARK.length);
+        MARK = grownInt32(MARK, n);
+        PLACE = grownInt32(PLACE, n);
+      }
+      if (MARK[y] !== STAMP) {
+        MARK[y] = STAMP;
+        YEARS[kinds++] = y;
+      }
+    }
+  }
+  if (!whole) {
+    kinds = 0;
+    for (let i = 0; i < R.length; i++) {
+      const s = R.slot(i);
+      YEARS[2 * i] = R.v(s, 3);
+      YEARS[2 * i + 1] = R.v(s, 4);
+    }
+    const all = YEARS.subarray(0, 2 * R.length).sort((a, b) => a - b);
+    for (let k = 0; k < all.length; k++) if (!k || all[k] !== all[k - 1]) all[kinds++] = all[k]!;
+  } else YEARS.subarray(0, kinds).sort((a, b) => a - b);
+  const years = YEARS.subarray(0, kinds);
+  if (whole) for (let k = 0; k < kinds; k++) PLACE[years[k]!] = k;
+  const placeOf = whole
+    ? (year: number): number => PLACE[year]!
+    : (year: number): number => {
+        let lo = 0,
+          hi = kinds - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (years[mid]! < year) lo = mid + 1;
+          else hi = mid;
+        }
+        return lo;
+      };
+  let to = 0;
   for (let i = 0; i < R.length; i++) {
     const s = R.slot(i),
       a = R.v(s, 1),
       b = R.v(s, 2),
-      first = R.v(s, 3),
+      first = placeOf(R.v(s, 3)),
       design = R.v(s, 6),
       o = at + i;
     let d = designs.indexOf(design);
@@ -695,14 +798,16 @@ function intoColumns(c: Columns, f: Fabric): void {
     runs[0]!.a[o] = R.v(s, 0);
     runs[1]!.a[o] = a - to;
     runs[2]!.a[o] = b - a;
-    runs[3]!.a[o] = first - start;
-    runs[4]!.a[o] = R.v(s, 4) - first;
+    runs[3]!.a[o] = first;
+    runs[4]!.a[o] = placeOf(R.v(s, 4)) - first;
     runs[5]!.a[o] = R.v(s, 5);
     runs[6]!.a[o] = d;
     to = b;
-    start = first;
   }
   for (const r of runs) r.n += R.length;
+  c.yearsOf.push(kinds);
+  for (let k = 0; k < kinds; k++)
+    c.years.a[c.years.n++] = k ? years[k]! - years[k - 1]! : years[0]!;
   c.designsOf.push(designs.length);
   for (const d of designs) c.designs.a[c.designs.n++] = d;
   c.runsOf.push(R.length);
@@ -736,12 +841,35 @@ function fromColumns(c: SavedColumns): Saved[] {
   let d = 0,
     r = 0,
     v = 0,
-    f = 0;
+    f = 0,
+    y = 0;
+  const years: number[] = [];
   for (let n = 0; n < c.designsOf.length; n++) {
     const runs: number[] = [],
       civics: number[] = [];
-    for (let i = 0; i < c.runsOf[n]!; i++, r++)
-      for (let k = 0; k < RUN_COLUMNS; k++) runs.push(c.runs[k]![r]!);
+    if (c.years && c.yearsOf) {
+      // (A run's years by their places among its town's: as each less the one before, as unpack reads them.)
+      years.length = 0;
+      for (let k = 0; k < c.yearsOf[n]!; k++, y++)
+        years.push(c.years[y]! + (k ? years[k - 1]! : 0));
+      let start = 0;
+      for (let i = 0; i < c.runsOf[n]!; i++, r++) {
+        const first = years[c.runs[3]![r]!]!,
+          last = years[c.runs[3]![r]! + c.runs[4]![r]!]!;
+        runs.push(
+          c.runs[0]![r]!,
+          c.runs[1]![r]!,
+          c.runs[2]![r]!,
+          first - start,
+          last - first,
+          c.runs[5]![r]!,
+          c.runs[6]![r]!,
+        );
+        start = first;
+      }
+    } else
+      for (let i = 0; i < c.runsOf[n]!; i++, r++)
+        for (let k = 0; k < RUN_COLUMNS; k++) runs.push(c.runs[k]![r]!);
     let wasAt = 0,
       wasStart = 0;
     const lastOf = new Map<number, number>();
@@ -998,12 +1126,10 @@ export function levelsOf(f: Fabric, from: number, to: number): Int8Array {
 /** Scratch for the year's builder: what stands on a stretch of lots, and which of them a building takes. */
 let LEVELS = new Int8Array(1024),
   UNDER = new Uint8Array(1024);
-/** (With `mask`, the buildings' lots also into UNDER, as maskInto would make them, in the one pass over the buildings.) */
-function scratchLevels(f: Fabric, from: number, to: number, mask = false): Int8Array {
+function scratchLevels(f: Fabric, from: number, to: number): Int8Array {
   const n = Math.max(0, to - from);
   if (LEVELS.length < n) LEVELS = new Int8Array(n * 2);
-  if (mask && UNDER.length < n) UNDER = new Uint8Array(n * 2);
-  return levelsInto(f, from, to, LEVELS.subarray(0, n), mask ? UNDER.subarray(0, n) : null);
+  return levelsInto(f, from, to, LEVELS.subarray(0, n));
 }
 /** (homePieces' stretches: three numbers each, first lot, end lot, level.) */
 let PIECES = new Int32Array(96);
@@ -1148,7 +1274,10 @@ function standingSpans(cs: Civics): [number, number][] {
   for (let j = 0; j < cs.length; j++)
     if (cs.fellAt(j) === NO_FALL && cs.lotsAt(j) > 0)
       out.push([cs.lotAt(j), cs.lotAt(j) + cs.lotsAt(j)]);
-  return out.sort((a, b) => a[0] - b[0]);
+  // (Most towns' buildings are kept in the order of their lots: sorted only where they are not, the same as sorting them.)
+  for (let i = 1; i < out.length; i++)
+    if (out[i]![0] < out[i - 1]![0]) return out.sort((a, b) => a[0] - b[0]);
+  return out;
 }
 
 function highestHome(f: Fabric, from: number, to: number): number {
@@ -1168,6 +1297,32 @@ function highestHome(f: Fabric, from: number, to: number): number {
     }
   }
   return -1;
+}
+
+/**
+ * hashString(prefix + suffix) for many suffixes, the prefix's whole words mixed once: the same words, two characters each, in the
+ * same order, its length mixed last, as hashString reads them.
+ */
+export function hashOn(prefix: string): (suffix: string) => number {
+  const even = prefix.length & ~1,
+    rest = prefix.slice(even);
+  let h = 0,
+    words = 0;
+  for (let i = 0; i < even; i += 2) {
+    h = mix(h, prefix.charCodeAt(i) | (prefix.charCodeAt(i + 1) << 16));
+    words++;
+  }
+  return (suffix) => {
+    const t = rest + suffix;
+    let g = h,
+      w = words;
+    for (let i = 0; i < t.length; i += 2) {
+      g = mix(g, t.charCodeAt(i) | ((i + 1 < t.length ? t.charCodeAt(i + 1) : 0) << 16));
+      w++;
+    }
+    g = mix(g, even + t.length);
+    return finish(g, w + 1);
+  };
 }
 
 /**
@@ -1365,14 +1520,24 @@ function familyOf(ctx: PopulationContext, s: Settlement): TownFamily {
   return TOWN_FAMILIES[hashString(`streets ${tongue ?? s.ref}`) % TOWN_FAMILIES.length]!;
 }
 
+/** Whether a home of a town stands (or rises) at a level below `level`. */
+function homesBelow(f: Fabric, level: number): boolean {
+  for (let l = 0; l < level; l++) if (f.homes[l]! > 0) return true;
+  return false;
+}
+
+/** (How many of a stretch's lots grow reads what stands on first.) */
+const FIRST_READ = 128;
 export class TownBuilder {
   private readonly ctx: PopulationContext;
   private readonly year: number;
   private readonly store: TownStore;
-  /** Whether what a land knows meets each building's needs, by the land's own test of it (see meets). */
+  /** Whether what a land knows meets each building's needs, by the land's own test of it (see metOf). */
   private readonly met = new Map<(id: string) => boolean, boolean[]>();
   /** (homeYearsOf's: by land and design, a builder's year.) */
   private readonly untended = new Map<number, number>();
+  /** (landOf's: each land's part of its towns' use, a builder's year.) */
+  private readonly lands = new Map<number, LandUse>();
   /** (`store`: another store than the world's, for a fabric the eye reckons apart from history's: Phase 64.) */
   constructor(ctx: PopulationContext, year: number, store: TownStore = townsOf(ctx.world)) {
     this.ctx = ctx;
@@ -1684,7 +1849,12 @@ export class TownBuilder {
       // (Each by its first lot as it was when kept: a run let go keeps its numbers till its slot is taken again,
       // and none is taken here.)
       firstOf = (h: number) => R.v(R.slotOf(h), 1);
-    about.sort((a, b) => firstOf(a) - firstOf(b));
+    // (Sorted only where they are out of order: a stable sort leaves an ordered list as it was.)
+    for (let i = 1; i < about.length; i++)
+      if (firstOf(about[i]!) < firstOf(about[i - 1]!)) {
+        about.sort((a, b) => firstOf(a) - firstOf(b));
+        break;
+      }
     for (const h of about) {
       if (!R.alive(h)) continue;
       const c = R.slotOf(h);
@@ -1843,10 +2013,12 @@ export class TownBuilder {
     design: number,
     /** Wary of floods: no new home toward its water past its heart (sim/town/sites.ts). */
     dry = false,
+    /** Years of hands it builds with (TOWN_LEVERS.growEvery). */
+    years = 1,
   ): void {
     let room = people - housingOf(f),
       // People's worth of homes a year's hands raise.
-      hands = Math.max(30, Math.round(people / 4));
+      hands = Math.max(30, Math.round(people / 4)) * years;
     if (room <= 0) return;
     const n = f.next,
       aim = top * 8 + edge;
@@ -1856,11 +2028,34 @@ export class TownBuilder {
       f.raise = 0;
       f.passed = -1;
     }
-    if (f.passed < 0) {
+    // (No home standing below the level its next stretch's first lot is rebuilt to, the highest of the stretch: none of its lots
+    // is rebuilt, and going over them it came to the stretch's end. A town builds to its edge's level alone till its heart rises.)
+    if (f.passed < 0 && !homesBelow(f, lotLevel(f.raise, n, top, edge))) {
+      f.raise = Math.max(f.raise, Math.min(n, f.raise + 512));
+      if (f.raise >= n) f.passed = n;
+    } else if (f.passed < 0) {
       const from = f.raise,
-        span = Math.min(n, from + 512),
-        levels = scratchLevels(f, from, span, true),
-        under = UNDER.subarray(0, Math.max(0, span - from));
+        span = Math.min(n, from + 512);
+      // (What stands on its lots read as far as it goes over them: its first lots, then the rest of the stretch where it goes on.
+      // A stretch is 512 lots, and the year's hands are spent within its first hundred on the mean: on first light from 1,300,
+      // 92 of 507. What it rebuilds lies behind where it has come to, so the lots read later stand as they did.)
+      if (LEVELS.length < span - from) LEVELS = new Int8Array((span - from) * 2);
+      if (UNDER.length < span - from) UNDER = new Uint8Array((span - from) * 2);
+      const levels = LEVELS,
+        under = UNDER,
+        more = (a: number): number => {
+          levelsInto(
+            f,
+            a,
+            span,
+            levels.subarray(a - from, span - from),
+            under.subarray(a - from, span - from),
+          );
+          return span;
+        };
+      let read = Math.min(span, from + FIRST_READ);
+      if (from < read)
+        levelsInto(f, from, read, levels.subarray(0, read - from), under.subarray(0, read - from));
       let run = -1,
         level = -1,
         p = from;
@@ -1877,10 +2072,17 @@ export class TownBuilder {
           to = lotLevel(p, n, top, edge);
           rings = sameLevel(p, span, n, top, edge, to);
         }
+        if (p >= read) read = more(read);
         const was = levels[p - from]!,
           u = under[p - from]!;
         let e = p + 1;
-        while (e < rings && levels[e - from] === was && under[e - from] === u) e++;
+        while (
+          e < rings &&
+          (e < read || (read = more(read)) > e) &&
+          levels[e - from] === was &&
+          under[e - from] === u
+        )
+          e++;
         if (was < 0 || was >= to || u) {
           done(p);
           p = e;
@@ -2239,9 +2441,11 @@ export class TownBuilder {
     const sticks = Math.max(1, Math.min(places, n)),
       reach = 1 - dmath.exp(-f.next / about),
       salt = homesOf(f),
-      starts: number[] = [];
+      starts: number[] = [],
+      // (Each stick's draw hashString(`loads <town> <year> <salt> <i>`), what comes before its number read once.)
+      loads = hashOn(`loads ${f.town} ${this.year} ${salt} `);
     for (let i = 0; i < sticks; i++) {
-      const u = (hashString(`loads ${f.town} ${this.year} ${salt} ${i}`) >>> 0) / 2 ** 32;
+      const u = (loads(String(i)) >>> 0) / 2 ** 32;
       starts.push(Math.floor(-about * dmath.log(1 - u * reach)));
     }
     starts.sort((a, b) => a - b);
@@ -2317,7 +2521,18 @@ export class TownBuilder {
    * Lots that have lain their years in ash: homes again while its people want them (its edge lets its own fall
    * in time, if that leaves it too many), open ground if not.
    */
-  rise(f: Fabric, people: number, top: number, edge: number, design: number): void {
+  rise(
+    f: Fabric,
+    people: number,
+    top: number,
+    edge: number,
+    design: number,
+    /**
+     * Wary of floods (grow's `dry`): no home rises on its flood ground, which lies open when its years in ash are up. Only the
+     * greatest fire lays ash over ground no home stood on (flatten); until 2026-11-29 a wary town rose on all of it.
+     */
+    dry = false,
+  ): void {
     // (A great city has thousands of runs and hundreds that rise in a year: its runs are gone over once, each due
     // one's lots told in its place, and its open lots once. Runs never share a lot, so a burned run let go is all a
     // cut would do, and what goes on its lots stands over nothing.)
@@ -2334,7 +2549,20 @@ export class TownBuilder {
     }
     const opened: [number, number][] = [],
       out: number[] = [],
-      n = f.next;
+      n = f.next,
+      quarter = dry ? quartersOf(townSeed(f.town)) : null,
+      flood = (p: number) => {
+        const b = Math.floor(p / 8);
+        return b >= HEART_BLOCKS && quarter!(b) === QUARTER.water;
+      },
+      // (Where lots from p on stop being flood ground, or start to: no further than b.)
+      turns = (p: number, b: number) => {
+        if (!quarter) return b;
+        const wet = flood(p);
+        let q = Math.floor(p / 8) * 8 + 8;
+        while (q < b && flood(q) === wet) q += 8;
+        return Math.min(q, b);
+      };
     let room = people / 0.6 - housingOf(f);
     const lay = (what: number, a: number, b: number, level: number, d: number) => {
       const run = this.made(f, what, a, b, level, d),
@@ -2378,11 +2606,12 @@ export class TownBuilder {
           continue;
         }
         if (clear <= p) for (clear = p + 1; clear < b && !under[clear - a];) clear++;
-        const to = room > 0 ? lotLevel(p, n, top, edge) : -1,
+        const lim = Math.min(clear, turns(p, b)),
+          to = room > 0 && !(quarter && flood(p)) ? lotLevel(p, n, top, edge) : -1,
           k =
             to < 0
-              ? clear - p
-              : Math.min(sameLevel(p, clear, n, top, edge, to) - p, Math.ceil(room / HOLDS[to]!));
+              ? lim - p
+              : Math.min(sameLevel(p, lim, n, top, edge, to) - p, Math.ceil(room / HOLDS[to]!));
         if (run >= 0 && to !== level) done(p);
         if (run < 0) {
           run = p;
@@ -2476,7 +2705,9 @@ export class TownBuilder {
     const people = s.population;
     // (What its buildings are worth to it: who works in it, what they earn, how patient they are, rules/civicworth.ts. Read
     // once a weighing, and only once a kind it lacks is open to it: most of a world's towns, weighed, want nothing new.)
-    let use: TownUse | null = null;
+    let use: TownUse | null = null,
+      // (Which kinds' needs its land's knowledge meets, by its land's own test (see metOf): found once a weighing.)
+      met: boolean[] | null = null;
     // What stands of each kind (what took a building's place stands for it: a temple is the
     // town's shrine), and what is rising; one fallen out of use a weighing at most, its use no longer worth
     // what keeping it up costs (rules/civicworth.ts keptPeople).
@@ -2487,7 +2718,9 @@ export class TownBuilder {
     // among those standing.)
     const cs = f.civics;
     const standing = cs.standingCount();
-    const asked = standing > 0 ? Math.floor(this.year / CIVIC_EVERY) % standing : -1;
+    // (A small town weighed one weighing year in two (TOWN_LEVERS.sparseBelow) turns to the next of them each time it is.)
+    const every = people > 0 && people < TOWN_LEVERS.sparseBelow ? 2 * CIVIC_EVERY : CIVIC_EVERY,
+      asked = standing > 0 ? Math.floor(this.year / every) % standing : -1;
     for (let j = 0, at = -1; j < cs.length; j++) {
       if (cs.fellAt(j) !== NO_FALL) continue;
       const i = cs.kindAt(j);
@@ -2495,7 +2728,9 @@ export class TownBuilder {
         ++at === asked &&
         cs.endAt(j) <= this.year &&
         people <
-          (Number.isNaN(KEPT_FIXED[i]!) ? keptBy(this.ctx, s, CIVICS[i]!, use) : KEPT_FIXED[i]!)
+          (Number.isNaN(KEPT_FIXED[i]!)
+            ? keptBy(s, CIVICS[i]!, use, this.landOf(s.cell))
+            : KEPT_FIXED[i]!)
       ) {
         this.fall(f, cs.get(j)!, FOLD.fell);
         continue;
@@ -2515,8 +2750,8 @@ export class TownBuilder {
       // (As many as its people hold, where a first pays in this town: rules/civicworth.ts. What it needs known, and its use, read
       // only where it holds fewer.)
       if (HAVE[i]! >= civicsHeld(def, people)) continue;
-      if (!this.meets(def, i, k)) continue;
-      use ??= townUseOf(this.ctx, s);
+      if (!((met ??= this.metOf(k))[i] ??= needsMet(def, k))) continue;
+      use ??= townUseOf(this.ctx, s, this.landOf(s.cell));
       const want =
         people >= payingPeople(def, CIVIC_LOTS[def.kind], use)
           ? civicsPaying(def, CIVIC_LOTS[def.kind], use)
@@ -2551,14 +2786,21 @@ export class TownBuilder {
     }
   }
 
+  /** What of its towns' use is a land's (see LandUse): read once a builder's year. */
+  private landOf(cell: number): LandUse {
+    let land = this.lands.get(cell);
+    if (!land) this.lands.set(cell, (land = landUseOf(this.ctx, cell)));
+    return land;
+  }
+
   /**
-   * Whether what a land knows (k) meets a building's needs: asked once of each test of a land's
+   * Whether what a land knows (k) meets each building's needs, so far as asked: asked once of each test of a land's
    * knowledge (a land's towns weighed in a year share one, and nothing they build changes it).
    */
-  private meets(def: CivicDef, i: number, k: (id: string) => boolean): boolean {
+  private metOf(k: (id: string) => boolean): boolean[] {
     let met = this.met.get(k);
     if (!met) this.met.set(k, (met = []));
-    return (met[i] ??= needsMet(def, k));
+    return met;
   }
 
   /**
@@ -2595,7 +2837,8 @@ export class TownBuilder {
       return this.siteFor(f, lots, "core", q, want === "homes" ? HEART_BLOCKS * 8 : 0);
     if (q < 0) return this.siteFor(f, lots, "edge");
     const seed = townSeed(f.town),
-      ofQuarter = (p: number) => quarterOf(seed, Math.floor(p / 8)) === q;
+      quarter = quartersOf(seed),
+      ofQuarter = (p: number) => quarter(Math.floor(p / 8)) === q;
     // (Open ground of its quarter first: what fell or was passed over, the nearest the square. A few dozen runs at most.)
     const open = f.open;
     for (let i = 0; i < Math.min(open.length >> 1, 32); i++) {
@@ -2606,7 +2849,7 @@ export class TownBuilder {
     }
     const e = aligned(f.next, lots);
     for (let b = Math.floor(e / 8); b < (Math.floor(e / 8 / QUARTERS) + 2) * QUARTERS; b++) {
-      if (quarterOf(seed, b) !== q) continue;
+      if (quarter(b) !== q) continue;
       const p = Math.max(e, b * 8);
       if (p + lots <= (b + 1) * 8) return p;
     }
@@ -2625,19 +2868,23 @@ export class TownBuilder {
       // the year the greatest fire flattened a town's heart, on its ash.)
       // (A town with no lots in ash is not among the ashen: its runs need not be gone over for them.)
       const ash = !this.store || this.store.ashen.has(f),
-        spans = (standingSpans(f.civics) as (readonly [number, number])[])
-          .concat(
-            ash
-              ? f.changes.filter((c) => c[0] === CHANGE.burned).map((c) => [c[1], c[2]] as const)
-              : [],
-          )
-          .sort((a, b) => a[0] - b[0]);
+        standing = standingSpans(f.civics) as (readonly [number, number])[],
+        // (Where none is in ash, its standing spans as they are: in the order of their lots already, which sorting them again
+        // left as they were.)
+        spans = ash
+          ? standing
+              .concat(
+                f.changes.filter((c) => c[0] === CHANGE.burned).map((c) => [c[1], c[2]] as const),
+              )
+              .sort((a, b) => a[0] - b[0])
+          : standing;
       let i = 0,
         reach = -1;
-      const seed = q >= 0 ? townSeed(f.town) : 0;
+      const seed = q >= 0 ? townSeed(f.town) : 0,
+        quarter = quartersOf(seed);
       for (let p = aligned(from, lots); p < f.next; p += lots) {
         // (Of its quarter only, a block at a time: the rest of the block passed over.)
-        if (q >= 0 && quarterOf(seed, Math.floor(p / 8)) !== q) {
+        if (q >= 0 && quarter(Math.floor(p / 8)) !== q) {
           p = (Math.floor(p / 8) + 1) * 8 - lots;
           continue;
         }
@@ -2650,7 +2897,7 @@ export class TownBuilder {
         const e = aligned(f.next, lots);
         for (let b = Math.floor(e / 8); b < (Math.floor(e / 8 / QUARTERS) + 2) * QUARTERS; b++) {
           const p = Math.max(e, b * 8);
-          if (quarterOf(seed, b) === q && p + lots <= (b + 1) * 8) return p;
+          if (quarter(b) === q && p + lots <= (b + 1) * 8) return p;
         }
       }
     }
@@ -2739,27 +2986,20 @@ const ASKED_EDGE_LOTS = 300;
  * young); what each earns against those who build, paid the going wage (its land's wages); and what waiting is worth to its people
  * (rules/thrift.ts).
  */
-export function townUseOf(ctx: PopulationContext, s: Settlement): TownUse {
+export function townUseOf(
+  ctx: PopulationContext,
+  s: Settlement,
+  land: LandUse = landUseOf(ctx, s.cell),
+): TownUse {
   // (A town weighed apart from a world, as a plan is drawn alone, reads as a town of no trades: its people's buildings only.)
-  const prov = ctx.provinces?.get(s.cell),
-    m = ctx.world?.peek<MarketStore>("economy.markets")?.get(s.cell),
-    people = Math.max(0, s.population);
-  // (Its land's people by what they do, each counted once.)
-  let total = 0;
-  if (prov) for (let o = 0; o < USE_OCC.length; o++) total += USE_OCC[o] = prov.occupation(o);
-  if (!prov || total <= 0 || people <= 0)
+  const people = Math.max(0, s.population),
+    { occ, total } = land;
+  if (total <= 0 || people <= 0)
     return { people, share: [1, 0, 0, 0, 0], worth: [1, 1, 1, 1, 1], preference: 0.05 };
-  let towns = 0;
-  for (const o of ctx.settlements?.kept(s.cell) ?? [s]) towns += Math.max(0, o.population);
-  const inTown = (occ: number) =>
-      Math.min(1, (USE_OCC[occ]! * (people / Math.max(people, towns))) / people),
-    w = m?.wage,
-    workers = total - USE_OCC[OCC.dependent]!;
-  // (Its builders are paid the going wage, what a worker's year fetches on the mean: a building's cost and use are both in it.
-  // What one of those it serves earns is held within a quarter and four times it: a trade idle one year earns next to nothing.)
-  let paid = 0;
-  if (w) for (let o = 1; o < w.length && o < USE_OCC.length; o++) paid += w[o]! * USE_OCC[o]!;
-  const mean = workers > 0 ? paid / workers : 0,
+  const towns = land.towns < 0 ? people : land.towns,
+    inTown = (o: number) => Math.min(1, (occ[o]! * (people / Math.max(people, towns))) / people),
+    w = land.wage,
+    mean = land.mean,
     against = (x: number) => (mean > 0 && x > 0 ? Math.min(4, Math.max(0.25, x / mean)) : 1);
   return {
     people,
@@ -2768,7 +3008,7 @@ export function townUseOf(ctx: PopulationContext, s: Settlement): TownUse {
       inTown(OCC.crafter),
       inTown(OCC.trader),
       inTown(OCC.leader),
-      USE_OCC[OCC.dependent]! / total,
+      occ[OCC.dependent]! / total,
     ],
     worth: [
       1,
@@ -2777,42 +3017,82 @@ export function townUseOf(ctx: PopulationContext, s: Settlement): TownUse {
       against(w?.[OCC.leader] ?? 0),
       1,
     ],
-    preference: timePreference(adultHazard(ctx.life), prov.leanest / 1000),
+    preference: (land.preference ??= timePreference(adultHazard(ctx.life), land.leanest / 1000)),
   };
 }
+
+/**
+ * What of townUseOf and keptBy is its land's, not its town's: its people by what they do (each counted once), all its towns'
+ * people, the going wage and what a worker's year fetches on the mean, and what waiting is worth (read the first time it is
+ * asked). Nothing of a town's year changes any of it: a builder reads it once a land (TownBuilder.landOf). Until 2026-11-28 each
+ * town weighed read it anew, its land's towns' people summed once a town: first light's lands, their villages lived in again, have
+ * forty-eight towns each, and twenty-four thousand were weighed every three years.
+ */
+export type LandUse = {
+  /** Its people by what they do (OCC's order), and all of them (0: no province). */
+  readonly occ: Float64Array;
+  readonly total: number;
+  /** Its towns' people (-1: its towns not known, a town counted alone). */
+  readonly towns: number;
+  readonly wage: readonly number[] | undefined;
+  /** What a worker's year fetches, paid the going wage, on the mean. */
+  readonly mean: number;
+  readonly leanest: number;
+  preference?: number;
+};
+
+export function landUseOf(ctx: PopulationContext, cell: number): LandUse {
+  const prov = ctx.provinces?.get(cell),
+    occ = new Float64Array(USE_OCCS);
+  let total = 0;
+  if (prov) for (let o = 0; o < occ.length; o++) total += occ[o] = prov.occupation(o);
+  if (!prov || total <= 0) return { occ, total, towns: 0, wage: undefined, mean: 0, leanest: 0 };
+  const kept = ctx.settlements?.kept(cell);
+  let towns = kept ? 0 : -1;
+  if (kept) for (const o of kept) towns += Math.max(0, o.population);
+  // (Its builders are paid the going wage, what a worker's year fetches on the mean: a building's cost and use are both in it.
+  // What one of those a building serves earns is held within a quarter and four times it: a trade idle one year earns next to
+  // nothing.)
+  const w = ctx.world?.peek<MarketStore>("economy.markets")?.get(cell)?.wage,
+    workers = total - occ[OCC.dependent]!;
+  let paid = 0;
+  if (w) for (let o = 1; o < w.length && o < occ.length; o++) paid += w[o]! * occ[o]!;
+  return {
+    occ,
+    total,
+    towns,
+    wage: w,
+    mean: workers > 0 ? paid / workers : 0,
+    leanest: prov.leanest,
+  };
+}
+
 /**
  * keptPeople for one building in a town, reading of the town only what its own users are and earn: the same numbers as townUseOf
  * gives them (its share and worth), without the rest (`use`, where the town's use was read already).
  */
-function keptBy(ctx: PopulationContext, s: Settlement, def: CivicDef, use: TownUse | null): number {
+function keptBy(s: Settlement, def: CivicDef, use: TownUse | null, land: LandUse): number {
   const lots = CIVIC_LOTS[def.kind];
   if (use) return keptPeople(def, lots, use);
   const u = civicUserAt(def.kind),
-    prov = ctx.provinces?.get(s.cell),
-    people = Math.max(0, s.population);
-  let total = 0;
-  if (prov) for (let o = 0; o < USE_OCC.length; o++) total += USE_OCC[o] = prov.occupation(o);
+    people = Math.max(0, s.population),
+    { occ, total } = land;
   // (As townUseOf reads a town apart from a world: its people's buildings only.)
-  if (!prov || total <= 0 || people <= 0) return keptPeopleBy(def, lots, u === 0 ? 1 : 0, 1);
+  if (total <= 0 || people <= 0) return keptPeopleBy(def, lots, u === 0 ? 1 : 0, 1);
   if (u === 0) return keptPeopleBy(def, lots, 1, 1);
-  if (u === 4) return keptPeopleBy(def, lots, USE_OCC[OCC.dependent]! / total, 1);
-  const occ = u === 1 ? OCC.crafter : u === 2 ? OCC.trader : OCC.leader;
-  let towns = 0;
-  for (const o of ctx.settlements?.kept(s.cell) ?? [s]) towns += Math.max(0, o.population);
-  const share = Math.min(1, (USE_OCC[occ]! * (people / Math.max(people, towns))) / people),
-    w = ctx.world?.peek<MarketStore>("economy.markets")?.get(s.cell)?.wage,
-    workers = total - USE_OCC[OCC.dependent]!;
-  let paid = 0;
-  if (w) for (let o = 1; o < w.length && o < USE_OCC.length; o++) paid += w[o]! * USE_OCC[o]!;
-  const mean = workers > 0 ? paid / workers : 0,
-    x = w?.[occ] ?? 0,
+  if (u === 4) return keptPeopleBy(def, lots, occ[OCC.dependent]! / total, 1);
+  const o = u === 1 ? OCC.crafter : u === 2 ? OCC.trader : OCC.leader,
+    towns = land.towns < 0 ? people : land.towns,
+    share = Math.min(1, (occ[o]! * (people / Math.max(people, towns))) / people),
+    mean = land.mean,
+    x = land.wage?.[o] ?? 0,
     worth = mean > 0 && x > 0 ? Math.min(4, Math.max(0.25, x / mean)) : 1;
   return keptPeopleBy(def, lots, share, worth);
 }
 /** (settleYoung's own list of the runs come to be history, filled anew each settling.) */
 const WAITING: number[] = [];
-/** (townUseOf's own numbers, a land's people by occupation: filled anew each reading.) */
-const USE_OCC = new Float64Array(Object.keys(OCC).length);
+/** (How many occupations a land's use reads: LandUse.occ.) */
+const USE_OCCS = Object.keys(OCC).length;
 
 /** Scratch for a town's buildings by kind: how many stand, whether one is rising. */
 const HAVE = new Int32Array(CIVICS.length),
@@ -2824,6 +3104,20 @@ const HAVE = new Int32Array(CIVICS.length),
   RISING = new Uint8Array(CIVICS.length),
   /** Each kind's: the people below which one long built falls out of use, and the kind it takes the place of (-1: none). */
   REPLACES = Int8Array.from(CIVICS, (d) => (d.replaces ? CIVIC_INDEX.get(d.replaces)! : -1));
+
+/**
+ * Whether a town's weighing year passes it by (TOWN_LEVERS.sparseBelow): a small town lived in weighs one of its weighing years
+ * in two, which of the two by its name.
+ */
+function sparseOff(f: Fabric, year: number, people: number): boolean {
+  if (!(people > 0 && people < TOWN_LEVERS.sparseBelow)) return false;
+  return (
+    (Math.floor((year + f.phase) / CIVIC_EVERY) +
+      (Math.floor(townSeed(f.town) / CIVIC_EVERY) & 1)) %
+      2 ===
+    1
+  );
+}
 
 /** A town's fabric begun: its family of streets from its people, and nothing built. */
 function found(ctx: PopulationContext, s: Settlement): Fabric {
@@ -2899,7 +3193,10 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
     year = yearOfMoment(t),
     cities = citiesOf(world),
     beliefs = beliefOf(world),
-    builder = new TownBuilder(ctx, year);
+    builder = new TownBuilder(ctx, year),
+    // (The towns managed in town mode: none in a world no one has entered and ordered.)
+    held = world.peek<ManagedStore>("town.managed"),
+    managed = held && !held.dormant() ? held : null;
   // The lands fought over these thirty years; and those whose defenders lost a hard fight last
   // year, whose greatest town is sacked.
   const fought = new Set<number>(),
@@ -2928,6 +3225,20 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
       let e = engined.get(cell);
       if (e === undefined) engined.set(cell, (e = (knowers.get(cell) ?? knowerOf(cell))(ENGINES)));
       return e;
+    },
+    // (What a land's hearts can be built to, and the design its homes are raised to, read once a land as engines are: a land's
+    // forty-eight villages, lived in, each asked them every year it grew.)
+    cans = new Map<number, boolean[]>(),
+    topIn = (cell: number, k: (id: string) => boolean, people: number) => {
+      let can = cans.get(cell);
+      if (!can) cans.set(cell, (can = heartCan(k)));
+      return heartLevel(people, HOLDS, can);
+    },
+    designs = new Map<number, number>(),
+    designIn = (cell: number) => {
+      let d = designs.get(cell);
+      if (d === undefined) designs.set(cell, (d = designSince(ctx, cell)));
+      return d;
     };
   // (Each town's year its own function, asked of each in turn: as one loop's body, a late world's town year was compiled
   // and let go again within the loop, a hundred milliseconds of one year.)
@@ -2958,7 +3269,8 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
       k = knowers.get(cell) ?? knowerOf(cell),
       city = !!cities.get(s.ref),
       people = s.population,
-      weighs = f.next === 0 || (year + f.phase) % CIVIC_EVERY === 0;
+      weighs =
+        f.next === 0 || ((year + f.phase) % CIVIC_EVERY === 0 && !sparseOff(f, year, people));
     // (Engines come to its land: what it has taken by now was laid before them. Set down once.)
     if (f.engines === -1 && enginesIn(cell)) {
       f.engines = f.next;
@@ -2967,8 +3279,10 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
     }
     builder.settle(f);
     if (store.ashen.has(f)) {
-      const top = topLevel(k, people, city);
-      builder.rise(f, people, top, edgeLevel(top, city), designSince(ctx, cell));
+      const top = topIn(cell, k, people);
+      let dry = wary.get(cell);
+      if (dry === undefined) wary.set(cell, (dry = floodWary(world, cell, year)));
+      builder.rise(f, people, top, edgeLevel(top, city), designIn(cell), dry && f.next < DRY_MOST);
     }
     const fallen = sacked.get(cell);
     if (fallen && ctx.settlements.kept(cell).every((o) => o.population <= people))
@@ -3001,18 +3315,26 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
       store.fold(f.town, FOLD.emptied, -1);
     }
     if (people > 0 && people > housingOf(f)) {
-      const top = topLevel(k, people, city);
       f.lean = 0;
-      let dry = wary.get(cell);
-      if (dry === undefined) wary.set(cell, (dry = floodWary(world, cell, year)));
-      builder.grow(
-        f,
-        people,
-        top,
-        edgeLevel(top, city),
-        designSince(ctx, cell),
-        dry && f.next < DRY_MOST,
-      );
+      // (Short of homes, it builds in its year of TOWN_LEVERS.growEvery, with so many years' hands; a town managed in town mode
+      // every year with a year's, as at growEvery 1: one the player has entered and given orders never waits on the world's
+      // cadence for its homes. Only a town managed is, and the managed are the world's (town/managed.ts), so the world is the same
+      // to the last number where no town is.)
+      const every = TOWN_LEVERS.growEvery > 1 && managed?.get(s.ref) ? 1 : TOWN_LEVERS.growEvery;
+      if (every <= 1 || (year + f.phase) % every === 0) {
+        const top = topIn(cell, k, people);
+        let dry = wary.get(cell);
+        if (dry === undefined) wary.set(cell, (dry = floodWary(world, cell, year)));
+        builder.grow(
+          f,
+          people,
+          top,
+          edgeLevel(top, city),
+          designIn(cell),
+          dry && f.next < DRY_MOST,
+          Math.max(1, every),
+        );
+      }
     }
     // (A town with homes to spare lets them fall in its turn, once in SHRINK_EVERY years and as many years' worth at once: its
     // empty homes are gone over lot by lot, and most towns of an old world have some.)

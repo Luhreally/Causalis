@@ -223,7 +223,11 @@ export function naturalPrices(r: PriceRead): { worth: number[]; basis: PriceBasi
         basis[g] = "made";
       }
     }
-  // What it cannot make: by its use; or as an input, by what is made of it.
+  // What it cannot make: by its use; or as an input, by what is made of it. (Its recipes by what they take and by what they make,
+  // each in the land's order, read once for all its goods: every good was looked for in every recipe, and every product's every
+  // recipe again for each, most of a market's year of prices.)
+  let taking: number[][] | null = null,
+    making: number[][] | null = null;
   for (let g = 0; g < n; g++) {
     if (Number.isFinite(worth[g]!)) continue;
     const use = useWorth(g, wage, r.cold, r.kinds?.[g] ?? 1);
@@ -233,7 +237,26 @@ export function naturalPrices(r: PriceRead): { worth: number[]; basis: PriceBasi
       continue;
     }
     let best = NaN;
-    for (const i of r.recipes) {
+    if (!taking || !making) {
+      // (Into lists kept from call to call, emptied: none of them is held past it. Each recipe's goods taken, each once, in the
+      // order it first takes them: TAKES, read once of the recipes.)
+      if (TAKING.length !== n) {
+        TAKING = Array.from({ length: n }, () => []);
+        MAKING = Array.from({ length: n }, () => []);
+      } else
+        for (let x = 0; x < n; x++) {
+          TAKING[x]!.length = 0;
+          MAKING[x]!.length = 0;
+        }
+      taking = TAKING;
+      making = MAKING;
+      for (const i of r.recipes) {
+        const rec = RECIPES[i]!;
+        making[rec.output[0]]?.push(i);
+        for (const x of takesOf(i)) taking[x]?.push(i);
+      }
+    }
+    for (const i of taking[g] ?? []) {
       const rec = RECIPES[i]!,
         k = inputOf(rec, g);
       if (!k) continue;
@@ -243,9 +266,9 @@ export function naturalPrices(r: PriceRead): { worth: number[]; basis: PriceBasi
       // Reckoned at its worth as made, where this very recipe was the cheapest that worth was read off this good's own price,
       // and the good's worth off it: a worth resting on itself, that any year's fall took down for good.)
       let fetches = useWorth(out, wage, r.cold, r.kinds?.[out] ?? 1);
-      for (const j of r.recipes) {
+      for (const j of making[out] ?? []) {
         const other = RECIPES[j]!;
-        if (other.output[0] !== out || inputOf(other, g) !== undefined) continue;
+        if (inputOf(other, g) !== undefined) continue;
         let cost = Math.max(r.outside, 1e-6);
         for (let q = 0; q < other.inputs.length; q++) {
           const x = other.inputs[q]![0],
@@ -282,6 +305,26 @@ export function naturalPrices(r: PriceRead): { worth: number[]; basis: PriceBasi
         : Math.max(w, CHEAPEST_YEARS * living);
   }
   return { worth, basis };
+}
+
+/** (naturalPrices's recipes by what they take and what they make, kept from call to call.) */
+let TAKING: number[][] = [],
+  MAKING: number[][] = [];
+/** The goods a recipe takes, each once, in the order it first takes them (by its index in RECIPES): read once. */
+const TAKES: (readonly number[] | undefined)[] = [];
+function takesOf(i: number): readonly number[] {
+  let t = TAKES[i];
+  if (!t) {
+    const rec = RECIPES[i]!,
+      out: number[] = [];
+    for (let q = 0; q < rec.inputs.length; q++) {
+      const x = rec.inputs[q]![0];
+      if (inputOf(rec, x) !== undefined && rec.inputs.findIndex((y) => y[0] === x) === q)
+        out.push(x);
+    }
+    TAKES[i] = t = out;
+  }
+  return t;
 }
 
 /** How much of a good a recipe takes, by the first of its inputs that is it (undefined: it takes none). */
@@ -536,6 +579,12 @@ export function taxRates(
 }
 
 export const TREASURY = {
+  /**
+   * A treasury at peace lays its rates in council, once in this many years in its turn (its ref's number and the year): what
+   * its need would lay against what its people's sway refuses. Between, the rates laid stand and its books are read each year;
+   * at war, or never laid, it lays them every year.
+   */
+  council: 3,
   /** A man under arms costs his year's food, and as much again in his arms and keep. */
   armed: 2,
   /**

@@ -137,6 +137,25 @@ test("a people of the sea climbs by its vents, its tides and its own living curr
   );
 });
 
+test("a people of a world whose mean is past 62 °C is fed by its coolest lands, not starved in its first step", () => {
+  // (Until 2026-11-29 every band of so hot a world bore nothing: a third to half of the peoples about every star went from two
+  // thousand to none in their first step and fell as they came to villages.)
+  for (const warmth of [45, 62, 70, 90]) {
+    const { at, end } = lived({ ...EARTH, warmth }, 300);
+    assert.ok(
+      farStep(
+        { ...EARTH, warmth },
+        farBegins({ ...EARTH, warmth }),
+        FAR_LIFE.step,
+        0.5,
+        FAR_LIFE.step,
+      ).people > 500,
+      `${warmth} °C`,
+    );
+    assert.ok(at[1]! < 300 && end.fell === null, `${warmth} °C: ${JSON.stringify(end)}`);
+  }
+});
+
 test("a world whose fuel warms it past its people's food burns its own fields", () => {
   const hot = lived({ ...EARTH, warmth: 33, wind: 0, river: 0, hot: 0, fissile: 0 }, 4000).end;
   assert.ok(hot.warmed > 0, "its air warmed");

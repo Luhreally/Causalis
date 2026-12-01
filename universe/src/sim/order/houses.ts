@@ -88,6 +88,7 @@ import { holdsOf } from "./holds.ts";
 import { LAW_OF } from "./laws.ts";
 import { chooses, electionsOf } from "./elections.ts";
 import { orgPartyOf } from "./groups-kept.ts";
+import { befallenSince } from "./stirred.ts";
 import { worksProfitOf } from "./institutions-kept.ts";
 import { ORG, WORK } from "../../rules/index.ts";
 import { patronCredit } from "../ideas/works-kept.ts";
@@ -1086,7 +1087,12 @@ export function housesYear(ctx: PopulationContext, t: SimTime): void {
   }
   for (const p of living) {
     const was = store.of(p.ref);
-    if (!was || (refNumber(p.ref) + year) % HOUSES.every === 0) {
+    // (In its turn where something has befallen it since its houses were last reckoned, never two turns passed over: ./stirred.ts.)
+    if (
+      !was ||
+      ((refNumber(p.ref) + year) % HOUSES.every === 0 &&
+        (year - was.last >= 2 * HOUSES.every || befallenSince(ctx, p, was.last)))
+    ) {
       const v: RealmHouses = was ? copyOf(was) : fresh(year),
         span = was ? Math.max(1, Math.min(50, year - was.last)) : 1;
       stepRealm(ctx, p, v, span, t);

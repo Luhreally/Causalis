@@ -1126,45 +1126,60 @@ export function laneLine(
     sea = (t: number) => g.water[t] === 1,
     i0 = from % size,
     j0 = Math.floor(from / size);
-  // The sea beside the port.
-  let start = -1;
-  for (let r = 1; r <= 2 && start < 0; r++)
-    for (let dj = -r; dj <= r && start < 0; dj++)
-      for (let di = -r; di <= r && start < 0; di++) {
+  // The sea beside the port: of the water within three tiles of it, nearest first, the greatest body of it (a pocket of sea
+  // cut off by the land about a port, a tile across, takes no ship out: until 2026-11-30 the nearest water was taken whatever
+  // it was, and juniper's Mumystholt at 303, on pop-fix's world b7ae994d, had a lone tile beside it and its three lanes none),
+  // and the farthest of it the way the far land lies.
+  // (In the order it was always looked over, each square about the port whole and then the next: where the first water found
+  // is the open sea, the lane starts where it always did.)
+  const near: number[] = [];
+  for (let r = 1; r <= 3; r++)
+    for (let dj = -r; dj <= r; dj++)
+      for (let di = -r; di <= r; di++) {
         const i = i0 + di,
           j = j0 + dj;
-        if (i >= 0 && j >= 0 && i < size && j < size && sea(j * size + i)) start = j * size + i;
+        if (i >= 0 && j >= 0 && i < size && j < size && sea(j * size + i)) near.push(j * size + i);
       }
-  if (start < 0) return [];
-  // The sea reached from it, and the farthest of it the way the far land lies.
-  const seen = new Uint8Array(size * size),
-    queue = [start];
-  seen[start] = 1;
-  let goal = start,
-    best = -Infinity;
-  for (let q = 0; q < queue.length; q++) {
-    const t = queue[q]!,
-      i = t % size,
-      j = Math.floor(t / size),
-      along = i * dx + j * dz;
-    if (along > best + 1e-9) {
-      best = along;
-      goal = t;
+  const seen = new Uint8Array(size * size);
+  let start = -1,
+    goal = -1,
+    most = 0;
+  for (const from of near) {
+    if (seen[from]) continue;
+    seen[from] = 1;
+    const queue = [from];
+    let far = from,
+      best = -Infinity;
+    for (let q = 0; q < queue.length; q++) {
+      const t = queue[q]!,
+        i = t % size,
+        j = Math.floor(t / size),
+        along = i * dx + j * dz;
+      if (along > best + 1e-9) {
+        best = along;
+        far = t;
+      }
+      for (const [di, dj] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const ni = i + di,
+          nj = j + dj,
+          s = nj * size + ni;
+        if (ni < 0 || nj < 0 || ni >= size || nj >= size || seen[s] || !sea(s)) continue;
+        seen[s] = 1;
+        queue.push(s);
+      }
     }
-    for (const [di, dj] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ] as const) {
-      const ni = i + di,
-        nj = j + dj,
-        s = nj * size + ni;
-      if (ni < 0 || nj < 0 || ni >= size || nj >= size || seen[s] || !sea(s)) continue;
-      seen[s] = 1;
-      queue.push(s);
+    if (queue.length > most) {
+      most = queue.length;
+      start = from;
+      goal = far;
     }
   }
+  if (start < 0) return [];
   if (goal === start) return [];
   // Over the sea alone (a ground with every land tile walled off, and flat: a ship climbs no depths).
   const water = new Uint8Array(size * size);

@@ -177,7 +177,9 @@ check(await seen(".possess-letgo"), "no way back up");
 await page.waitForTimeout(slow(1500));
 await shot("walk");
 await tap(".possess-letgo");
-if (!(await until("the day again", () => seen(".life-strip"), slow(40000))))
+// (As long as going down to the hand is given: back up, the town is drawn again for the day, and on pop-fix's world,
+// b7ae994d, its town, Bikriath, took 163 s to draw on CI's runner, and the day was not back in 40.)
+if (!(await until("the day again", () => seen(".life-strip"), slow(120000))))
   say(
     `not back: ${await k<string>(`JSON.stringify({ possess: !!globalThis.causalis.possess.state(), inHand: globalThis.causalis.life.inHand(), life: !!globalThis.causalis.life.state(), scale: globalThis.causalis.scale(), speed: globalThis.causalis.client.status?.speed })`)}`,
   );

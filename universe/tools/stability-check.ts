@@ -34,7 +34,13 @@ declare const causalis: Game;
  * Wait (a minute at most) till the world's own save is kept at `to` or later. Asked from here: waitForFunction takes
  * an async predicate's promise as met at once, and the page was reloaded before its save was.
  */
-async function keptBy(page: import("playwright").Page, to: number, what: string): Promise<void> {
+async function keptBy(
+  page: import("playwright").Page,
+  to: number,
+  what: string,
+  nudge?: () => Promise<void>,
+): Promise<void> {
+  let nudged = Date.now();
   for (const end = Date.now() + 60_000; ;) {
     const kept = await page.evaluate(
       async (t) =>
@@ -43,6 +49,10 @@ async function keptBy(page: import("playwright").Page, to: number, what: string)
     );
     if (kept) return;
     assert.ok(Date.now() < end, what);
+    if (nudge && Date.now() - nudged > 8000) {
+      nudged = Date.now();
+      await nudge();
+    }
     await new Promise((r) => setTimeout(r, 250));
   }
 }
@@ -156,7 +166,12 @@ try {
       // The minute timer, without waiting a real minute or changing the simulation's clock.
       await page.evaluate((to) => causalis.client.advance(to), 6 * YEAR);
       await page.clock.fastForward(60_001);
-      await keptBy(page, 6 * YEAR, `${engine.name()}: the minute's save of year 6 is kept`);
+      // (A minute's ask while the save the reload's first picture asked is still being made goes with that one, of year 5:
+      // the next minute's keeps year 6. On CI's webkit the check gave up a minute on, as the next minute was coming: each
+      // eight seconds waited, the next minute is brought.)
+      await keptBy(page, 6 * YEAR, `${engine.name()}: the minute's save of year 6 is kept`, () =>
+        page.clock.fastForward(60_001),
+      );
       console.log(`${engine.name()}: periodic checkpoint retains year 6`);
       await page.clock.resume();
 
@@ -193,7 +208,9 @@ try {
       }
       assert.equal(await page.locator(".inspector:visible").count(), 0);
       console.log(`${engine.name()}: a two-finger gesture does not pick a land`);
-      await page.touchscreen.tap(215, 466);
+      // (On the globe drawn, not the screen's middle: the eye frames the globe below the panel over the top, and on a phone
+      // its middle stands at about y 640; at 466 the tap fell on the sky over its rim and picked nothing.)
+      await page.touchscreen.tap(215, 640);
       await page.locator(".inspector:visible .fact").first().waitFor();
       console.log(`${engine.name()}: a single touch still picks a land`);
 

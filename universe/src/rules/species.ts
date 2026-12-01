@@ -31,6 +31,11 @@ export type LifeHistory = {
   readonly girls?: number;
   /** How much more the young of those who sire die before they are grown than those who will bear (`boyRiskOf`; 1 where absent). */
   readonly boyRisk?: number;
+  /**
+   * Whether its young's deaths were measured on both sexes together (`youngBySex`): the apes' table, read off the farming ages'
+   * dead. A table made from a body is its bearers' (`growthOf` reckons the line of those who bear), its sires' young dying the more.
+   */
+  readonly bothSexes?: boolean;
 };
 
 export const HUMANLIKE: LifeHistory = {
@@ -46,6 +51,7 @@ export const HUMANLIKE: LifeHistory = {
   // boyRiskOf(0.25))`, held by a test.)
   girls: 0.488,
   boyRisk: 1.094,
+  bothSexes: true,
 };
 
 export const BANDS = HUMANLIKE.bands.length;
@@ -240,6 +246,21 @@ export function lifeHistoryOf(body: BodyPlan, boyRisk = 1, paired = 1): LifeHist
  */
 export function plentyPace(size: number): number {
   return dmath.clamp(dmath.pow(Math.max(1, size) / 60, -0.25), 0.6, 1.6);
+}
+
+/**
+ * What each sex's young die of a life table's deaths of the young: those who bear, and those who sire (`boyRisk` times as
+ * often). On a table measured on both sexes together (`bothSexes`: the apes') the two are its deaths shared out, their mean by
+ * the sexes' shares at birth its own; on one made for its bearers, theirs and theirs `boyRisk` times over. (Until 2026-11-30
+ * the apes' sires' young died 1.094 times its deaths of both, a twentieth more young dead than the table holds: first light at
+ * 200 a ninth the fewer.)
+ */
+export function youngBySex(life: LifeHistory): { bear: number; sire: number } {
+  const risk = life.boyRisk ?? 1;
+  if (!life.bothSexes || risk === 1) return { bear: 1, sire: risk };
+  const g = girlsOf(life),
+    mean = g + (1 - g) * risk;
+  return { bear: 1 / mean, sire: risk / mean };
 }
 
 /**

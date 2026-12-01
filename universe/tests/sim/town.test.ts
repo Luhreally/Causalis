@@ -617,6 +617,46 @@ test("the towns' fabric is saved and loaded whole, digest and all", () => {
   assert.deepEqual(again.save(), store.save());
 });
 
+test("a save from before its runs' years were kept by their places among their town's loads the same", () => {
+  const { ctx, f, store } = bare();
+  for (let y = 0; y < 40; y++)
+    year(ctx, f, y, 200 + y * 30, y > 20 ? LEVEL.townhouse : LEVEL.house, LEVEL.house);
+  const saved = JSON.parse(JSON.stringify(store.save())) as {
+      towns: Record<string, number[] | number[][] | undefined>;
+    },
+    towns = saved.towns as unknown as {
+      runs: number[][];
+      runsOf: number[];
+      years?: number[];
+      yearsOf?: number[];
+    };
+  assert.ok(towns.years && towns.yearsOf, "kept by their places");
+  // (As a save kept them before: each begun year less the one before, each last less its begun.)
+  let r = 0,
+    y = 0;
+  for (let n = 0; n < towns.runsOf.length; n++) {
+    const years: number[] = [];
+    for (let k = 0; k < towns.yearsOf[n]!; k++, y++)
+      years.push(towns.years[y]! + (k ? years[k - 1]! : 0));
+    let start = 0;
+    for (let i = 0; i < towns.runsOf[n]!; i++, r++) {
+      const first = years[towns.runs[3]![r]!]!,
+        last = years[towns.runs[3]![r]! + towns.runs[4]![r]!]!;
+      towns.runs[3]![r] = first - start;
+      towns.runs[4]![r] = last - first;
+      start = first;
+    }
+  }
+  delete towns.years;
+  delete towns.yearsOf;
+  const again = new TownStore();
+  again.load(saved);
+  const plain = (fs: Fabric[]) =>
+    fs.map((f) => ({ ...f, changes: f.changes.toJSON(), civics: f.civics.toJSON() }));
+  assert.deepEqual(plain(again.all()), plain(store.all()));
+  assert.deepEqual(again.save(), store.save());
+});
+
 // Juniper's peopled world a hundred and twenty years on (and a copy loaded at its hundredth).
 const seed = seedFromText("juniper"),
   build = () => makePopulationWorld(seed, { start: "spread" }),

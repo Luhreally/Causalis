@@ -35,7 +35,7 @@ import type { PopulationContext } from "../population/systems.ts";
 import { cutOff, politiesOf, realmName, type Polity } from "../polity/polity.ts";
 import { cultureOf } from "../culture/culture.ts";
 import { identityOf } from "../culture/folk.ts";
-import { kinToSeat } from "../../rules/index.ts";
+import { OCC, kinToSeat } from "../../rules/index.ts";
 import { beliefOf } from "../belief/belief.ts";
 import { holdsOf } from "../order/holds.ts";
 import { STRIFE } from "../strife/strife.ts";
@@ -63,6 +63,11 @@ export const OCCUPYING = {
   free: 0.95,
   /** Years without resisting after which a land is held, not occupied. */
   settled: 30,
+  /**
+   * Whether a land that throws off its holder goes back to the realm it was taken from, where that realm still stands beside it
+   * (one of its lands a neighbour), and goes its own way only where none does (false: always its own way).
+   */
+  back: true,
   /**
    * What being torn from a realm it shares all with (speech and faith, against its holder's none) adds to its grievance, at an
    * "us" that reaches a whole people: wholly aggrieved at the most.
@@ -304,7 +309,7 @@ export function occupationYear(ctx: PopulationContext, t: SimTime): void {
     const d = realms.discontent(c);
     if (o.resistance > d.level)
       realms.setDiscontent(c, { level: o.resistance, cause: o.event ?? d.cause });
-    const tell = (kind: "rose" | "crushed" | "free") =>
+    const tell = (kind: "rose" | "crushed" | "free" | "back") =>
       world.events.emit({
         type: OCCUPATION_EVENTS.insurgency.type,
         subjects: [holder.ref, o.from],
@@ -349,8 +354,10 @@ export function occupationYear(ctx: PopulationContext, t: SimTime): void {
     }
     // At its height, the land throws off its holder and goes its own way.
     if (o.resistance >= OCCUPYING.free) {
-      const freed = tell("free");
+      const own = OCCUPYING.back ? takenBack(ctx, holder, o.from, c) : null,
+        freed = tell(own ? "back" : "free");
       realms.leave(holder, c);
+      if (own) realms.join(own, c);
       // (And what the holder held only through it is cut off from its seat, and goes its own way as after any land lost:
       // first light, year 300, Aer held a land thirteen years with no land or ship between it and the seat.)
       cutOff(ctx, holder, freed);
@@ -361,4 +368,42 @@ export function occupationYear(ctx: PopulationContext, t: SimTime): void {
     // A generation borne without resisting: held, not occupied.
     if (year - o.quiet >= OCCUPYING.settled) store.end(c);
   }
+}
+
+/**
+ * The realm a land that throws off its holder goes back to: the one it was taken from, where it still stands beside it (one of its
+ * lands the land's neighbour), and is not its holder. Null: none near to take it back, and it goes its own way.
+ */
+function takenBack(ctx: PopulationContext, holder: Polity, from: Ref, c: number): Polity | null {
+  const realms = politiesOf(ctx.world),
+    own = realms.get(from),
+    grid = ctx.generated.grid;
+  if (!own || own.ended !== null || own === holder) return null;
+  for (let k = grid.offsets[c]!; k < grid.offsets[c + 1]!; k++)
+    if (realms.of(grid.neighbours[k]!) === own) return own;
+  return null;
+}
+
+/**
+ * How far a land has the means to break from its realm, against the seat's answer there (0 … 1; polity.ts SECEDING): none without
+ * those who would lead it; else as far as its people bear arms (what the seat's force leaves in their hands) and its ground hides
+ * them, cowed by the host the seat keeps there, as a land held by force is (its standing army or guard shared over its lands, less
+ * what its wars have called away; a host of OCCUPYING.garrison of its people holds it fully, the less on fine ground).
+ */
+export function secessionMeans(ctx: PopulationContext, p: Polity, c: number): number {
+  const prov = ctx.provinces.get(c),
+    people = prov?.total() ?? 0;
+  if (!prov || people <= 0 || prov.occupation(OCC.leader) <= 0) return 0;
+  const world = ctx.world,
+    ground = Math.min(1, (reliefOf(ctx.generated)[c] ?? 0) / OCCUPYING.relief),
+    armed = 1 - (holdsOf(world, p.ref)[0] ?? 0.5),
+    wars = warsOf(world),
+    kept = loreOf(world).get(p.seat, "standing-army")
+      ? armsKept(ctx, p).standing
+      : fieldedAtPeace(ctx, p) * STRIFE.guard,
+    host =
+      (kept * (wars && wars.fighting(p.ref).length > 0 ? 1 - STRIFE.levy : 1)) /
+      Math.max(1, p.members.length),
+    hold = Math.min(1, host / Math.max(1, OCCUPYING.garrison * people)) * (1 - 0.5 * ground);
+  return Math.min(1, armed * (0.5 + ground)) * (1 - hold);
 }

@@ -416,3 +416,59 @@ test("a sweep forgets as it always did: the digest folded one by one, tombstones
   }
   assert.equal(digest(events), digest(w.events));
 });
+
+test("the summaries' columns read a step at a time are those read at once, and the save the same to the letter", () => {
+  const types = ["test.cola", "test.colb", "test.colc", "test.cold", "test.cole"].map((t, i) =>
+      defineEventType(t, 1 + (i % 2)),
+    ),
+    build = () => {
+      const w = new World(seedFromText("columns"));
+      w.retention = { window: 10_000 * YEAR, chronicle: 0 };
+      for (let y = 0; y < 400; y++) {
+        w.runTo(y * YEAR);
+        for (let k = 0; k < 6; k++)
+          w.events.emit({
+            type: types[(y * 7 + k) % types.length]!.type,
+            place: (k === 5 ? null : `cell:0:${(y * 13 + k * 31) % 97}`) as Ref | null,
+          });
+      }
+      w.events.sweep((e) => e.t % (7 * YEAR) === 0);
+      return w;
+    },
+    a = build(),
+    b = build();
+  // (As they were read before: from the summaries, each one's counts in its order.)
+  const byType = new Map<string, { place: string[]; decade: number[]; n: number[] }>();
+  for (const s of a.events.summaries())
+    for (const [type, n] of Object.entries(s.counts)) {
+      let e = byType.get(type);
+      if (!e) byType.set(type, (e = { place: [], decade: [], n: [] }));
+      e.place.push(s.place);
+      e.decade.push(s.decade);
+      e.n.push(n);
+    }
+  const before = [...byType.entries()]
+    .sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0))
+    .map(([type, e]) => ({ type, ...e }));
+  assert.ok(before.length === types.length && before[0]!.n.length > 50);
+  const saved = JSON.stringify(a.events.save()) as string;
+  assert.equal(
+    JSON.stringify((JSON.parse(saved) as { folded: unknown }).folded),
+    JSON.stringify(before),
+  );
+  // A step at a time, a few counts a step.
+  const steps = (
+    b.events as unknown as {
+      folded: { columnSteps(every: number): Generator<void, unknown, void> };
+    }
+  ).folded.columnSteps(7);
+  let n = 0,
+    r = steps.next();
+  for (; !r.done; r = steps.next()) n++;
+  assert.ok(n > 10, "in steps");
+  assert.equal(JSON.stringify(r.value), JSON.stringify(before));
+  const piece = b.events.saveSteps();
+  let s = piece.next();
+  while (!s.done) s = piece.next();
+  assert.equal(JSON.stringify(s.value), saved, "the save to the letter");
+});

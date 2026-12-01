@@ -24,8 +24,12 @@
 //  18. the director, its clock let run: a take of the newest fight, when it is recent enough to be
 //      filmed; and no error in the page.
 // On CI and by default the world is run from year 1380 by twenties until it holds a star war and a
-// raid that came down (by year 1900), then saved; --baked <file> takes Earth's "tide 207" save at
-// year 2,000. (npm run build first. --frames needs a graphics card.)
+// raid that came down (by year 2600), then saved; --baked <file> takes Earth's "tide 207" save at
+// year 2,000. (npm run build first. --frames needs a graphics card.) Since 2026-11-30 the raid may come down on the
+// town of a realm's halls among the stars, where a fleet strikes a realm that has them (sim/space/peoples.ts strikeAt):
+// under the release's rules tide 207's two raids, in 1368 and 1481, both fall there, and none on the home world by 2600.
+// On the final pop-fix (10d336ac, 2026-11-30) its star wars are fought from 1700 on, but no raid comes down till between 2460
+// and 2480: the world is run by twenties till 2600 (to 2480 in 351 s here, against 248 s to 1900).
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,9 +69,12 @@ const problems: string[] = [],
 
 // The world: Earth's "tide 207", run to its first star war and raid, or its baked save at year 2,000.
 const SEED = "tide 207",
-  BAKED_YEAR = 2000;
+  BAKED_YEAR = 2000,
+  /** The last year it is run to for a star war and a raid. */
+  LAST_YEAR = 2600;
 const root = fileURLToPath(new URL("..", import.meta.url)),
-  baked = join(root, "dist", "baked"),
+  // (CAUSALIS_DIST: a build elsewhere, so that one can be looked at while dist/ is under test.)
+  baked = join(process.env.CAUSALIS_DIST ?? join(root, "dist"), "baked"),
   started = performance.now();
 let AT = 0,
   direct: unknown = null,
@@ -80,7 +87,7 @@ let AT = 0,
     bytes = readFileSync(bakedFile);
     AT = bakedYear ?? BAKED_YEAR;
   } else {
-    for (let y = 1380; y <= 1900; y += 20) {
+    for (let y = 1380; y <= LAST_YEAR; y += 20) {
       world.runTo(y * YEAR);
       const found = starFights(world);
       if (
@@ -91,7 +98,7 @@ let AT = 0,
         break;
       }
     }
-    if (!AT) throw new Error(`no star war and raid by year 1900 on ${SEED}`);
+    if (!AT) throw new Error(`no star war and raid by year ${LAST_YEAR} on ${SEED}`);
     direct = world.domainHashes();
     bytes = gzipSync(JSON.stringify(saveWorld(world, ruleset, { universe: EARTH.name })));
     say(`the world run to year ${AT} in ${((performance.now() - started) / 1000).toFixed(0)} s`);
@@ -111,6 +118,7 @@ const server = await preview({
     root,
     logLevel: "silent",
     preview: { port: 4267, strictPort: false },
+    ...(process.env.CAUSALIS_DIST ? { build: { outDir: process.env.CAUSALIS_DIST } } : {}),
   }),
   base = server.resolvedUrls!.local[0]!,
   browser = await chromium.launch({
@@ -615,17 +623,41 @@ try {
   // 16. The director: a take of the newest fight, when it is recent enough to be filmed.
   const newest = list.fights[0];
   if (newest && AT - newest.year <= 5) {
-    // (The director holds while the clock does: it runs for this, the last step, so the hash above stands.)
+    // (The director holds while the clock does: it runs for this, the last step, so the hash above stands. And it holds while
+    // a page is read, as a viewer's would: the war's page of step 15 is closed, and the clock the world was opened held at is
+    // let go by its bar, as a viewer lets it go, not only asked of the world's own clock, which the bar does not hear.)
+    await k("globalThis.causalis.closePage?.()");
+    await k(
+      `(() => { if (!globalThis.causalis.clock().stopped) return; const b = [...document.querySelectorAll(".panel:not([hidden]) .timebar .speeds button")][1]; b?.click(); })()`,
+    );
     await k("globalThis.causalis.client.setSpeed(86400)");
     await k("globalThis.causalis.watchIt(true)");
-    await until(
+    // (Watching begun, the director first tells the age of the stars as it has been, the clock held, a moment at a time,
+    // each with its Next: on ci/release-11 it stood at the sixth of eleven when the six minutes were out. A viewer who wants
+    // what is happening now presses Next through it, as the gate does; the fight's take comes when the age is told.)
+    const taken = await until(
       "the director's take of a fight, or the film",
-      async () =>
-        (await k<string | null>("globalThis.causalis.director()?.take?.kind ?? null")) ===
-          "starfight" || (await playing()),
+      async () => {
+        if (await k<boolean>("globalThis.causalis.director()?.touring ?? false"))
+          await k(
+            `(() => { const b = [...document.querySelectorAll(".tour-next")].find((e) => e.getBoundingClientRect().width > 0); b?.click(); })()`,
+          );
+        return (
+          (await k<string | null>("globalThis.causalis.director()?.take?.kind ?? null")) ===
+            "starfight" || (await playing())
+        );
+      },
       // (Its take comes after the director's own look about, on its clock: on CI's slow frames that outran half a minute.)
       slow(90000),
     );
+    if (!taken)
+      say(
+        `the director as it stood: ${JSON.stringify(
+          await k(
+            "({ director: globalThis.causalis.director(), clock: globalThis.causalis.clock(), page: globalThis.causalis.pageOpen?.() ?? null })",
+          ),
+        )}`,
+      );
     if (await playing()) await k(`${f}.skip()`);
     await k("globalThis.causalis.watchIt(false)");
   } else

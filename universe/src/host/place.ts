@@ -8198,9 +8198,15 @@ export function placeDrink(world: World, place: Place): PlaceDrink {
   DRINK.set(place, { year, d });
   return d;
 }
-/** P4. The most foods any household of a place holds, read once a day (its tables are told against it). */
+/**
+ * P4. The most foods any household of a place holds, read once a day (its tables are told against it): kept by the tick
+ * that first asks it in a day, and in the place's save (readingsSaved), else read for the asking. (Read anew from a save
+ * made later in the day, its pantries had changed since the day's reading, and a one-food table weighed on the day's moods
+ * in the place lived on and not in the one loaded: first light at 150 on the release's rules, a fire watch's town 40 days
+ * on, moods one apart within twelve hours. And an inspector asking first would have set the day's reading at its moment.)
+ */
 const FARE = new WeakMap<Place, { day: number; most: number }>();
-export function fareMost(place: Place, day: number): number {
+export function fareMost(place: Place, day: number, keep = false): number {
   const was = FARE.get(place);
   if (was && was.day === day) return was.most;
   const h = place.houses;
@@ -8210,7 +8216,7 @@ export function fareMost(place: Place, day: number): number {
     for (let f = 0; f < FOODS.length; f++) if (h.pantry[k * FOODS.length + f]! > 0) n++;
     if (n > most) most = n;
   }
-  FARE.set(place, { day, most });
+  if (keep) FARE.set(place, { day, most });
   return most;
 }
 /** Whether one of a place needs what its land takes (P4): its keyed draw on their number against the share who do. */
@@ -8372,6 +8378,8 @@ function readingsSaved(place: Place): Record<string, unknown> {
   if (st) out.stuffs = st;
   const nd = NEEDS_DAY.get(place);
   if (nd) out.nday = [nd.day, ...nd.room, ...nd.seen, ...nd.fine];
+  const fare = FARE.get(place);
+  if (fare) out.fare = [fare.day, fare.most];
   return out;
 }
 function readingsLoaded(place: Place, raw: Record<string, unknown>): void {
@@ -8398,6 +8406,8 @@ function readingsLoaded(place: Place, raw: Record<string, unknown>): void {
       ...(place.hand?.things.length ? { snug: handSnug(place.hand, nd[0]! * DAY) } : {}),
     });
   }
+  const fare = raw.fare as number[] | undefined;
+  if (fare) FARE.set(place, { day: fare[0]!, most: fare[1]! });
 }
 function houseDayOf(place: Place, f: Frame): HouseDay {
   const p = place.people,
@@ -8626,7 +8636,7 @@ function moodTerms(
     if (x > 0) foods++;
   }
   // (Their table, P4: the foods their pantry holds; one food alone weighs only where others of the town eat of many.)
-  if ((foods === 1 && fareMost(place, today) >= FARE_MANY_FOODS) || foods >= FARE_MANY_FOODS)
+  if ((foods === 1 && fareMost(place, today, !told) >= FARE_MANY_FOODS) || foods >= FARE_MANY_FOODS)
     out.push({
       bit: 0,
       cond: COND.fare,
@@ -9816,6 +9826,17 @@ function turnOf(cx: TickCx, i: number, k: number, wk: number): void {
       p.trip[i] = 0;
       // (Come where they were going within a stride: the rest of it at what they came for. Tiers.)
       if (wk > 1) goOn(cx, i, 1, wk - 1);
+      else {
+        // (Come where they were going with raiders at the gate, U17: to it with their squad from there, at once, as a turn
+        // would send them; not a turn on, at what they set out for. One on their way to the games in the square came to it
+        // at the gate's call and stood at play through it: first light at 150 on the release's rules, one of thirty.)
+        const fightAt = cx.raidAt?.get(cId[i]!);
+        if (fightAt !== undefined) {
+          cAct[i] = ACT.guard;
+          cWhy[i] = WHY.raid;
+          if (cAt[i] !== fightAt) go(place, i, fightAt, world);
+        }
+      }
     }
     return;
   }

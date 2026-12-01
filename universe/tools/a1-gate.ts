@@ -17,6 +17,7 @@ import {
   rulesetId,
   saveWorld,
   seedFromText,
+  type Ref,
   type World,
 } from "../src/kernel/index.ts";
 import { generateHomeWorld } from "../src/gen/index.ts";
@@ -179,7 +180,12 @@ const noOne = young("alien", barren ?? "barren 0", 5);
   const r = readThrough(noOne, "a world with no one");
   check(r.index.years.length <= 1, `a world with no one has ${r.index.years.length} years`);
   check(/^Nothing/.test(blockWords(r.next)), `no one, what's next: ${blockWords(r.next)}`);
-  check(r.run === null, "a world with no one had a run to tell of");
+  // (No one's deeds to tell; what its own ground did is told, since the world acts on its own: N1's eruption and the veil
+  // after it, in year 0 of "barren 1".)
+  check(
+    (r.run?.lines ?? []).every((l) => /^planet\./.test(noOne.events.get(l.ref as Ref)?.type ?? "")),
+    `a world with no one had a run of deeds to tell of: ${(r.run?.lines ?? []).map((l) => plain(l.line)).join(" | ")}`,
+  );
 }
 // (Vale 471 and kestrel 557 as they were made, life kept: of their own chemistry, a methane world bears no life now and
 // kestrel 557's people walk; the years read here are of the peoples the old tables made.)
@@ -353,8 +359,20 @@ say(`the tab open, by touch, to words on the screen: ${Date.now() - opening} ms`
 await shot("years-top");
 const index = await ask<{ now: number; years: number[]; masks: number[] }>("annals.index"),
   shownFirst = await onScreen();
-// (Half a phone's height, and the newest year may be a full one: two, and more as the eye goes down.)
-check(shownFirst.length >= 2, `only ${shownFirst.length} years on the screen`);
+// (Half a phone's height, and the newest year may be a full one: two, and more as the eye goes down. Or one that runs past the
+// foot of all the page shows: since E1 and N1 a year tells what its woods, rains and ground did too, and vale 471's year 29
+// runs to some sixteen lines, 248 px of the 333 under the bar.)
+const filled = await k<boolean>(`(() => {
+  const w = document.querySelector(".page-window")?.getBoundingClientRect();
+  if (!w) return false;
+  const foot = Math.min(w.bottom, innerHeight),
+    rows = [...document.querySelectorAll(".years-row")].map((r) => r.getBoundingClientRect()).filter((r) => r.height > 0 && r.top < foot);
+  return rows.length > 0 && rows[rows.length - 1].bottom >= foot - 1;
+})()`);
+check(
+  shownFirst.length >= 2 || (shownFirst.length === 1 && filled),
+  `only ${shownFirst.length} years on the screen (${shownFirst.map((r) => `${r.year}: ${Math.round(r.h)} px`).join(", ")}), and the screen not full of it`,
+);
 for (const r of shownFirst) readWell(r.text, `the year ${r.year} on the screen`);
 const t1 = Date.now();
 await ask("annals.read", { years: index.years.slice(0, 24) });
@@ -611,7 +629,8 @@ if (
     return ok;
   })
 ) {
-  await press(".ran-read");
+  // (Read them, not 🗓️ Told before it, which wears .ran-read too since 019b7dd4 and opens the years told as one.)
+  await press(".ran-read:not(.ran-told)");
   await until("the years from the note", async () => (await onScreen()).length > 0, slow(9000));
   const from = await onScreen();
   say(
@@ -629,7 +648,8 @@ await loadSave(pack(noOne, "alien"));
 const h0 = JSON.stringify(await ask<unknown>("hashes"));
 await k(`globalThis.causalis.open("world:chronicle#years")`);
 await until("the barren world's years", async () =>
-  /Nothing has happened|have something told|Nothing yet/.test(
+  // ("1 of 5 years has something told": its ground's own eruption in year 0 since N1.)
+  /Nothing has happened|ha(ve|s) something told|Nothing yet/.test(
     await k<string>(`document.querySelector(".years-says")?.textContent ?? ""`),
   ),
 );

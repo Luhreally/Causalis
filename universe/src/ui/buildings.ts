@@ -112,9 +112,11 @@ export function houseSolids(p: House): Solid[] {
     len = look.length * 1.3,
     wid = look.width * 1.3,
     // (Its plot a little wider than it stands, so a small picture is the house, not its ground.)
-    plot = (p.house.form === "court" ? len * 1.25 : Math.max(len, wid)) * 1.35 + 0.2,
+    plot = (p.house.form === "court" && !look.tent ? len * 1.25 : Math.max(len, wid)) * 1.35 + 0.2,
     out: Solid[] = [box(0, -0.03, 0, plot, 0.06, plot, lifeTint(GROUND, p.lifeLook))];
-  if (p.house.form === "court") {
+  // (A tent is pitched alone, whatever form its land's houses take: a tent of a land that builds round courts was drawn as four
+  // low skins round a square, its picture at 64 px inked 815 pixels where a home's least is 819, gate 115.)
+  if (p.house.form === "court" && !look.tent) {
     // (Four wings round an open square, its door on the front.)
     const s = len * 1.25,
       t = wid * 0.42;

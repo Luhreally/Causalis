@@ -419,7 +419,9 @@ await until(
   async () =>
     ((await pageOpen()) ?? "").startsWith("world:ledger") &&
     (await words()).includes("The ten richest, a head") &&
-    (await words()).includes("Tools never wear out"),
+    // (Its account says what a land keeps: since 9b41173a a land keeps a few years of what it uses and no more; "Tools never wear out"
+    // was the account while stores piled up for centuries.)
+    (await words()).includes("A land keeps a few years of what it uses"),
 );
 check(await fits(), "the ranking is wider than the screen");
 await shot("ranking");

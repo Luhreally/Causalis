@@ -150,6 +150,10 @@ let cell = -1;
     },
     slow(30000),
   );
+  // (The sky greys by degrees as the shower comes on, over most of a second of the viewer's own time, 1927a590: it is read
+  // once it has, or after five seconds.)
+  for (let end = Date.now() + slow(5000); Date.now() < end; await page.waitForTimeout(250))
+    if ((await weather())?.sky === "grey") break;
   const w = await weather();
   say(`the god's rain sent: ${tell(w)}; by the date “${(await mark())?.text ?? ""}”`);
   check(

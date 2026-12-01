@@ -4,8 +4,8 @@
 // neighbour's crop. Each crop fits the warmth, rain and days it was bred under, and moves toward the land it is sown on; every
 // five years a land looks at the crops of the lands it meets (beside it, and across the sea where its ships trade) and takes up
 // one that would give a tenth more than its own. What a land's crop gives, against what its fields always gave, is its fields'
-// yield in the year's food (population/systems.ts foodMonth): exactly 1 on a land sowing its own best plant, tamed, where it was
-// bred. A land that knew sowing before the chronicle is reckoned to have tamed its own long since.
+// yield in the year's food (population/systems.ts foodMonth): exactly 1 on a land sowing its own best wild plant
+// where it grew, as the first farmers did (rules/crops.ts cropGives), more as it is tamed. A land that knew sowing before the chronicle is reckoned to have tamed its own long since.
 //
 // One small row a land; a fifth of the lands step each year, five years at once (cell + year). No draw.
 import {

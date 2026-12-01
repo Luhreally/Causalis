@@ -166,7 +166,8 @@ await k(`globalThis.causalis.client.setSpeed(0)`);
 const t0 = await k<number>(`globalThis.causalis.client.status?.t ?? 0`);
 
 // The greatest town digging its own ore (copper, tin or iron), with a smithy standing and smiths of
-// its own.
+// its own, whose smiths forged a metal this year. (A town may dig and smelt its ore and still head its year's tools with
+// stone, its metal gone to market: first light's Nackar at 300 on the rules of named-once, 2026-11-27.)
 const towns = await ask<{ ref: string; name: string }[]>("towns.map", {});
 const standing = (c: Civic) => c.kind === "smithy" && (c.end + 1) * YEAR <= t0 && c.fell === null;
 let town: Plan | null = null;
@@ -176,7 +177,9 @@ for (const c of towns.slice(0, 160)) {
     plan.works?.mine?.what === "ore" &&
     plan.stuff?.ore &&
     plan.town?.civics.some(standing) &&
-    plan.people.some((p) => p.trade?.kind === "smith")
+    plan.people.some((p) => p.trade?.kind === "smith") &&
+    !!plan.metal &&
+    plan.metal !== "stone"
   ) {
     town = plan;
     break;

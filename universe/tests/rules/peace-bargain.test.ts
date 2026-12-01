@@ -76,7 +76,20 @@ test("a ruler's demand is met where the bargain would give at least as much", ()
   assert.equal(answerOf("take-land", 1, 1, false, true), null);
   assert.equal(answerOf("take-land", -1, 1, false, true), "not-beaten");
   assert.equal(answerOf("take-tribute", 2, 1, false, true, { hold: [1, 1] }), null);
-  assert.equal(answerOf("take-tribute", 2, 1, false, true, { hold: [0.02, 1] }), "not-beaten");
+  // (Beaten, but held too weakly to be made to pay: said so, not that they are unbeaten.)
+  assert.equal(answerOf("take-tribute", 2, 1, false, true, { hold: [0.02, 1] }), "cannot-hold");
+  assert.equal(answerOf("take-tribute", -2, 1, false, true, { hold: [1, 1] }), "not-beaten");
+  // (The bargain the gate met: three battles of three, a chance of 0.73, a hold of 0.12, a year of the war costing 0.035 of
+  // the winner's people and 0.044 of the loser's: no tribute it could hold, and the land is given.)
+  const met = {
+    chance: 0.73,
+    hold: [0.12, 0.2] as [number, number],
+    yearly: [0.035, 0.044] as [number, number],
+    stakes: [0.028, 0.046] as [number, number],
+  };
+  assert.equal(answerOf("take-tribute", 3, 2, false, false, met), "cannot-hold");
+  assert.equal(answerOf("take-land", 3, 2, false, false, met), null);
+  assert.equal(answerOf("take-tribute", 3, 2, false, false, { ...met, hold: [1, 0.2] }), null);
   assert.equal(answerOf("take-knee", 3, 6, false, true, { standing: [0.6, 0.2] }), null);
   assert.equal(answerOf("take-knee", 3, 6, false, true, { standing: [0.6, 0.95] }), "not-knee");
   assert.equal(answerOf("take-knee", 3, 6, false, false, { standing: [0.6, 0.2] }), "cannot-bind");

@@ -20,7 +20,7 @@ import {
 } from "../../src/host/place.ts";
 import { billRows, placeFrame, storeTakes, workSheet } from "../../src/host/placeplan.ts";
 import { inspectLot } from "../../src/host/placeinspect.ts";
-import { PLACE_UNIVERSE, placeWorld } from "./worlds.ts";
+import { PLACE_UNIVERSE, noTown, placeWorld, townWhere } from "./worlds.ts";
 
 const base = (): World => placeWorld(150);
 const copy = (w: World): World => {
@@ -54,10 +54,16 @@ const watch = (w: World, town: string, hours: number, made: number[] | null = nu
   }
 };
 
-test("a bill of none stops a making; a bill wanting more takes its makers' hands; kept in the save", () => {
+test("a bill of none stops a making; a bill wanting more takes its makers' hands; kept in the save", (t) => {
+  // (The town of about nine hundred whose crafters make something, not the one nearest nine hundred: a town's makers make
+  // what its land's market knows how to, and a land that knows no making has crafters with nothing to make. On the
+  // release's rules first light's nearest, town:0:126 of 907, has 49 crafters and a land whose market knows no recipe.)
   const w = copy(base()),
-    s = near(w, 900),
-    place = enterPlace(w, s.ref)!;
+    s =
+      townWhere(w, (pl) => placeMakings(pl).some((x) => x.makers > 0), { near: 900 }) ??
+      noTown(t, "whose crafters make anything");
+  if (!s) return;
+  const place = enterPlace(w, s.ref)!;
   watch(w, s.ref, 2);
   const mk = placeMakings(place).filter((x) => x.makers > 0);
   assert.ok(mk.length, "the town has makers");

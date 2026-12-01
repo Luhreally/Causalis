@@ -295,7 +295,16 @@ test("only entered towns are kept, and no more than the cap: the least lately en
   // save, measured on first light at 150 with four towns of 7,299 people kept and watched ten days: places add 123 bytes a
   // person to the save's text and 40 gzipped, ties 21 and 28 of those; the cap's 12,000 people would add 1.5 MB to the
   // save's text and 0.5 MB gzipped, against a whole save of 10.8 MB (3.4 gzipped) there and the release's 48 MB limit.)
-  assert.ok(store.bytes() < 1_500_000, `${store.bytes()} bytes`);
+  // (Held to a person's share, at the most what the cap's people take: the million and a half was first light's first
+  // towns', four of 7,170 people at 207.7 bytes a person held, households and all (1,489,294). On the release's
+  // population rules (pop-fix, 10d336ac) its first towns are of some four thousand, two of them kept under the cap, 8,335
+  // people at 207.5 bytes (1,729,137): the same a person, more people. What bounds it is the cap and what a person takes,
+  // 2.6 MB at the cap's 12,000.)
+  const held = store.places.reduce((n, p) => n + p.people.n, 0);
+  assert.ok(
+    store.bytes() < held * 215 && store.bytes() < PEOPLE_MOST * 215,
+    `${store.bytes()} bytes for ${held} people: ${store.places.map((p) => `${p.people.n} of ${p.people.id.length} held, ${p.houses.n} households`).join("; ")}`,
+  );
 });
 
 test("a place's people and lots have pages that say what they hold and why they do what they do", () => {

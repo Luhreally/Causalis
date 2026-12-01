@@ -105,9 +105,10 @@ if (mode === "second") {
   }
   go(w, ref, 6);
   // (And on, three hours at a time, until something waits in it to be lived: what the save is to hold. A small town's
-  // month brings it a few lives to live, at days drawn across the month, and some months none: to its next month's turn at
-  // the most. The same in every mode, so that the whole and the two halves go the same hours.)
-  for (let h = 6; h < 40 * 24 && !placeDue(placesOf(w)!.get(ref)!).length; h += 3) go(w, ref, 3);
+  // month brings it a few lives to live, at days drawn across the month, and some months none: to its third month's turn at
+  // the most. The same in every mode, so that the whole and the two halves go the same hours. On pop-fix's rules, dc6dce93,
+  // first light's town:0:657 at 150, of 348, lived none of its next month and two of the one after: a coming and a leaving.)
+  for (let h = 6; h < 100 * 24 && !placeDue(placesOf(w)!.get(ref)!).length; h += 3) go(w, ref, 3);
   if (mode === "first") {
     writeFileSync(b!, gzipSync(JSON.stringify(saveWorld(w, "r", { universe: "earth" }))));
     // (What waits for it to live, kept in the save: so many, of which kinds.)

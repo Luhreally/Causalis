@@ -428,7 +428,9 @@ test("the hand is told who was what when it is laid, and keeps it: a save loaded
 });
 
 test("the head of a house of lending: what they do is read from its books, and lived they lend, turn away, call in and forgive, on their life alone", () => {
-  const w7 = peopledWorld("kestrel", 400, { start: "spread" }),
+  // (At 450 since pop-fix's rules, dc6dce93: kestrel's first house of lending rose in 424, where it rose in 394, and none
+  // stood at 400; nine stand at 450.)
+  const w7 = peopledWorld("kestrel", 450, { start: "spread" }),
     credit = creditOf(w7)!,
     house = credit.standing()[0]!;
   assert.ok(house, "a house of lending stands");

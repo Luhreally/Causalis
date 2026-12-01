@@ -782,7 +782,12 @@ function tiesOf(
     friends = ties.filter((t) => t.opinion >= FRIEND_AT).length,
     rivals = ties.filter((t) => t.opinion <= RIVAL_AT).length,
     bodies = new Map<number, ReturnType<typeof peopleBody>>(),
-    signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
+    // (Whole numbers, as every other page tells them: an opinion's reasons fade by the day, and a rival was told at
+    // −42.71234266615753.)
+    signed = (x: number) => {
+      const n = Math.round(x);
+      return `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n)}`;
+    };
   const why = (j: number): string => {
     const o = placeOpinion(place, i, j),
       parts = o.reasons.slice(0, 3).map((x) => {

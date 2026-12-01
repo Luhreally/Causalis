@@ -27,6 +27,7 @@ import {
   hardLight,
   lightGrowth,
   ozoneColumn,
+  RIVER_WATERS,
   lockedLight,
   rockGrowth,
   seasonOf,
@@ -363,7 +364,12 @@ function land(w: HomeWorld, cell: number, areaKm2: number, biome: number, heat =
     wild = Math.sqrt(season),
     // What its warmth, rain, seasons, light and rock grow, and how that stands (rules/biomes.ts).
     cover = coverAt(w, cell, heat),
-    use = landUseOf(cover, w.climate.temperature[cell]! + heat, skyOf(w).grows),
+    use = landUseOf(
+      cover,
+      w.climate.temperature[cell]! + heat,
+      skyOf(w).grows,
+      river ? RIVER_WATERS : 0,
+    ),
     // A river greens a dry valley and waters its fields: the drier the land, the more (as a desert's, a steppe's).
     wet = river ? 1.3 + 1.2 * Math.max(0, Math.min(1, (0.7 - cover.moist) / 0.4)) : 1;
   return {

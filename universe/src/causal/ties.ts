@@ -68,7 +68,9 @@ registerEventWords(OCCUPATION_EVENTS.insurgency.type, (_, e) => {
     ? `A land ${a} took from ${b} rose against it, its people fighting from their own ground, ${year(e.t)}`
     : kind === "crushed"
       ? `${cap(a)} put down those who fought it in a land it took from ${b}, ${year(e.t)}`
-      : `A land ${a} took from ${b} threw it off and went its own way, ${year(e.t)}`;
+      : kind === "back"
+        ? `A land ${a} took from ${b} threw it off and went back to ${b}, ${year(e.t)}`
+        : `A land ${a} took from ${b} threw it off and went its own way, ${year(e.t)}`;
 });
 
 registerEventWords(TIE_EVENTS.answered.type, (_, e) => {

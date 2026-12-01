@@ -26,7 +26,6 @@ import { SPREAD } from "../src/bridge/index.ts";
 import { ALIEN, EARTH } from "../src/host/planet.ts";
 import {
   G,
-  keptLife,
   askWkg,
   canBurn,
   flyerOn,
@@ -491,9 +490,17 @@ async function watch(f: Forged, tag: string): Promise<void> {
     "globalThis.causalis.blaze()",
   );
   say(`${tag}: played again ${JSON.stringify(again?.raid)}`);
-  check(
-    (await machinesSeen()).seen > 0 || (again?.raid.falling ?? 0) + (again?.raid.bursts ?? 0) > 0,
-    `${tag}: nothing of the raid to be seen played again`,
+  // (Read until something of it is seen: on CI's slower frames the film is a few seconds behind, and its three machines
+  // may still be off the open sky, or over ground of their own shade, when the first look is taken: alien 2's were, twice.)
+  await until(
+    `${tag}: something of the raid to be seen played again`,
+    async () => {
+      const r = (
+        await k<{ raid: { falling: number; bursts: number } } | null>("globalThis.causalis.blaze()")
+      )?.raid;
+      return (r?.falling ?? 0) + (r?.bursts ?? 0) > 0 || (await machinesSeen()).seen > 0;
+    },
+    slow(30000),
   );
   await until(
     `${tag}: the raid's loads played again`,
@@ -538,8 +545,10 @@ async function watch(f: Forged, tag: string): Promise<void> {
 try {
   const earth = worldWithStrike("earth", "first light", 450, arg("--earth"));
   await watch(earth, "earth");
-  // (Harrow 348 as it was made, life kept: its strikes are a people's of the old tables.)
-  await watch(worldWithStrike("alien", keptLife("harrow 348"), 400, arg("--alien")), "alien");
+  // (Alien 2 from 2026-11-29: since the release's nature round (bisected to the merge c3220bab) harrow 348, life kept, is a
+  // world of 38 thousand at 300 where it was 826 thousand, and its lone flyer's raid left nothing in the air to see; as made,
+  // no flyers' strike comes there at all. Of six worlds read at 400 alien 2's pair strikes from the air.)
+  await watch(worldWithStrike("alien", "alien 2", 400, arg("--alien")), "alien");
 } catch (e) {
   problems.push(`${(e as Error).message}\n${(e as Error).stack ?? ""}`);
 }

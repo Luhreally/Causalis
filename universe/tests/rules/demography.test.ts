@@ -15,9 +15,11 @@ import {
   lifeHistoryOf,
   longerLived,
   matchChanceOf,
+  matedAmong,
   matedShare,
   pairingOf,
   sexesMustDiffer,
+  youngBySex,
   youngLost,
 } from "../../src/rules/index.ts";
 
@@ -83,4 +85,48 @@ test("a match as often as a house has children to give, by the alliance's worth;
   assert.ok(matchChanceOf(2.9, 30, 0.6, 0.4, 6) < some);
   assert.equal(sexesMustDiffer(true, true), true);
   assert.equal(sexesMustDiffer(false, true), false);
+});
+
+test("the apes' table's deaths of the young are shared between the sexes; a table made for its bearers keeps theirs", () => {
+  const by = youngBySex(HUMANLIKE),
+    g = HUMANLIKE.girls!;
+  assert.ok(
+    Math.abs(g * by.bear + (1 - g) * by.sire - 1) < 1e-12,
+    "their mean by the sexes' shares at birth is the table's",
+  );
+  assert.ok(
+    Math.abs(by.sire / by.bear - HUMANLIKE.boyRisk!) < 1e-12,
+    "the sires' young die boyRisk times the bearers'",
+  );
+  const made = lifeHistoryOf(CLADES.find((c) => c.id === "ape")!.body, 1.2, 1);
+  if (made !== HUMANLIKE) assert.deepEqual(youngBySex(made), { bear: 1, sire: made.boyRisk ?? 1 });
+  assert.deepEqual(youngBySex({ ...HUMANLIKE, boyRisk: 1 }), { bear: 1, sire: 1 });
+});
+
+test("births wait on a mate as the sexes stand among a land and those in reach: noise around the balance cuts none", () => {
+  // (Three lands at 0.95, 1.05 and 1.0 sires to a bearer around a balance of 1: read alone, the first bears a twentieth the fewer.)
+  assert.ok(matedShare("life", 950, 1000, 1) < 0.96);
+  assert.equal(
+    matedAmong(
+      "life",
+      [
+        [950, 1000],
+        [1050, 1000],
+        [1000, 1000],
+      ],
+      1,
+    ),
+    1,
+  );
+  // (A war's dead over all of them, a fifth of the sires: the births it cuts, the same as read alone.)
+  const war = matedAmong(
+    "life",
+    [
+      [800, 1000],
+      [790, 1000],
+      [810, 1000],
+    ],
+    1,
+  );
+  assert.ok(Math.abs(war - matedShare("life", 2400, 3000, 1)) < 1e-12 && war < 0.85);
 });

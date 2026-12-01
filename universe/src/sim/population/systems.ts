@@ -150,6 +150,7 @@ import {
   HEREDITY,
   coldFelt,
   girlsOf,
+  youngBySex,
   heightsToll,
   landPressure,
   statureAsked,
@@ -158,7 +159,7 @@ import {
   heightsLost,
   heightsTollOf,
   longerLived,
-  matedShare,
+  matedAmong,
   MONSOON,
   monsoonOf,
   clockSlips,
@@ -167,7 +168,7 @@ import {
 import { homePlanet } from "../planet/store.ts";
 import { lightSteps, starSitesOf } from "../space/stars.ts";
 import { lateOf, remakeKey } from "../space/late-store.ts";
-import { frontierFields, frontierRain, frontierSky } from "../frontier/hooks.ts";
+import { frontierRain, frontierReader, frontierSky } from "../frontier/hooks.ts";
 import { writtenCut } from "../frontier/written.ts";
 import { engineeredKept, engineeredOf } from "../frontier/engineered.ts";
 import { siteRegion } from "../space/ground.ts";
@@ -218,6 +219,22 @@ const RAIN = defineStream("pop.rain");
 const MOVES = defineStream("pop.moves");
 const KNOW = defineStream("pop.knowledge");
 const SITES = defineStream("pop.sites");
+
+/**
+ * The share of the way to its work's shares (occupationTargets) a land's grown go in a year, a tenth of them at most: a trade is
+ * learned over years, and of those a better wage elsewhere calls most stay at their own while it is new, the young coming to
+ * work going where it calls. Gone the whole way each year, a land's hands went back and forth: the fields' wage falls fivefold
+ * as a fifth more work them, so the year after, the shares said the other way, and first light's farmers swung by a tenth of
+ * its grown every year in 364 of its 524 lands of a thousand grown at 1,300. A quarter, and one swings.
+ */
+export const WORK_TAKEN_UP = 0.25;
+/**
+ * The share of the way a land's grown go this year: all of it (a tenth of them at most) where it went hungry, below seven-tenths of
+ * its food (FAMINE) in a month of the year past. Hunger is not weighed over years: the hungry go to the fields as they are needed.
+ */
+export function workShift(p: Province): number {
+  return p.leanest < FAMINE ? 1 : WORK_TAKEN_UP;
+}
 
 /** A village holds about this many people before another is founded. */
 export const VILLAGE_SIZE = 250;
@@ -513,7 +530,7 @@ export function farmingShare(ctx: PopulationContext, p: Province): number {
       heatYield(ctx, p.cell) *
       darkFields(ctx.world, p.cell) *
       // (Its crop, as tame and as fitted to it as it is; the world's veil, and its own ash and flood: exactly 1 on a land
-      // sowing its own, tamed, under a clear sky, its river in its banks.)
+      // sowing its own wild plant, under a clear sky, its river in its banks; its crop tamed, more.)
       cropsGive(ctx.world, p.cell) *
       // (Its gardens' fruit by its carriers' numbers: ecology.ts carriedFields. Exactly 1 where they stand as they did.)
       carriedFields(ctx, p.cell) *
@@ -714,9 +731,11 @@ export function foodMonth(ctx: PopulationContext, t: SimTime): void {
     offworldFrom = isProvinceWorld(ctx.generated) ? ctx.generated.offworld.base : Infinity;
   // (The month's work on what towns were asked to raise, H1: here, as an old save's agenda holds no new system.)
   asksMonth(ctx, t);
-  const rows = foodRows(world);
+  const rows = foodRows(world),
+    // (The Frontier over each land's fields: the home world's lands' read once, frontier/hooks.ts frontierReader.)
+    frontier = frontierReader(ctx);
   for (const p of ctx.provinces.all())
-    foodLand(ctx, p, t, month, markets, acts, asks, mixed, offworldFrom, rows);
+    foodLand(ctx, p, t, month, markets, acts, asks, mixed, offworldFrom, rows, frontier.fields);
 }
 
 /**
@@ -782,6 +801,7 @@ function foodLand(
   mixed: ReturnType<typeof mixOf>,
   offworldFrom: number,
   rows: FoodRows | null,
+  fieldsUnder: (cell: number) => number,
 ): void {
   const { world } = ctx,
     // (A mixed land's mouths against its first people's: read once for the month, for its work and its eating.)
@@ -822,14 +842,14 @@ function foodLand(
       // (Under the soot of a great fire, W5: exactly 1 under a clear sky.)
       darkFields(world, p.cell) *
       // (Its crop, as tame and as fitted to it as it is; the world's veil, and its own ash and flood: exactly 1 on a land
-      // sowing its own, tamed, under a clear sky, its river in its banks.)
+      // sowing its own wild plant, under a clear sky, its river in its banks; its crop tamed, more.)
       cropsGive(world, p.cell) *
       carriedFields(ctx, p.cell) *
       pestsLeft(world, p.cell) *
       veilYield(ctx, p.cell) *
       floodYield(world, p.cell) *
       // (And a great stone's dust, a burst's light: frontier/hooks.ts, exactly 1 under a clear sky.)
-      frontierFields(world, p.cell) *
+      fieldsUnder(p.cell) *
       (p.cell >= offworldFrom ? openFields(ctx, p.cell) : 1) *
       // (And what its holders have put into them, as far as it is safe and theirs: society/holding.ts. Exactly 1 where none is kept.)
       (1 +
@@ -871,64 +891,59 @@ function foodLand(
           PRODUCTIVITY[OCC.farmer]! * tools * gathers,
         )
       : 0;
-  // Yearly food in person-years is this month's food in person-months.
-  const harvest: [number, number][] = [
-    [
-      G.wild,
+  // Yearly food in person-years is this month's food in person-months. (Each food by itself: a list of pairs made and read through
+  // the iterator each land each month was the most of any land's month's making.)
+  const wildFood =
       saturate(
         // (Less what they have set aside from their own taking: rules/lessons.ts kept-wild. As before where none is.)
         asideWild > 0 ? c.forage * (1 - asideWild) : c.forage,
         p.occupation(OCC.forager),
         PRODUCTIVITY[OCC.forager]! * gathers,
       ) *
-        rain *
-        wilds *
-        alive.wild *
-        waterYield(alive) *
-        // (And as the reach of sea its boats go out on stands, fished by all on it: sim/ecology/seas.ts. Exactly 1 where untouched.)
-        seaYield(ctx, p.cell) *
-        // (And young woods' browse: sim/ecology/stands.ts. Exactly 1 where its woods are untouched.)
-        standGame(world, p.cell, ecologyOf(world).get(p.cell)?.forest ?? 1) *
-        partners.wild,
-    ],
-    [
-      G.grain,
-      p.knowsCultivation
-        ? saturate(
-            // (Less the ground they keep as woods: rules/lessons.ts kept-woods. As before where none is.)
-            asideWoods > 0 ? c.farm * (1 - asideWoods) : c.farm,
-            p.occupation(OCC.farmer),
-            // (The plough, the share and the mill let each farmer work more ground: rules/tillage.ts.)
-            PRODUCTIVITY[OCC.farmer]! * tools * gathers * till.work,
-          ) *
-            rain *
-            fields *
-            alive.soil *
-            (1 - grainLost(alive)) *
-            pensLeft(ctx, flocksLost) +
-          vats
-        : 0,
-    ],
-    [
-      G.meat,
+      rain *
+      wilds *
+      alive.wild *
+      waterYield(alive) *
+      // (And as the reach of sea its boats go out on stands, fished by all on it: sim/ecology/seas.ts. Exactly 1 where untouched.)
+      seaYield(ctx, p.cell) *
+      // (And young woods' browse: sim/ecology/stands.ts. Exactly 1 where its woods are untouched.)
+      standGame(world, p.cell, ecologyOf(world).get(p.cell)?.forest ?? 1) *
+      partners.wild,
+    grainFood = p.knowsCultivation
+      ? saturate(
+          // (Less the ground they keep as woods: rules/lessons.ts kept-woods. As before where none is.)
+          asideWoods > 0 ? c.farm * (1 - asideWoods) : c.farm,
+          p.occupation(OCC.farmer),
+          // (The plough, the share and the mill let each farmer work more ground: rules/tillage.ts.)
+          PRODUCTIVITY[OCC.farmer]! * tools * gathers * till.work,
+        ) *
+          rain *
+          fields *
+          alive.soil *
+          (1 - grainLost(alive)) *
+          pensLeft(ctx, flocksLost) +
+        vats
+      : 0,
+    meatFood =
       saturate(c.pasture, p.occupation(OCC.herder), PRODUCTIVITY[OCC.herder]! * tools * gathers) *
-        (0.5 + 0.5 * rain) *
-        flocks *
-        // (More where its herders drive them to a neighbour's pasture for its season: sim/ecology/droving.ts. 1 where they stay.)
-        droveGain(world, p.cell) *
-        // (Less what the land's hunters take of the flocks, and what war and a known beast have.)
-        (1 - FLOCK_LOSS * alive.hunters) *
-        (1 - flocksLost) *
-        partners.flocks,
-    ],
-  ];
-  // (Each food's harvest, and below what spoils of it, drawn of one question by the good.)
-  const harvestDraw = world.rng.reals(BIRTHS, key, t, HARVEST);
-  for (const [g, x] of harvest) m.move("made", g, roundKeyed(x * gift, harvestDraw(g)));
+      (0.5 + 0.5 * rain) *
+      flocks *
+      // (More where its herders drive them to a neighbour's pasture for its season: sim/ecology/droving.ts. 1 where they stay.)
+      droveGain(world, p.cell) *
+      // (Less what the land's hunters take of the flocks, and what war and a known beast have.)
+      (1 - FLOCK_LOSS * alive.hunters) *
+      (1 - flocksLost) *
+      partners.flocks;
+  // (Each food's harvest, and below what spoils of it, drawn of one question by the good: `real` with the good last is `reals`'s
+  // draw of it, kernel/rng.ts.)
+  const rng = world.rng;
+  m.move("made", G.wild, roundKeyed(wildFood * gift, rng.real(BIRTHS, key, t, HARVEST, G.wild)));
+  m.move("made", G.grain, roundKeyed(grainFood * gift, rng.real(BIRTHS, key, t, HARVEST, G.grain)));
+  m.move("made", G.meat, roundKeyed(meatFood * gift, rng.real(BIRTHS, key, t, HARVEST, G.meat)));
   // (Those at work on what its towns were asked to raise eat of it first: H1.)
   if (asks.open.length) asks.feed(p.cell, m);
-  const spoilDraw = world.rng.reals(BIRTHS, key, t, SPOIL);
-  for (const g of FOODS)
+  for (let f = 0; f < FOODS.length; f++) {
+    const g = FOODS[f]!;
     m.move(
       "spoiled",
       g,
@@ -936,20 +951,23 @@ function foodLand(
         m.stock[g]!,
         roundKeyed(
           m.stock[g]! * GOODS[g]!.spoil * (1 - 0.5 * pots) * (1 - keeping) * (1 - keptByLand),
-          spoilDraw(g),
+          rng.real(BIRTHS, key, t, SPOIL, g),
         ),
       ),
     );
+  }
   // (A blight laid past the strength of old is in the granaries too: acts.ts ACT_REACH. Nothing under any other.)
   const rot = blightRot(act);
   if (rot > 0)
-    for (const g of FOODS) m.move("spoiled", g, Math.floor(Math.max(0, m.stock[g]!) * rot));
+    for (let f = 0; f < FOODS.length; f++)
+      m.move("spoiled", FOODS[f]!, Math.floor(Math.max(0, m.stock[FOODS[f]!]!) * rot));
   // What they eat: their people by the appetite of their body (an upright ape's, one unit a month).
   const need = Math.round(mixed ? mouths(p, ctx.life) * mixA : mouths(p, ctx.life));
   let eaten = 0;
-  for (const g of FOODS) eaten += m.take("used", g, need - eaten);
+  for (let f = 0; f < FOODS.length; f++) eaten += m.take("used", FOODS[f]!, need - eaten);
   let over = m.food(FOODS) - need * (12 + 12 * pots + stored);
-  for (const g of FOODS) if (over > 0) over -= m.take("spoiled", g, Math.ceil(over));
+  for (let f = 0; f < FOODS.length; f++)
+    if (over > 0) over -= m.take("spoiled", FOODS[f]!, Math.ceil(over));
   const fed = need > 0 ? eaten / need : 1,
     // (Rain under the least a year brings of itself, which only the god's hand lays: the wells fail as the drought's
     // years go on, and bread carried in is not water. Thirst is counted as hunger is.)
@@ -1006,16 +1024,32 @@ function foodLand(
  * another body of the home system is under the home star; a ship's or a colony's among
  * the stars, under the star it sailed for, and in the dark where that star has ended. The
  * home world's own lands are sheltered by its air and as much as its field keeps off
- * (planet/motion.ts homeSky: Earth's keeps nearly all).
+ * (planet/motion.ts homeSky: Earth's keeps nearly all), and a people of the water's by the sea over them besides: some ten
+ * metres of it keep off as much of a star's hard light and particles as a whole sky of air, and they live under more. (Until
+ * 2026-11-30 they were read as standing under the open sky: harrow 348's deaths 1.03 times as pressing for its sky's dose, and
+ * 1.05 for its star's storms, years 1 to 20.)
  */
 function underStar(ctx: PopulationContext, cell: number): number {
   const site = offworldSite(ctx.generated, cell);
-  if (!site) return homeSky(ctx.world);
+  if (!site) return ctx.medium === "water" ? 1 : homeSky(ctx.world);
   const star =
     site.body >= 0 ? (ctx.generated.star.ref as Ref) : starSitesOf(ctx.world)?.get(cell)?.star;
   if (!star) return 1;
   // (Halls whose star has ended live on what their own works give, in the dark and the cold.)
   return starHazard(ctx.world, star).factor * (starEnded(ctx.world, star) ? STAR_DARK : 1);
+}
+/** underStar for every land of a month's births and deaths: a land of the home world's, the same for all of them, read once. */
+function underStarReader(ctx: PopulationContext): (cell: number) => number {
+  let home = 0,
+    read = false;
+  return (cell) => {
+    if (offworldSite(ctx.generated, cell)) return underStar(ctx, cell);
+    if (!read) {
+      home = underStar(ctx, cell);
+      read = true;
+    }
+    return home;
+  };
 }
 /** How much likelier death is in halls whose star has ended. */
 const STAR_DARK = 3;
@@ -1183,9 +1217,21 @@ function vitalMonthRead(ctx: PopulationContext, t: SimTime): void {
     // (Read once a month: the sicknesses settled among each land's young, health/health.ts endemicOf.)
     health = healthOf(world),
     boyRisk = life.boyRisk ?? 1,
+    // (Each sex's young's share of the table's deaths of the young: rules/species.ts youngBySex.)
+    bySex = youngBySex(life),
     lore = loreOf(world),
     // (A world of more than one people: sim/population/mix.ts. Null on any other, and nothing below reads it.)
-    mixed = mixOf(world);
+    mixed = mixOf(world),
+    // (Its star and the Frontier over each land: the home world's lands' read once, frontier/hooks.ts frontierReader.)
+    under = underStarReader(ctx),
+    frontier = frontierReader(ctx),
+    // (Each land's grown sires and bearers, read the first time any is asked this month: before any land's births and deaths.)
+    grown = new Map<number, readonly [number, number] | null>(),
+    grownBefore = (cell: number) => {
+      if (!grown.size)
+        for (const q of ctx.provinces.all()) grown.set(q.cell, q.total() ? grownOf(q, life) : null);
+      return grown.get(cell) ?? null;
+    };
   const markets = marketsOf(world),
     acts = actsOf(world),
     month = periodIndex(t, MONTH),
@@ -1208,11 +1254,7 @@ function vitalMonthRead(ctx: PopulationContext, t: SimTime): void {
     p.vitalShort += 1000 - p.fed;
     p.vitalFed2 += p.fed * p.fed;
     p.vitalPressure += Math.round(
-      1000 *
-        (1 + 2.5 * ((1000 - p.fed) / 1000)) *
-        sickness *
-        underStar(ctx, p.cell) *
-        frontierSky(ctx, p.cell),
+      1000 * (1 + 2.5 * ((1000 - p.fed) / 1000)) * sickness * under(p.cell) * frontier.sky(p.cell),
     );
     const held = !!act || !!handOf(world).over(p.cell);
     if (!held && !yearEnd && !(quarterEnd && p.vitalShort > 0)) continue;
@@ -1293,7 +1335,7 @@ function vitalMonthRead(ctx: PopulationContext, t: SimTime): void {
         (mix ? mix.deaths[b]! : 1) *
         (made ? made.deaths[b]! : 1) *
         // (The young of those who sire die the more as the sexes' bodies differ: rules/species.ts boyRiskOf.)
-        (sex === MALE && life.bands[b]! < life.adulthood ? boyRisk : 1) *
+        (life.bands[b]! < life.adulthood ? (sex === MALE ? bySex.sire : bySex.bear) : 1) *
         (killed > 0 && youngBand(life, b) ? 1 + killed / Math.max(1e-4, life.mortality[b]!) : 1),
       dyingIn = (b: number, sex = FEMALE) =>
         sex === MALE && life.bands[b]! < life.adulthood && boyRisk !== 1
@@ -1305,19 +1347,16 @@ function vitalMonthRead(ctx: PopulationContext, t: SimTime): void {
       windowed = handOf(world).composition(p.cell, year, ctx.life),
       rest = (r: number, o: number) =>
         p.counts.get(r, o) - (windowed ? windowed[r * COLS + o]! : 0);
-    let expected = 0,
-      bearers = 0,
-      sires = 0;
+    let expected = 0;
     for (let b = 0; b < BANDS; b++) {
       if (!(life.fertility[b]! > 0)) continue;
       let women = p.counts.rowSum(row(FEMALE, b));
       if (windowed) for (let o = 0; o < COLS; o++) women -= windowed[row(FEMALE, b) * COLS + o]!;
       expected += women * life.fertility[b]!;
-      bearers += women;
-      sires += p.counts.rowSum(row(MALE, b));
     }
-    // (A land short of grown sires bears the less, as far as its births wait on a mate: rules/demography.ts matedShare.)
-    const mated = matedShare(kin.pairing, sires, bearers, kin.even),
+    // (Births wait on a mate as far as the sexes stand short among this land and those in reach of it, as they stood before the
+    // month's births and deaths: rules/demography.ts matedAmong.)
+    const mated = matedNear(ctx, p.cell, grownBefore),
       births = roundKeyed((expected * fertility * mated) / 12, world.rng.real(BIRTHS, key, t));
     if (births) {
       const [girls, boys] = multinomial(
@@ -1687,14 +1726,8 @@ export function landDemography(
   if (!p) return null;
   const life = ctx.life,
     kin = peopleKin(ctx.generated);
-  let bearers = 0,
-    sires = 0;
-  for (let b = 0; b < BANDS; b++)
-    if (life.fertility[b]! > 0) {
-      bearers += p.counts.rowSum(row(FEMALE, b));
-      sires += p.counts.rowSum(row(MALE, b));
-    }
-  const taken = takenIn(ctx, p, yearOfMoment(ctx.world.now), kin.generation),
+  const [sires, bearers] = grownOf(p, life),
+    taken = takenIn(ctx, p, yearOfMoment(ctx.world.now), kin.generation),
     // (Of what its land asks of a body, what its people have taken to the least.)
     adapted = Math.min(taken.cold, taken.heat, taken.air),
     made = ctx.generated.life.people
@@ -1702,7 +1735,10 @@ export function landDemography(
       : ctx.generated.climate.temperature[cell]!;
   return {
     sires: bearers > 0 ? sires / bearers : 1,
-    mated: matedShare(kin.pairing, sires, bearers, kin.even),
+    mated: matedNear(ctx, cell, (c) => {
+      const q = ctx.provinces.get(c);
+      return q && q.total() ? grownOf(q, life) : null;
+    }),
     adapted,
     heights:
       ctx.medium === "land" ? heightsToll(ctx.generated.tectonics.elevation[cell]!, taken.air) : 1,
@@ -1894,7 +1930,10 @@ export function workYear(ctx: PopulationContext, t: SimTime): void {
       deficit = current.map((c, o) => (o === 0 ? 0 : Math.max(0, desired[o]! - c))),
       totalSurplus = surplus.reduce((a, b) => a + b, 0),
       totalDeficit = deficit.reduce((a, b) => a + b, 0),
-      moving = Math.min(totalSurplus, totalDeficit, Math.ceil(grown * 0.1));
+      moving = Math.min(
+        Math.ceil(workShift(p) * Math.min(totalSurplus, totalDeficit)),
+        Math.ceil(grown * 0.1),
+      );
     if (moving <= 0) continue;
     const d = new CountDeltas(p.counts),
       out = apportion(moving, surplus, (o) => world.rng.u32(WORK, key, t, 1, o)),
@@ -1988,6 +2027,55 @@ type Option = {
 };
 
 /** Migration, yearly: every move is planned from the year's opening state, then made. */
+/**
+ * The lands in reach of a land's people (those they move to, and find their mates in): its neighbours, and for a people of the
+ * water the shelves a reach of barren deep sea away (as far as a people of the land crosses a strait).
+ */
+export function landsInReach(ctx: PopulationContext, cell: number): number[] {
+  const g = ctx.generated,
+    reach: number[] = [];
+  for (let k = g.grid.offsets[cell]!; k < g.grid.offsets[cell + 1]!; k++) {
+    const m = g.grid.neighbours[k]!;
+    if (livableFor(ctx, m)) reach.push(m);
+    else if (ctx.medium === "water")
+      for (let j = g.grid.offsets[m]!; j < g.grid.offsets[m + 1]!; j++) {
+        const far = g.grid.neighbours[j]!;
+        if (far !== cell && !reach.includes(far) && livableFor(ctx, far)) reach.push(far);
+      }
+  }
+  return reach;
+}
+
+/** A land's grown sires and bearers, as [sires, bearers] (the bands its table bears in). */
+function grownOf(p: Province, life: LifeHistory): [number, number] {
+  let sires = 0,
+    bearers = 0;
+  for (let b = 0; b < BANDS; b++)
+    if (life.fertility[b]! > 0) {
+      bearers += p.counts.rowSum(row(FEMALE, b));
+      sires += p.counts.rowSum(row(MALE, b));
+    }
+  return [sires, bearers];
+}
+
+/**
+ * The share of a land's births born as the sexes stand among it and the lands in reach of it (rules/demography.ts matedAmong),
+ * each land read by `grown` (as its counts stood before the month changed any).
+ */
+function matedNear(
+  ctx: PopulationContext,
+  cell: number,
+  grown: (cell: number) => readonly [number, number] | null,
+): number {
+  const kin = peopleKin(ctx.generated),
+    lands: (readonly [number, number])[] = [];
+  for (const c of [cell, ...landsInReach(ctx, cell)]) {
+    const x = grown(c);
+    if (x) lands.push(x);
+  }
+  return matedAmong(kin.pairing, lands, kin.even);
+}
+
 export function migrateYear(ctx: PopulationContext, t: SimTime): void {
   const { world, generated: g, history } = ctx,
     year = yearOfMoment(t),
@@ -2048,20 +2136,14 @@ export function migrateYear(ctx: PopulationContext, t: SimTime): void {
     const driven = pressure >= 0.05;
     // Budding goes only to empty land; those pushed by hunger or crowding go anywhere better.
     const buddingOnly = pushed < 0.05;
-    const perHere = here / eating;
+    // (What their own land feeds them, weighed as every land they might go to is, below: as they were fed in its leanest month
+    // of the year gone. Read by its ground alone, a land five years under the greatest drought, its leanest month bare, fed
+    // its people the better the more of them died, and no one left it: tests/sim/god-teeth.test.ts.)
+    const perHere = (here * (p.leanest / 1000)) / eating;
     const options: Option[] = [];
     // Their neighbours — and, for a people of the water, the shelves a reach of barren
     // deep sea away (as far as a people of the land crosses a strait).
-    const reach: number[] = [];
-    for (let k = g.grid.offsets[p.cell]!; k < g.grid.offsets[p.cell + 1]!; k++) {
-      const m = g.grid.neighbours[k]!;
-      if (livableFor(ctx, m)) reach.push(m);
-      else if (ctx.medium === "water")
-        for (let j = g.grid.offsets[m]!; j < g.grid.offsets[m + 1]!; j++) {
-          const far = g.grid.neighbours[j]!;
-          if (far !== p.cell && !reach.includes(far) && livableFor(ctx, far)) reach.push(far);
-        }
-    }
+    const reach = landsInReach(ctx, p.cell);
     for (const m of reach) {
       // (What a land feeds, as its own people were fed in its leanest month of the year gone: one whose harvests failed feeds
       // a newcomer no better than its own. Read by its ground alone, a land starving under five years of the greatest drought
@@ -2780,10 +2862,17 @@ export function settleYear(ctx: PopulationContext, t: SimTime): void {
       trades = p.occupation(OCC.crafter) + p.occupation(OCC.trader) + p.occupation(OCC.leader),
       villages = ctx.settlements.inProvince(p.cell),
       town = villages.find((v) => v.market),
+      // (Those who work its fields and flocks, and their kin, live by them, in its villages and its town alike as its ground
+      // draws them: its town draws only the rest. Drawn past them, a land's 47 villages stood empty while a million of its
+      // people farmed their fields, every other year: first light at 1,300.)
+      fieldfolk = Math.round(
+        (settled * (p.occupation(OCC.farmer) + p.occupation(OCC.herder))) /
+          Math.max(1, grown - foragers),
+      ),
       // (Its trades and their kin, times what its town draws besides: sim/population/urban.ts; 1 before it is weighed.)
       townsfolk = town
         ? Math.min(
-            settled,
+            settled - fieldfolk,
             Math.round(
               ((settled * trades) / Math.max(1, grown - foragers)) * townDrawOf(world, p.cell),
             ),

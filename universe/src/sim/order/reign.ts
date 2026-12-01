@@ -418,6 +418,11 @@ export function peaceProblem(
         foe,
         "You have not beaten us. We give nothing to one who has won no more than it has lost.",
       );
+    case "cannot-hold":
+      return answers(
+        foe,
+        "You have beaten us in the field, but your hand does not reach our seat: you could never make us pay. Ask for land, or fight on.",
+      );
     case "not-knee":
       return answers(
         foe,

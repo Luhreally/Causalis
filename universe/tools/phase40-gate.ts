@@ -300,26 +300,29 @@ say(`engaged: ${now?.fallen} fallen in the fight; ${now?.figures} figures`);
 await shot("4-engaged");
 // (On past its end: the beaten in flight.)
 await advance((Y + 1) * YEAR + DAY);
+// (Its end as it is seen, read in the same look as the turn: its rout, a holding of the field, is a few seconds on the screen
+// before the clock goes on at a month a second, and the beaten are mustering again some weeks on. On CI 2026-11-30 a second
+// look after the turn's was taken at 0.157 of year 121, past the battle's end, the attacker mustering again.)
+const ends = (w: { attacker: string | null; defender: string | null } | undefined) =>
+  ["holding", "withdrawing", "entering", "besieging"].includes(w?.attacker ?? "") ||
+  ["holding", "routed", "besieged", "returning"].includes(w?.defender ?? "");
+let after: NonNullable<InPlace>["wars"][number] | undefined;
 const turned = await until(
   "history's battle at the year's turn",
   async () => {
     now = await inPlace();
     const w = now?.wars.find((x) => x.ref === war?.ref);
-    return !!w && w.turn === Y + 1;
+    if (w && w.turn === Y + 1) after = w;
+    return !!w && w.turn === Y + 1 && ends(w);
   },
   slow(90000),
 );
 now = await inPlace();
-const after = now?.wars.find((x) => x.ref === war?.ref),
-  armies = await k<{ land: { fallen: number } }>(`globalThis.causalis.armies()`);
+const armies = await k<{ land: { fallen: number } }>(`globalThis.causalis.armies()`);
 say(
   `the turn: ${turned}; the attacker ${after?.attacker}, the defenders ${after?.defender}; ${armies.land.fallen} fallen on the field`,
 );
-check(
-  ["holding", "withdrawing", "entering", "besieging"].includes(after?.attacker ?? "") ||
-    ["holding", "routed", "besieged", "returning"].includes(after?.defender ?? ""),
-  `no battle's end (${JSON.stringify(after)})`,
-);
+check(ends(after), `no battle's end (${JSON.stringify(after)})`);
 check(armies.land.fallen > 0, "no fallen on the field");
 const goneOn = await until(
     "the land's clock going on as it went, the rout over",

@@ -260,7 +260,13 @@ if (kind.wool) {
 const stubble = working(Math.ceil(0.78 * 365) + 4);
 await advance(stubble * DAY + 12 * HOUR);
 f = await flock();
-const field = f && f.stubble >= 0 ? town.fields[f.stubble] : undefined,
+// (The fields as the town drawn now has them: its plan is read again as the year turns, and a town that builds one year in
+// three with three years' hands (TOWN_LEVERS.growEvery, earth-26) may lay its fields anew in that year, so last year's plan
+// names another field by the same number.)
+const fieldsNow =
+    (await k<Plan["fields"] | null>(`globalThis.causalis.planNow()?.fields ?? null`)) ??
+    town.fields,
+  field = f && f.stubble >= 0 ? fieldsNow[f.stubble] : undefined,
   // (Its middle as its day has it; its beasts as drawn — a little off it, should hunters come.)
   middle = f && field ? Math.hypot(f.x - field.x, f.z - field.z) : Infinity,
   onIt = f && field ? Math.hypot(mean(f).x - field.x, mean(f).z - field.z) : Infinity;

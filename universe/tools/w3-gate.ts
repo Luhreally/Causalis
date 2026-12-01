@@ -412,9 +412,20 @@ async function watch(f: Forged, tag: string): Promise<void> {
     whose.includes(during?.raid.by ?? ""),
     `${tag}: said to be ${during?.raid.by}'s, not of ${whose.join(", ")}`,
   );
-  const sky = await seenAt(
-    await k<{ x: number; y: number }[]>("globalThis.causalis.streaksOnScreen()"),
-  );
+  // (Each streak looked for at three heights up its smoke, where it is drawn, drifted on the wind: seen if it can be told from
+  // what is about it at any. One point on its dive's bare line, as before 2026-11-30, fell on the pale sky beside the trail on
+  // harrow 348 at 601, the streak plain in the picture.)
+  const points = await k<{ x: number; y: number; of: number }[]>(
+      "globalThis.causalis.streakPointsOnScreen()",
+    ),
+    streaks = [...new Set(points.map((p) => p.of))],
+    sky = { seen: 0, of: 0 };
+  for (const s of streaks) {
+    const at = await seenAt(points.filter((p) => p.of === s));
+    if (!at.of) continue;
+    sky.of++;
+    if (at.seen > 0) sky.seen++;
+  }
   say(`${tag}: ${sky.seen} of ${sky.of} streaks where the screen shows sky can be told from it`);
   check(
     sky.of > 0 && sky.seen === sky.of,
@@ -496,7 +507,17 @@ async function watch(f: Forged, tag: string): Promise<void> {
     slow(60000),
   );
   await k(`globalThis.causalis.closePage?.()`);
-  await k(`globalThis.causalis.faceSpot(${strike.cell}, 2.1)`);
+  // (Faced at the point of the globe it fell on, as the globe's map of the wars gives it: the land's own number is no point of
+  // the globe's grid. Until 2026-11-30 the gate faced that number, as the globe drew its ways from such numbers.)
+  const way = (
+    await ask<{ wars: { raids?: { event: string; rocket?: { from: number; to: number } }[] }[] }>(
+      "wars.map",
+    )
+  ).wars
+    .flatMap((w) => w.raids ?? [])
+    .find((r) => r.event === strike.event)?.rocket;
+  check(!!way, `${tag}: the rockets' way not on the globe's map of the wars`);
+  await k(`globalThis.causalis.faceSpot(${way?.to ?? 0}, 2.1)`);
   await settle(2500);
   const onGlobe = await seenAt(
     await k<{ x: number; y: number }[]>("globalThis.causalis.globeArcsOnScreen()"),
@@ -512,7 +533,11 @@ async function watch(f: Forged, tag: string): Promise<void> {
 
 try {
   await watch(worldWithStrike("earth", "first light", 450, arg("--earth")), "earth");
-  await watch(worldWithStrike("alien", "harrow 348", 400, arg("--alien")), "alien");
+  // (Harrow 348 at 600 from 2026-11-29: since the release's nature round (the merge c3220bab) it is a world of a few
+  // thousand at 300 and 400 where it was hundreds of thousands, and no rockets fell there at 400 however its pair was given
+  // the means; at 600 they do. Its first rocket reaches 1,959 km, far enough to be seen on the globe, where alien 41's 516
+  // km at 400 was not.)
+  await watch(worldWithStrike("alien", "harrow 348", 600, arg("--alien")), "alien");
 } catch (e) {
   problems.push(`${(e as Error).message}\n${(e as Error).stack ?? ""}`);
 }

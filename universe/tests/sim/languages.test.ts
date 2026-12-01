@@ -17,6 +17,7 @@ import {
   reachSteps,
   seaReach,
   seaSteps,
+  VETERAN_EVENTS,
   warsOf,
 } from "../../src/sim/index.ts";
 import { PRINCIPLES } from "../../src/rules/index.ts";
@@ -162,9 +163,12 @@ test("realms go to war across the sea, with ships to carry the host", () => {
     })
     .filter((d) => d.factors.some((f) => f.name === "ships to carry the host"));
   assert.ok(across.length >= 3, `${across.length} wars across the sea`);
+  // (Its ships cite how its seat came to know the craft: learned, or brought home by its veterans from a war, who teach what
+  // they saw abroad (sim/war/veterans.ts giveLore). On the final pop-fix, 10d336ac, war:0:268 of 145 sailed by veterans' craft.)
   for (const d of across.slice(0, 5)) {
-    const ships = d.factors.find((f) => f.name === "ships to carry the host")!;
-    assert.ok(world.events.get(ships.source!.ref as Ref)?.type.startsWith("lore."));
+    const ships = d.factors.find((f) => f.name === "ships to carry the host")!,
+      type = world.events.get(ships.source!.ref as Ref)?.type ?? "";
+    assert.ok(type.startsWith("lore.") || type === VETERAN_EVENTS.home.type, type);
   }
   // Paved roads, like writing and clerks, let a seat rule further.
   assert.equal(PRINCIPLES.find((p) => p.id === "roads")!.effects.reach, 1);

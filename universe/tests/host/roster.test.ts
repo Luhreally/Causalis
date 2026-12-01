@@ -311,9 +311,14 @@ test("old saves fold nothing", () => {
     }));
   for (const town of towns) {
     const r = rosterOf(world, town, Y, older),
-      killed = new Set(
-        r.strikes.flatMap((s) => s.men.filter((m) => m.fate === "died").map((m) => m.line)),
-      );
+      // (Those a strike killed, and those its land's underworld killed or its court put to death, are no battle's: an old
+      // save folds them as a new one does. On the final pop-fix, 10d336ac, first light's town:0:1774 at 125 had its line 40
+      // held by a replacement, the one before him dead of the one or the other.)
+      killed = new Set([
+        ...r.strikes.flatMap((s) => s.men.filter((m) => m.fate === "died").map((m) => m.line)),
+        ...r.killings.flatMap((k) => k.men.map((m) => m.line)),
+        ...(r.executions ?? []).flatMap((e) => e.lines),
+      ]);
     assert.deepEqual(r.battles, [], `${town} no battles`);
     assert.deepEqual(rosterOf(world, town, Y, letGo).battles, [], `${town} towns let go`);
     for (let k = 0; k < linesOf(town); k++) {

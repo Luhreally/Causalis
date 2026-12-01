@@ -165,6 +165,7 @@ import {
 } from "./inspect/index.ts";
 import { linesWere } from "./inspect/townlife.ts";
 import { annalsIndex, annalsRead, runTold } from "./inspect/annals.ts";
+import { believesAny } from "./inspect/lessons.ts";
 import {
   toldBase,
   toldForget,
@@ -973,8 +974,11 @@ function planetUniverse(name: string, prior: Prior): Universe {
   // whole, peoples among the stars alive in history, and order: powers, wants learned, elections, councils, spies, lands held
   // by force and the ground a battle is fought on. And with the sweep after: houses and who a ruler must pay, what a people
   // believes and makes, sieges and navies, cycles and cartels, a nature that moves in play, the galaxy's hazards, everyday
-  // life and its institutions, what a stuff can do, the roofless, the underworld and the groups that form where a stake pays.)
-  const version = name === "alien" ? "alien-29" : `${name}-25`,
+  // life and its institutions, what a stuff can do, the roofless, the underworld and the groups that form where a stake pays. And
+  // with the release pass: a land breaks from its realm only as far as it has the means to, a land that throws off its holder
+  // goes back to its own where it stands beside it, a beaten ruler's oath is held to by the beating, and a lordship of one town
+  // long bound is taken in; and a town short of homes builds one year in three, with three years' hands.)
+  const version = name === "alien" ? "alien-30" : `${name}-26`,
     make = (seed: Seed, frequency?: number) => {
       // The chronicle opens after a generated prehistory: bands across the land.
       const lands = landsOf(seed.text),
@@ -1113,6 +1117,8 @@ function planetUniverse(name: string, prior: Prior): Universe {
                     taught: taught.length,
                     seen: seen.length,
                     year: told?.year ?? null,
+                    // (Whether what it has seen leans it any way: its Learned tab draws its beliefs, else says it saw too little.)
+                    believes: believesAny(world, p),
                   },
                 ]
               : [];
@@ -1376,8 +1382,15 @@ function planetUniverse(name: string, prior: Prior): Universe {
             dead: s.dead,
             homes: s.homes,
             event: s.event,
-            ...(s.kind === "rocket" && s.from !== undefined
-              ? { rocket: { from: s.from, to: s.cell } }
+            cell: s.cell,
+            // (Its way on the globe from the land it left to the land it fell on, each at its point of the globe's grid. Until
+            // 2026-11-30 the lands' own numbers were taken for points: on the final pop-fix, 10d336ac, first light's rockets of
+            // 450 from land 1679 to 3523 were drawn between two unrelated points, and gate 75 found none where they fell.)
+            ...(s.kind === "rocket" &&
+            s.from !== undefined &&
+            spot(s.from) >= 0 &&
+            spot(s.cell) >= 0
+              ? { rocket: { from: spot(s.from), to: spot(s.cell) } }
               : {}),
             ...(s.great ? { great: true } : {}),
           });

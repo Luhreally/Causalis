@@ -77,6 +77,33 @@ const ctx = populationContext(world),
 // sheet opens under it: the proposals never come. Read on a copy of the save, as gate 76 does on its own world. On harrow 348
 // at 400 since the rounds, Souckwick's was one.)
 const troubled = new Set<string>();
+const copy = () =>
+  loadWorld(
+    JSON.parse(JSON.stringify(saveWorld(world, rulesetId(world, u.version), { universe: u.name }))),
+    (s) => u.build(s),
+    rulesetId(world, u.version),
+  ).world;
+// (The step is asked of them a year on, after a year as them doing nothing: it must be refused them then too. On harrow 348
+// at 400 since the rounds Ludrea's heir could not carry its land law at 400, and could a year on, as the voices stood then.)
+const yearOn = copy();
+yearOn.runTo(world.now + YEAR);
+const ctxOn = populationContext(yearOn),
+  refusedOn = (
+    r: Polity,
+    fig: number,
+    args: { what: "law"; law: (typeof LAWS)[number]; to: number },
+  ) => {
+    const rOn = politiesOf(yearOn).get(r.ref),
+      cOn = rOn ? courtOf(yearOn)?.of(r.ref) : undefined,
+      fOn = cOn?.figures.find((x) => x.id === fig);
+    return (
+      !!rOn &&
+      !!cOn &&
+      !!fOn &&
+      !!proposeProblem(ctxOn, rOn, cOn, fOn, args) &&
+      !proposeProblem(ctxOn, rOn, cOn, fOn, { ...args, channel: true })
+    );
+  };
 {
   const ahead = loadWorld(
     JSON.parse(JSON.stringify(saveWorld(world, rulesetId(world, u.version), { universe: u.name }))),
@@ -114,7 +141,8 @@ for (const r of living) {
         const args = { what: "law" as const, law, to };
         if (
           proposeProblem(ctx, r, c, f, args) &&
-          !proposeProblem(ctx, r, c, f, { ...args, channel: true })
+          !proposeProblem(ctx, r, c, f, { ...args, channel: true }) &&
+          refusedOn(r, f.id, args)
         ) {
           pick = { r, fig: f.id, name: f.name, law, to, group: group.group };
           break;
@@ -489,16 +517,23 @@ try {
     "the cursed realm's page does not say how strong it is or what it lays",
   );
   // Five years and more: what each became.
-  const start = await clock();
+  const start = await clock(),
+    cStart = await state(cursed);
   for (let y = 1; y <= 6; y++) {
     await advanceTo(start + y * YEAR);
     say(`year ${y}: cursed ${brief(await state(cursed))}; blessed ${brief(await state(blessed))}`);
   }
   const cEnd = await state(cursed),
     bEnd = await state(blessed);
+  // (Fallen, half its lands lost, or half its people. Since the release's SECEDING.means (67a05cd5) a land breaks from its
+  // realm only as far as it has the means to, and a cursed realm's lands, blighted and sick, have little: on harrow 348 at
+  // 400 Borynd went from 3,526 people to 1,329 and from 49 in a hundred holding its rule rightful to 4, and kept 4 of 5 lands.)
   check(
-    !!cEnd && (cEnd.fell?.how === "realm" || cEnd.lands * 2 <= cursed.members.length),
-    `the cursed realm stands whole after five years (${cEnd?.lands} of ${cursed.members.length} lands)`,
+    !!cEnd &&
+      (cEnd.fell?.how === "realm" ||
+        cEnd.lands * 2 <= cursed.members.length ||
+        (!!cStart && cEnd.people * 2 <= cStart.people)),
+    `the cursed realm stands whole after five years (${cEnd?.lands} of ${cursed.members.length} lands, ${cEnd?.people} people of ${cStart?.people})`,
   );
   check(
     !!bEnd && bEnd.fell?.how !== "realm" && bEnd.lands >= blessed.members.length,

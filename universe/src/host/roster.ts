@@ -1384,7 +1384,7 @@ function foldRoster(
           return at - born >= grown ? { n, key, born } : null;
         },
         /** Those of the town's first lines a thing of its underworld names, as its days draw them (townlife.ts draw). */
-        ofIt = (key: string, n: number, part: number, young: boolean): number[] => {
+        ofIt = (key: string, n: number, part: number, young: boolean, least = 1): number[] => {
           const hk = hashString(key) >>> 0,
             found: { k: number; at: number }[] = [];
           for (let k = part; k < Math.min(count, POOL); k += PARTS) {
@@ -1396,11 +1396,10 @@ function foldRoster(
                 (young && at - h.born >= grown + 14 ? 1 : 0) + finish(mix(hk, k), 13) / 4294967296,
             });
           }
-          return found
-            .sort((p, q2) => p.at - q2.at || p.k - q2.k)
-            .slice(0, n)
-            .map((x) => x.k)
-            .filter((k) => !hit.has(k));
+          const drawn = found.sort((p, q2) => p.at - q2.at || p.k - q2.k).slice(0, n);
+          // (Fewer than `least` of the town's lines to draw on: the thing stands in none of its days this year.)
+          if (drawn.length < least) return [];
+          return drawn.map((x) => x.k).filter((k) => !hit.has(k));
         },
         streets = rankOf() < 4 && population >= 600;
       for (let j = 0; j < dead; j++) {
@@ -1413,11 +1412,14 @@ function foldRoster(
           role: string | null = null;
         if (streets && finish(mix(h, 6), 13) / 4294967296 < OWN_SHARE[m]) {
           if (m === "street" || m === "squad") {
+            // (A corner is kept in the town's days only by two and more of its lines, townlife.ts: one left of its lines, the
+            // others killed and their lines empty, keeps none, and is killed as one of the town.)
             own = ofIt(
               `${realm}|${town}|corner`,
               Math.min(6, Math.max(3, 2 + Math.round(f.street * 20))),
               PART_CORNER,
               true,
+              2,
             );
             role = "one of those who kept its corner";
           } else if (m === "turf" && f.war) {

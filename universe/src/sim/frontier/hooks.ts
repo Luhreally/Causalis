@@ -77,7 +77,9 @@ export function shipToll(drive: string): number {
 export function frontierSky(ctx: PopulationContext, cell: number): number {
   const world = ctx.world,
     site = offworldSite(ctx.generated, cell);
-  if (!site) return weatherHarm(world) * burstHarmNow(world);
+  // (A people of the water's home lands are under the sea, which keeps off a storm's particles and a burst's light as a sky of
+  // air does: population/systems.ts underStar.)
+  if (!site) return ctx.medium === "water" ? 1 : weatherHarm(world) * burstHarmNow(world);
   if (site.body >= 0) return homeHalls(world, site.body).factor * burstAt(world, 0, 0, 0);
   const ship = starSitesOf(world)?.get(cell);
   if (!ship) return 1;
@@ -96,6 +98,40 @@ export function frontierFields(world: World, cell: number): number {
   if (offworldSite(homePlanet(world).generated, cell)) return 1;
   // (What a burst or a great flare strips of its shield lets more of its star's hard light onto its fields: frontier/shield.ts.)
   return dustFields(world) * shieldNow(world).fields;
+}
+
+/**
+ * frontierSky and frontierFields for every land of a month's reckoning, each the same for every land of the home world: read
+ * for the first of them and kept for the rest (nothing a land's month changes is read by them). Each read was a land's, every
+ * land every month: under one of the year's fifty milliseconds of food and births on first light at 1,400.
+ */
+export function frontierReader(ctx: PopulationContext): {
+  sky: (cell: number) => number;
+  fields: (cell: number) => number;
+} {
+  const world = ctx.world;
+  let sky = 0,
+    skyRead = false,
+    fields = 0,
+    fieldsRead = false;
+  return {
+    sky: (cell) => {
+      if (offworldSite(ctx.generated, cell)) return frontierSky(ctx, cell);
+      if (!skyRead) {
+        sky = frontierSky(ctx, cell);
+        skyRead = true;
+      }
+      return sky;
+    },
+    fields: (cell) => {
+      if (offworldSite(homePlanet(world).generated, cell)) return frontierFields(world, cell);
+      if (!fieldsRead) {
+        fields = frontierFields(world, cell);
+        fieldsRead = true;
+      }
+      return fields;
+    },
+  };
 }
 
 /** What the Frontier leaves of a land's rain (1: all). */

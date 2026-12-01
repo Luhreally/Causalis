@@ -184,6 +184,10 @@ export function electionsYear(ctx: PopulationContext, t: SimTime): void {
       if (store.of(p.ref)) store.forget(p.ref);
       continue;
     }
+    // (Its people counted only in the year of its election, or its first: every choosing realm's every year, they were most of
+    // the system's years between.)
+    const had = store.of(p.ref);
+    if (had && year < had.next) continue;
     const people = p.members.reduce((s, c) => s + (ctx.provinces.get(c)?.total() ?? 0), 0),
       v = store.ensure(p.ref, () => ({
         // (Its first in a year of its own within a term, so that realms do not all choose at once.)

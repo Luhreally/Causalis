@@ -142,11 +142,17 @@ export function adaptStep(s: CropStrain, f: CropField, years: number): CropStrai
 }
 
 /**
- * What a land's crop gives against what its fields always gave (the land's own best wild plant, tamed and bred there): its
- * tameness, its fit, and its seed's weight against the land's own.
+ * What a land's crop gives against what its fields always gave: its tameness, its fit, and its seed's weight against the land's
+ * own. What they always gave is what the first farmers' fields gave (rules/species.ts PRODUCTIVITY: a farmer of a young society),
+ * the land's own best wild plant sown as it grew wild; its taming is the gain over that, to as much as CROPS.most. (Until
+ * 2026-11-30 the tamed crop gave 1 and a wild stand sown 0.6 of the first farmers' yield, the wild stand counted twice: a land
+ * learning sowing brought in 1.9 a farmer for centuries, less than a forager's 2, first light's crops 0.61 to 0.68 from 50 to 300.)
  */
 export function cropGives(tame: number, fit: number, seed: number, ownSeed: number): number {
-  return Math.min(CROPS.most, (cropYield(tame) * fit * seedWorth(seed)) / seedWorth(ownSeed));
+  return Math.min(
+    CROPS.most,
+    (cropYield(tame) / CROPS.wild) * fit * (seedWorth(seed) / seedWorth(ownSeed)),
+  );
 }
 
 /** A crop of roots and fruit (or a sea people's beds) bred on a land: it fits that land. */

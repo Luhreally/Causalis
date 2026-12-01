@@ -27,6 +27,24 @@ export const TERMS = {
   yearsMost: 20,
   /** A truce's years, when neither could win. */
   truceYears: 8,
+  /**
+   * A bound realm of one land beside its lord (its vassal, or its tributary) is folded into the lord after so many years bound:
+   * a lordship of one town under an overlord's oath or tribute was taken in by the overlord, as small lordships were. 0: never.
+   */
+  foldYears: 20,
+  /**
+   * Whether a hungry realm weighs a neighbour's stores in the units it weighs the neighbour's land: the share of its people's year
+   * of food a sack would carry home (TERMS.sack of the land's grain), as the land is weighed by the share of its people it would add.
+   * Off: the stores are worth all it has (1), whatever they hold, and a hungry realm never goes for a land.
+   */
+  storesByNeed: false,
+  /**
+   * Whether a beaten ruler's oath is held to by the winner's having beaten it, not by a garrison the winner could keep at its seat:
+   * an oath binds the ruler, who keeps the seat, and is kept while breaking it would bring the winner back, as this war did. Off:
+   * the winner's hold on the loser's seat (capacity by a garrison's supply, first light's at most 0.18 before 200) must outweigh
+   * the loser's standing with its people (0.3 to 0.7), and no oath was ever taken.
+   */
+  oathByReach: true,
   /** The most of what a realm made that can leave it in a year, to all it owes. */
   yearMost: 0.05,
   /** Three short years in a row, and it has stopped paying. */
@@ -174,7 +192,7 @@ export function dealOf(e: WarEnd): Deal {
     withArms = (d: Deal, years: number): Deal =>
       disarm > 0.005 ? { ...d, disarm, years: d.years || years } : d;
   if (conceded < WAR_YEAR_LEAST || enforce <= 0) return plain;
-  if (e.canBind && enforce > clamp(0, 1, e.standing?.[loser] ?? 0.6))
+  if (e.canBind && (TERMS.oathByReach ? adv : enforce) > clamp(0, 1, e.standing?.[loser] ?? 0.6))
     return withArms(
       { ...none, bond: "vassal", share: TERMS.oathShare, years: TERMS.oathYears },
       TERMS.oathYears,
@@ -190,7 +208,8 @@ export type Offer =
   "truce" | "give-land" | "give-tribute" | "take-land" | "take-tribute" | "take-knee";
 
 /** Why the other side says no, as a code, or null: they agree. */
-export type Refusal = "winning" | "not-beaten" | "not-knee" | "cannot-bind" | "all" | null;
+export type Refusal =
+  "winning" | "not-beaten" | "cannot-hold" | "not-knee" | "cannot-bind" | "all" | null;
 
 /**
  * What the other side says to an offer, by the same bargain a peace is made by (dealOf), the one who offers counted first.
@@ -236,7 +255,10 @@ export function answerOf(
       return chance > 0.5 ? null : "not-beaten";
     case "take-tribute": {
       const d = deal();
-      return d.winner === 0 && (d.bond === "tribute" || d.bond === "vassal") ? null : "not-beaten";
+      if (d.winner === 0 && (d.bond === "tribute" || d.bond === "vassal")) return null;
+      // (Beaten, but not to be held to paying: what the winner could make them pay, by its hold on them, is worth less than
+      // a year of the war. "You have not beaten us" was said to one that had won three battles of three, its hold 0.12.)
+      return d.winner === 0 ? "cannot-hold" : "not-beaten";
     }
     case "take-knee":
       if (bound().bond !== "vassal") return "not-knee";

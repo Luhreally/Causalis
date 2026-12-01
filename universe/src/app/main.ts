@@ -661,6 +661,10 @@ type Exposed = {
     world: boolean;
     /** Beams in the air, pools of blood, puffs of smoke now (Phase 66). */
     bolts: number;
+    /** Muzzle flashes up now (each a tenth of a second after its shot). */
+    flashes: number;
+    /** Their middle, in the scene's units (null: none up). */
+    flashMiddle: { x: number; z: number } | null;
     blood: number;
     smoke: number;
     /** The armoured cars, those knocked out, those prone, the machine guns' teams, a trench, the weapon button. */
@@ -1265,11 +1269,14 @@ type Exposed = {
   faceLandArc?: () => boolean;
   /** How many trees a land's woods were planted with (E1). */
   landTrees?: () => number;
+  /** How much of the land drawn its woods' crowns cover, its land tiles' mean canopy (0 … 1; null: no land drawn). */
+  landCanopy?: () => number | null;
   landFlora?: () => unknown;
   /** The land's relief and waters as built (render/region.ts relief). */
   landRelief?: () => unknown;
   townFlora?: () => unknown;
   streaksOnScreen?: () => { x: number; y: number }[];
+  streakPointsOnScreen?: () => { x: number; y: number; of: number }[];
   warsInPlace?: () => {
     marks: {
       ref: string;
@@ -1586,6 +1593,17 @@ type Exposed = {
   faceSpot?: (spot: number, distance?: number) => void;
   /** Zoom on through to the next scale in or out, and which scale is shown (M88, for the look tools). */
   zoomThrough?: (way: "in" | "out") => Promise<void>;
+  /** The zoom as it stands (the look tools): the scale, whether a zoom through is under way, the eye's distance and its far
+   *  limit, how far past it the wheel has pushed, and how long the wheel goes unheeded. */
+  zoomState?: () => {
+    scale: string;
+    through: boolean;
+    distance: number;
+    max: number;
+    pushing: number;
+    hushedFor: number;
+    flying: boolean;
+  };
   /** A town asked (H1), for the look tools. */
   asks?: { sheetOpen: () => boolean; show: (town: string) => void };
   askedSpot?: (ref: string) => { x: number; z: number; size: number } | null;
@@ -3667,6 +3685,15 @@ async function runPlanetPage(): Promise<void> {
   };
   exposed.globeArcsOnScreen = () => (scale === "globe" ? onScreen(globeArcs.places) : []);
   exposed.streaksOnScreen = () => (scale === "village" ? onScreen(village.streaksShown()) : []);
+  // (Each streak at three heights up its smoke, where it is drawn, and whose each point is: a look tool counts a streak seen
+  // where any of its points can be told from what is about it.)
+  exposed.streakPointsOnScreen = () =>
+    scale === "village"
+      ? village.streaksShown([60, 120, 180]).flatMap((p) => {
+          const s = stage.camera.camera!.worldToScreen(rig.target.clone().set(p.x, p.y, p.z));
+          return s.z > 0 ? [{ x: s.x, y: s.y, of: p.of }] : [];
+        })
+      : [];
   // Where a spot of the globe is on the screen (for the look tools: to zoom at a thing).
   exposed.spotOnScreen = (spot: number) => {
     const frame = client.latestFrame("globe");
@@ -4893,7 +4920,7 @@ async function runPlanetPage(): Promise<void> {
   brushes.onCast = async () => {
     if (!(await checkpoint.save(true)))
       throw new Error("Stroke recorded, but saving failed. Open Saves and export your world.");
-    if (scale === "village" && plan) await loadPlan(plan.ref);
+    if (scale === "village" && plan) await loadPlan(plan.ref, true);
     paintGlobe();
     paintRegion();
     await client.query<ActsMap>({ type: "acts.map" }).then(showActs);
@@ -6700,6 +6727,16 @@ async function runPlanetPage(): Promise<void> {
     });
   };
   exposed.zoomThrough = (way: "in" | "out") => zoomThrough(way);
+  exposed.zoomState = () => ({
+    scale,
+    through,
+    distance: rig.distance,
+    max: rig.limits.max,
+    pushing: rig.pushing,
+    // (-1: unheeded until told, as through a zoom under way.)
+    hushedFor: Number.isFinite(rig.hushedFor) ? Math.round(rig.hushedFor) : -1,
+    flying: rig.flying,
+  });
   exposed.scale = () => scale;
   /** The scale now (read through a call, so a check after an await is not narrowed by one before it). */
   const scaleNow = () => scale;
@@ -6896,8 +6933,13 @@ async function runPlanetPage(): Promise<void> {
     builtAt = 0,
     plansAsked = 0,
     lastLoad: Promise<void> = Promise.resolve();
-  const loadPlan = (ref: string): Promise<void> => (lastLoad = loadPlanNow(ref));
-  const loadPlanNow = async (ref: string): Promise<void> => {
+  /**
+   * `now`: read again for what was just done to it (a god's act cast on it, a stroke, one touched or lived as, what it was asked,
+   * the world's own blow on it): its drawing worked out whole at once, as it was before 13f777f6, not a few milliseconds a frame,
+   * which put what was done seconds behind the doing (a withheld rain's parching, a spring, a quake's shaking).
+   */
+  const loadPlan = (ref: string, now = false): Promise<void> => (lastLoad = loadPlanNow(ref, now));
+  const loadPlanNow = async (ref: string, urgent: boolean): Promise<void> => {
     // Asked once a year: the year is marked before the answer comes.
     planYear = Math.floor(clock.t / YEAR);
     planAsked = client.status?.t ?? clock.t;
@@ -6932,7 +6974,7 @@ async function runPlanetPage(): Promise<void> {
     // city's was seconds in one frame on a phone. A plan asked again meanwhile is the one drawn.)
     const at = now(),
       p0 = performance.now();
-    await village.prepare(next, at);
+    await village.prepare(next, at, urgent);
     performance.measure("village.prepare", { start: p0 });
     if (asked !== plansAsked) return lastLoad;
     const t0 = performance.now(),
@@ -7024,7 +7066,7 @@ async function runPlanetPage(): Promise<void> {
   let rulerNow: (() => { realm: string; ruler: string } | null) | null = null;
   askSheet.onPage = (ref) => void pageWindow.open(ref);
   askSheet.onAsked = (town) => {
-    if (plan?.ref === town && scale === "village") void loadPlan(town);
+    if (plan?.ref === town && scale === "village") void loadPlan(town, true);
   };
   const askTown = (town: string) => {
     pageWindow.close();
@@ -7057,7 +7099,7 @@ async function runPlanetPage(): Promise<void> {
         const was = askedKeyNow;
         askedKeyNow = `${here.ref}|${key}`;
         if (was && was !== askedKeyNow && plan?.ref === here.ref && scale === "village")
-          void loadPlan(here.ref);
+          void loadPlan(here.ref, true);
       })
       .catch(() => {});
   });
@@ -7594,7 +7636,7 @@ async function runPlanetPage(): Promise<void> {
   const castOnTown = palette.onCast;
   palette.onCast = (receipt) => {
     castOnTown(receipt);
-    if (scale === "village" && plan) void loadPlan(plan.ref);
+    if (scale === "village" && plan) void loadPlan(plan.ref, true);
   };
   exposed.blaze = () => (scale === "village" ? village.blazeShown() : null);
   exposed.raidersOnScreen = () =>
@@ -8048,7 +8090,7 @@ async function runPlanetPage(): Promise<void> {
       void pageWindow.open(agent);
       return;
     }
-    await loadPlan(plan.ref);
+    await loadPlan(plan.ref, true);
     const j = plan.people.findIndex((x) => x.ref === agent);
     if (j >= 0) selectPerson(j);
     else void pageWindow.open(agent);
@@ -8058,7 +8100,7 @@ async function runPlanetPage(): Promise<void> {
   // drawn again with them under the hand, then their life taken up.
   const liveAs = async (agent: number, town: string): Promise<string | null> => {
     pageWindow.close();
-    if (scale === "village" && plan?.ref === town) await loadPlan(town);
+    if (scale === "village" && plan?.ref === town) await loadPlan(town, true);
     else await goTo({ scale: "village", town });
     return lifeFlow.liveAgent(agent);
   };
@@ -8549,7 +8591,38 @@ async function runPlanetPage(): Promise<void> {
     f.hand = drawn !== null;
     return drawn ?? blowsAt(f.field, f.blows, battleAt(f.field, f.s), gore);
   };
-  /** Where the eye keeps: on the line where they fight, else midway between the two hosts as they go. */
+  /**
+   * Each host's forward edge as it stands now (field metres along x), the one toward the other's middle, and midway across the
+   * two hosts (z); null where a host has no one standing.
+   */
+  const battleFronts = (): { x: [number, number]; z: number } | null => {
+    if (!fight) return null;
+    const of = [0, 1].map((side) => {
+      let x = 0,
+        z = 0,
+        n = 0,
+        lo = Infinity,
+        hi = -Infinity;
+      for (const t of fight!.now.troopers)
+        if (t.side === side && t.act !== "fall" && t.size > 0.3) {
+          x += t.x;
+          z += t.z;
+          n++;
+          lo = Math.min(lo, t.x);
+          hi = Math.max(hi, t.x);
+        }
+      return n ? { mean: x / n, z: z / n, lo, hi } : null;
+    });
+    const [a, d] = of;
+    if (!a || !d) return null;
+    return { x: a.mean <= d.mean ? [a.hi, d.lo] : [a.lo, d.hi], z: (a.z + d.z) / 2 };
+  };
+  /**
+   * Where the eye keeps: on the line where they fight, else midway between the two hosts' forward edges, where they will meet.
+   * (Not between their middles: a host many times the other's stands many ranks deep, and its middle far back drew the eye off
+   * the smaller host. On wren 455 at 1640, 599,817 against 64,877 at Lythilholt, a phone saw only the greater's front rank and
+   * bare ground, the defenders firing off the screen to the right.)
+   */
   const battleMiddle = () => {
     if (!fight) return null;
     let fx = 0,
@@ -8562,21 +8635,18 @@ async function runPlanetPage(): Promise<void> {
         fn++;
       }
     if (fn >= 6) return { x: (fx / fn) * 0.1, y: 0.15, z: (fz / fn) * 0.1 };
-    const mid = [0, 1].map((side) => {
-      let x = 0,
-        z = 0,
-        n = 0;
-      for (const t of fight!.now.troopers)
-        if (t.side === side && t.act !== "fall" && t.size > 0.3) {
-          x += t.x;
-          z += t.z;
-          n++;
-        }
-      return n ? { x: x / n, z: z / n } : null;
-    });
-    const [a, d] = mid,
-      at = a && d ? { x: (a.x + d.x) / 2, z: (a.z + d.z) / 2 } : (a ?? d ?? { x: 0, z: 0 });
-    return { x: at.x * 0.1, y: 0.15, z: at.z * 0.1 };
+    const fronts = battleFronts();
+    if (fronts) return { x: ((fronts.x[0] + fronts.x[1]) / 2) * 0.1, y: 0.15, z: fronts.z * 0.1 };
+    let x = 0,
+      z = 0,
+      n = 0;
+    for (const t of fight.now.troopers)
+      if (t.act !== "fall" && t.size > 0.3) {
+        x += t.x;
+        z += t.z;
+        n++;
+      }
+    return n ? { x: (x / n) * 0.1, y: 0.15, z: (z / n) * 0.1 } : { x: 0, y: 0.15, z: 0 };
   };
   /** The one followed named on the battle's card (Phase 55 M227–M228), as the roll names him. */
   const nameFollowed = () => {
@@ -8743,15 +8813,17 @@ async function runPlanetPage(): Promise<void> {
     battlePanel.visible = true;
     // (The world waits while its battle is watched.)
     time.hold("battle");
+    // (Set down where it will keep, not eased there from the field's corner: on a slow device the ease takes some seconds.)
+    const middle = battleMiddle() ?? { x: -0.1, y: 0.15, z: 0 };
     rig.configure({
-      distance: 7.5 * battleWider(),
+      distance: battleDistance(0),
       minDistance: 1.2,
       maxDistance: 24,
       pitch: -20,
       minPitch: -85,
       maxPitch: -5,
       drift: 0,
-      target: [-1, 0.15, 0],
+      target: [middle.x, middle.y, middle.z],
     });
     // (Two hosts that stand apart to fight, on a tall screen: seen more along their line of fire. W1b.)
     rig.yaw = field.fire && aspect() < 1 ? 52 : 14;
@@ -8919,15 +8991,25 @@ async function runPlanetPage(): Promise<void> {
         far * 0.7,
         Math.min(20, (fire.apart * 1.35 * 0.1 * (aspect() < 1 ? 0.8 : 0.95)) / (0.828 * aspect())),
       );
-    return s < MOMENTS.charge
-      ? far
-      : s < MOMENTS.melee
-        ? far + (close - far) * ((s - MOMENTS.charge) / (MOMENTS.melee - MOMENTS.charge))
-        : s < rout
-          ? close
-          : s < after
-            ? close + (far - close) * ((s - rout) / (after - rout))
-            : far;
+    // (Till the lines close, far enough back that both forward edges stand in the picture, the ground between them and a
+    // third again about it: a phone's narrow picture at far showed some 48 m across, and at Lythilholt the hosts drew up 47 m
+    // apart.)
+    const fronts = s < MOMENTS.melee ? battleFronts() : null,
+      fits = fronts
+        ? Math.min(20, (Math.abs(fronts.x[1] - fronts.x[0]) * 1.35 * 0.1) / (0.828 * aspect()))
+        : 0;
+    return Math.max(
+      fits,
+      s < MOMENTS.charge
+        ? far
+        : s < MOMENTS.melee
+          ? far + (close - far) * ((s - MOMENTS.charge) / (MOMENTS.melee - MOMENTS.charge))
+          : s < rout
+            ? close
+            : s < after
+              ? close + (far - close) * ((s - rout) / (after - rout))
+              : far,
+    );
   };
   stage.onUpdate((dt) => {
     if (scale !== "battle" || !fight || !battleLayer || !meadowScene) return;
@@ -9041,6 +9123,16 @@ async function runPlanetPage(): Promise<void> {
                 : null;
             }) ?? null,
           bolts: fight.now.bolts?.length ?? 0,
+          flashes: fight.now.flashes.length,
+          // (Where they are, in the scene's units: the look tools bring the eye to them.)
+          flashMiddle: fight.now.flashes.length
+            ? {
+                x:
+                  (fight.now.flashes.reduce((n, f) => n + f.x, 0) / fight.now.flashes.length) * 0.1,
+                z:
+                  (fight.now.flashes.reduce((n, f) => n + f.z, 0) / fight.now.flashes.length) * 0.1,
+              }
+            : null,
           blood: fight.now.blood.length,
           smoke: fight.now.smoke.length,
           arrows: fight.now.flying.length,
@@ -9945,7 +10037,7 @@ async function runPlanetPage(): Promise<void> {
                     (a.kind === "fire" && a.town === here.ref)),
               )
             )
-              void loadPlan(here.ref);
+              void loadPlan(here.ref, true);
           })
           .catch(() => {});
       }
@@ -9962,7 +10054,16 @@ async function runPlanetPage(): Promise<void> {
       // (What was falling goes by degrees where it fell, the sky clearing with it.)
       if (weather.showing) {
         const v = viewed();
-        weather.update(null, v.at, stage.camera.getPosition(), v.distance, weatherSeconds, 1100);
+        weather.update(
+          null,
+          v.at,
+          stage.camera.getPosition(),
+          v.distance,
+          weatherSeconds,
+          1100,
+          1,
+          time.speed <= 0,
+        );
       }
       if (skyShown.cloud || skyShown.wet || skyShown.haze) skyTo(null, dt);
       // (A town under the sea, or its sky not yet read: what wet it dries by the viewer's time.)
@@ -9991,7 +10092,16 @@ async function runPlanetPage(): Promise<void> {
     const v = viewed(),
       // (Behind one possessed the flakes nearer, so larger, as a phone shows them: they were specks of 2 px.)
       held = !!stage.lookedAt && !rig.enabled;
-    weather.update(w, v.at, eye, v.distance, weatherSeconds, 1100, held ? FLAKES_HELD : 1);
+    weather.update(
+      w,
+      v.at,
+      eye,
+      v.distance,
+      weatherSeconds,
+      1100,
+      held ? FLAKES_HELD : 1,
+      !running,
+    );
     // The town wetted by the rain, by its own amount, over the game's minutes, and drying after (render/village.ts wet).
     if (scale === "village") {
       const dGame = t - wetMoment;
@@ -11177,6 +11287,19 @@ async function runPlanetPage(): Promise<void> {
   exposed.townChoose = (x: number, z: number) => village.townChooseNow(x, z);
   exposed.landFire = () => region.fire.shown;
   exposed.landTrees = () => region.treesPlanted;
+  exposed.landCanopy = () => {
+    const frame = scale === "region" ? client.latestFrame("region") : null,
+      land = frame ? landFloraOf(frame)[0] : null;
+    if (!land) return null;
+    let sum = 0,
+      n = 0;
+    for (let t = 0; t < land.water.length; t++)
+      if (land.water[t] === 0) {
+        sum += land.read.canopy[t]! / 255;
+        n++;
+      }
+    return n ? sum / n : null;
+  };
   // What grows on the land as drawn, and how many of the near things stand on ground its towns, roads, fields, camps or water
   // hold, by what holds it (must be none: render/flora.ts).
   exposed.landFlora = () => {
