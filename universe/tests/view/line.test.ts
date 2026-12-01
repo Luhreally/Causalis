@@ -325,6 +325,15 @@ test("What now? reads the stage and says the next thing to do", () => {
   assert.match(whatNow({ ...base, energy: 2 * worth(first.size) }), /Divide/);
   assert.match(whatNow({ ...base, choosing: true }), /daughter/);
   assert.match(whatNow({ ...base, gates: cellGates(WATER, RUNGS, 1900, 0.9) }), /nucleus/);
+  // (With a nucleus: a full cell mates, and a large one is pointed to a smaller cell to take in, not to specks.)
+  const big = { ...first, nucleus: true, size: 9.4 },
+    prey = { d: 30, dx: 25, dy: 3 };
+  assert.match(whatNow({ ...base, t: big, energy: 2 * worth(big.size) }), /Mate/);
+  assert.match(whatNow({ ...base, t: big, prey }), /Take in/);
+  assert.match(whatNow({ ...base, t: big, prey }), /to your right/);
+  assert.doesNotMatch(whatNow({ ...base, prey }), /Take in/, "a small cell is still pointed to its specks");
+  // (Never 100% short of full.)
+  assert.doesNotMatch(whatNow({ ...base, energy: 1.999 * worth(first.size) }), /100%/);
 });
 
 test("a daughter's change is a part one can see, made of what its world allows, its worth and cost from its physics", async () => {

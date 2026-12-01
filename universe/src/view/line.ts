@@ -1001,7 +1001,7 @@ export function whatNow(n: CellNow): string {
     return "Cells have begun to stay together: choose such a daughter, the way to a body.";
   // (A cell grown large with a nucleus spends more than specks bring: what feeds it is a smaller cell taken in. A 9.4 µm
   // cell was told to swim into specks for five minutes and came no nearer dividing, 2026-12-01, the play tool.)
-  if (n.prey && (n.t.size >= BIG_CELL || !n.food))
+  if (n.prey && n.t.nucleus && (n.t.size >= BIG_CELL || !n.food))
     return `A smaller cell ${side(n.prey.dx, n.prey.dy)}, ${Math.round(n.prey.d)} µm off: swim to it and press 🫧 Take in. A speck is little to a cell your size; a cell taken in feeds it far more. ${toFull}% of the way to ${way}.`;
   if (n.food)
     return `Food ${side(n.food.dx, n.food.dy)}, ${Math.round(n.food.d)} µm off: swim into it.${n.t.nucleus && n.t.size >= BIG_CELL ? " A speck is little to a cell your size: smaller cells, taken in, feed it far more." : ""} ${toFull}% of the way to ${way}.`;
