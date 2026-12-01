@@ -521,13 +521,14 @@ await page.waitForTimeout(1500);
       () => page.waitForTimeout(250),
       slow(30000),
     );
-    // What the middle of the view is on (about it: a villager or a beast may pass before it).
+    // What the middle of the view is on (about it: a villager or a beast may pass before it). (No panel's bar up yet: the town
+    // still readying, drawn in software; it is read again.)
     const view = { on: null as string | null };
     await whileNot(
       async () => !!view.on?.startsWith("ev:"),
       async () => {
         view.on = await k<string | null>(
-          `(() => { const c = globalThis.causalis, top = document.querySelector(".panel:not([hidden]) > header.bar").getBoundingClientRect().bottom, x = innerWidth / 2, y = (innerHeight + top) / 2; for (const dx of [0, -40, 40, -80, 80]) for (const dy of [0, -30, 30]) { const r = c.refAt(x + dx, y + dy); if (r && r.startsWith("ev:")) return r; } return c.refAt(x, y); })()`,
+          `(() => { const c = globalThis.causalis, bar = document.querySelector(".panel:not([hidden]) > header.bar"); if (!bar) return null; const top = bar.getBoundingClientRect().bottom, x = innerWidth / 2, y = (innerHeight + top) / 2; for (const dx of [0, -40, 40, -80, 80]) for (const dy of [0, -30, 30]) { const r = c.refAt(x + dx, y + dy); if (r && r.startsWith("ev:")) return r; } return c.refAt(x, y); })()`,
         );
         if (!view.on?.startsWith("ev:")) await page.waitForTimeout(500);
       },
