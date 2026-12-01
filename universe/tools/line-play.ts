@@ -517,6 +517,20 @@ for (const view of [
         sea = e.feed === "swim" || /sea|shallows/i.test(chip);
       await looksAt(sea ? "body hunter in the shallows" : "body hunter on land");
     }
+    // (--looks, on land, any body (one ashore, or a body of now): where no hunter of it came by in twenty-five seconds
+    // of its play there, one of its meadow's brought near by the play tools, so its mark is seen; else told why not.)
+    if (looks && e.feed !== "swim" && !looked.has("body hunter on land")) {
+      if (landLookFrom < 0) landLookFrom = secs();
+      else if (!landHuntTried && secs() - landLookFrom > 25) {
+        landHuntTried = true;
+        const set = await k<string>("globalThis.causalis.lineMode.huntNear?.() ?? 'no hook'");
+        say(`${secs().toFixed(0)} s: FORCE a hunter near it on land: ${set}`);
+        if (set === "set") {
+          await page.waitForTimeout(600);
+          await looksAt("body hunter on land");
+        }
+      }
+    }
     const a = await acts(),
       act = (re: RegExp) => a.find((x) => re.test(x.label)),
       open = (id: string) =>
@@ -1305,6 +1319,8 @@ for (const view of [
     await send("touchEnd", null);
   };
   const looked = new Set<string>();
+  let landLookFrom = -1,
+    landHuntTried = false;
   /** Shots near, middling and far on the nearest beast (or the band's look on one), the eye let settle at each. */
   const looksAt = async (label: string) => {
     if (!looks || looked.has(label)) return;
@@ -1990,15 +2006,6 @@ for (const view of [
           // (The dolly on land: toward the nearest creature and past it, every frame read.)
           await dolly("body on land");
           await looksAt("body on land");
-          // (--looks: where no hunter came by on land in the play's own time, one of its meadow's brought near, its mark seen.)
-          if (looks && !looked.has("body hunter on land")) {
-            const set = await k<string>("globalThis.causalis.lineMode.huntNear?.() ?? 'no hook'");
-            say(`${secs().toFixed(0)} s: FORCE a hunter near it on land: ${set}`);
-            if (set === "set") {
-              await page.waitForTimeout(600);
-              await looksAt("body hunter on land");
-            }
-          }
           say(
             `ON LAND: lights marked ${landSpots}; arrow ${landArrow || "never seen"}; first meal ${(landBite - landAt).toFixed(1)} s`,
           );
