@@ -523,6 +523,18 @@ export function bodyGoals(i: number, o: BodyGoalsOf): Goal[] {
           },
         ]
       : []),
+    // (After its first age: a home, where its first nest was made, to come back to and rest at.)
+    ...(i >= 1
+      ? [
+          {
+            id: "home",
+            icon: "🏠",
+            need: 1,
+            words: "Rest at your home: back at your nest, still",
+            why: "A home is where its young are safest and it spends least: a line that keeps one keeps its camp.",
+          },
+        ]
+      : []),
     {
       id: "dare",
       icon: "🏅",

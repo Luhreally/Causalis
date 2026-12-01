@@ -212,6 +212,14 @@ export type MeadowHand = {
    * frame, and of the patches a player went for, 8 in 30 dropped out of the marks on the way (the play tool, a phone).
    */
   aim: number | null;
+  /**
+   * Its home (2026-12-02): where its nest was made, kept while it lives (m; null: none yet). Back there and still, it
+   * rests (it spends half its resting spend), and its young and pack there are many eyes to a hunter; how often it has
+   * come home to rest (homeRests), and how long it has been still there now (homeT, s).
+   */
+  home: { x: number; z: number } | null;
+  homeRests: number;
+  homeT: number;
   ended: "" | "taken" | "starved" | "old";
   by: string | null;
 };
@@ -908,9 +916,10 @@ export function stepMeadow(s: MeadowState): void {
     // bolt at three walking paces two and a half, not three. The land's own spend by time as they always have, so the
     // land fares as it did.)
     const rest = 0.01 * Math.pow(k.size / 100, -0.06),
+      atHome = !!s.hand && b.id === s.hand.id && homeNear(s, b) && pace < 0.05,
       spend =
         s.hand && b.id === s.hand.id
-          ? rest * (1 + (0.5 * pace) / k.walk)
+          ? rest * (1 + (0.5 * pace) / k.walk) * (atHome ? 0.5 : 1)
           : rest * (pace > k.walk * 1.5 ? 3 : pace > 0 ? 1.5 : 1);
     b.energy -= spend * dt;
     // Young, when well fed and grown, where its kind has room.
@@ -1140,9 +1149,21 @@ const PACK_MOST = 4,
 /** How near (m) its pack must be to count as many eyes about one. */
 const PACK_NEAR = 10;
 /** Of the hand's pack, those within PACK_NEAR of a beast (0 where it is none of the hand's or its pack's). */
+/** How near (m) its home a beast is at it. */
+const HOME_NEAR = 4;
+/** Whether `b` is at the hand's home. */
+function homeNear(s: MeadowState, b: Beast): boolean {
+  const home = s.hand?.home;
+  return !!home && Math.hypot(b.x - home.x, b.z - home.z) < HOME_NEAR;
+}
 function packAbout(s: MeadowState, o: Beast, byId: ReadonlyMap<number, Beast>): number {
   const h = s.hand;
-  if (!h || h.ended || !h.pack.length) return 0;
+  if (!h || h.ended) return 0;
+  // (Its young at home, it there too: two more eyes on them, a hunter singles out another.)
+  const held = byId.get(h.id);
+  if (held && o.id !== h.id && o.kind === held.kind && homeNear(s, o) && homeNear(s, held))
+    return 2;
+  if (!h.pack.length) return 0;
   if (o.id !== h.id && !h.pack.includes(o.id)) return 0;
   let n = 0;
   for (const id of [h.id, ...h.pack]) {
@@ -1513,6 +1534,9 @@ export function holdMeadow(s: MeadowState, id: number): MeadowHand | null {
     packMost: 0,
     friends: 0,
     aim: null,
+    home: null,
+    homeRests: 0,
+    homeT: 0,
     ended: "",
     by: null,
   };
