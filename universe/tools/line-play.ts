@@ -392,6 +392,7 @@ for (const view of [
     metTried = -99,
     othersTried = false,
     mealWatch = false,
+    stepWatch = false,
     friendSaid = false,
     lastStanding: string | null = null,
     standingAt = 0,
@@ -500,8 +501,9 @@ for (const view of [
     }
     // (Every half minute: how fed, the food about it and the water's.)
     if (secs() - winAt >= 30) {
+      const st0 = await state();
       say(
-        `${secs().toFixed(0)} s: body ${e.feed}, ${Math.round(e.fed * 100)}% fed${e.grown ? "" : ", young"}; food ${e.food ? `${e.food.d.toFixed(0)} m off, ${e.food.rich.toFixed(2)}, ${e.food.rivals} others at it` : "none seen"}${e.pond !== null ? `; the water's food ${e.pond.toFixed(2)}` : ""}; threat ${e.threat ? `${e.threat.d.toFixed(0)} m` : "none"}; reached ${bodyReached}, gone first ${bodyLost}; court: ${court ? `${court.can ? "can" : court.words}` : "none"}; pressed ${JSON.stringify(pressed)}; step ${g?.step} tally ${JSON.stringify(g?.tally ?? {}, (_, v) => (typeof v === "number" ? Math.round(v * 10) / 10 : v))}`,
+        `${secs().toFixed(0)} s: body ${e.feed}, ${Math.round(e.fed * 100)}% fed${e.grown ? "" : ", young"}; food ${e.food ? `${e.food.d.toFixed(0)} m off, ${e.food.rich.toFixed(2)}, ${e.food.rivals} others at it` : "none seen"}${e.pond !== null ? `; the water's food ${e.pond.toFixed(2)}` : ""}; threat ${e.threat ? `${e.threat.d.toFixed(0)} m` : "none"}; reached ${bodyReached}, gone first ${bodyLost}; pack ${(st0 as unknown as { beast: { pack: number; friends: number } | null }).beast?.pack ?? 0}, friends ${(st0 as unknown as { beast: { pack: number; friends: number } | null }).beast?.friends ?? 0}; court: ${court ? `${court.can ? "can" : court.words}` : "none"}; pressed ${JSON.stringify(pressed)}; step ${g?.step} tally ${JSON.stringify(g?.tally ?? {}, (_, v) => (typeof v === "number" ? Math.round(v * 10) / 10 : v))}`,
       );
       winAt = secs();
     }
@@ -1149,6 +1151,30 @@ for (const view of [
     const standingNow = (s as unknown as { standing: string | null }).standing;
     if (standingNow !== lastStanding) {
       if (lastStanding) say(`${secs().toFixed(0)} s: STANDING ${lastStanding} -> ${standingNow}`);
+      // (Each step's moment: the line's road on its card, as each was shown, read in the page as it comes.)
+      if (!stepWatch) {
+        stepWatch = true;
+        await k(`(() => {
+          const g = globalThis;
+          g.__steps = [];
+          new MutationObserver(() => {
+            for (const e of document.querySelectorAll(".line-steps")) {
+              if (e.dataset.seen) continue;
+              e.dataset.seen = "1";
+              const box = e.closest(".line-card");
+              g.__steps.push({
+                at: e.getAttribute("aria-label"),
+                title: box?.querySelector("h2, .line-card-head")?.textContent ?? "",
+                became: [...(box?.querySelectorAll("dt") ?? [])].find((d) => /You became/.test(d.textContent ?? ""))?.nextElementSibling?.textContent ?? "",
+                carried: [...(box?.querySelectorAll("dt") ?? [])].filter((d) => /Carried|way/.test(d.textContent ?? "")).map((d) => d.textContent + ": " + d.nextElementSibling?.textContent).join(" | "),
+              });
+            }
+          }).observe(document.body, { childList: true, subtree: true });
+          return true;
+        })()`);
+      }
+      if (await k<boolean>(`!!document.querySelector(".line-layer:not([hidden]) .line-steps")`))
+        await uiCheck(`step into ${standingNow}`);
       lastStanding = standingNow;
       standingAt = secs();
       standingDeaths = (await k<string[]>("globalThis.causalis.lineMode.deaths()")).length;
@@ -1391,6 +1417,11 @@ for (const view of [
         (await tapText(".line-card-go", /^(?![\s\S]*(Make it so|Wake))/)) ??
         (await tapText(".line-page-close")) ??
         (say(`${secs().toFixed(0)} s: NOT a key to go on with on this card (${s.layer})`), null);
+      // (A card no key goes on from is a dead end for a player too.)
+      if (t === null)
+        defect(
+          `a card with no key to go on with: ${(await k<string>(`document.querySelector(".line-layer:not([hidden]) .line-card-head")?.textContent ?? ""`)).slice(0, 80)}`,
+        );
       say(
         `${secs().toFixed(0)} s: a card (${s.layer}): pressed ${String(t).replace(/\s+/g, " ").slice(0, 60)}`,
       );
@@ -1677,6 +1708,12 @@ for (const view of [
   say(`steps: ${steps.map((x) => `${x.what.split(":")[0]} at ${x.at.toFixed(0)} s`).join("; ")}`);
   say(`dares: ${dares.join(" | ")}`);
   say(`stage reached: ${stage}`);
+  for (const st of await k<{ at: string; title: string; became: string; carried: string }[]>(
+    "globalThis.__steps ?? []",
+  ))
+    say(
+      `STEP MOMENT ${st.at}: "${st.title}"; you became: ${st.became || "not said"}${st.carried ? `; ${st.carried}` : ""}`,
+    );
   say(
     `body food aimed at: ${bodyReached} reached, ${bodyLost} eaten down by another first (${bodyReached + bodyLost ? Math.round((100 * bodyLost) / (bodyReached + bodyLost)) : 0}% lost), ${bodyTurned} turned from as its marks moved`,
   );
