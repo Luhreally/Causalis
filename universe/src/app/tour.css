@@ -31,7 +31,6 @@
   color: #e4eaff;
   font-size: 21px;
   line-height: 1;
-  touch-action: manipulation;
   cursor: pointer;
 }
 .star-lens.on {
@@ -137,7 +136,6 @@ body.touring .fleet-tally {
   background: linear-gradient(180deg, #f4f7ff 0%, #c9d6f2 48%, #a9bbe4 52%, #d8e3fb 100%);
   color: #16264e;
   font-size: 14px;
-  touch-action: manipulation;
   cursor: pointer;
 }
 .tour-acts button[hidden] {
@@ -204,7 +202,6 @@ body.touring .fleet-tally {
   font-size: 14px;
   line-height: 1.25;
   text-align: left;
-  touch-action: manipulation;
   cursor: pointer;
 }
 .ride-who small {
@@ -223,7 +220,6 @@ body.touring .fleet-tally {
   color: #16264e;
   font-size: 12px;
   line-height: 1.1;
-  touch-action: manipulation;
   cursor: pointer;
 }
 .fleet-film.riding .film-words,

@@ -54,7 +54,6 @@ body.street-filming[data-street="army"] #world {
   background: linear-gradient(180deg, #3a4560 0%, #232b40 100%);
   color: #eef2fa;
   font-size: 15px;
-  touch-action: manipulation;
   cursor: pointer;
 }
 .street-bar .street-page {
@@ -128,7 +127,6 @@ body.street-filming .sound-button.free {
   background: linear-gradient(180deg, #3a4560 0%, #232b40 100%);
   color: #eef2fa;
   font-size: 15px;
-  touch-action: manipulation;
   cursor: pointer;
 }
 .street-speeds .speed.active {

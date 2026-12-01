@@ -872,12 +872,10 @@ canvas.thumb.thumb-zoomable {
   box-sizing: content-box;
   padding: 8px;
   margin: -8px -2px -8px -8px;
-  touch-action: manipulation;
 }
 /* A page's own picture of a made thing, a stuff or a plant: pressed, it is drawn large. */
 .portrait-zoomable {
   cursor: zoom-in;
-  touch-action: manipulation;
 }
 /* (A 26 px picture in a board line's 26 px column: its padding taken back on every side.) */
 .board-icon canvas.thumb.thumb-zoomable {
@@ -3681,7 +3679,6 @@ body.with-palette .hint {
     0 0 0 3px rgba(0, 0, 0, 0.45),
     inset 0 0 18px rgba(0, 0, 0, 0.6);
   background: #02080c;
-  touch-action: manipulation;
   cursor: crosshair;
 }
 .drop-bar {

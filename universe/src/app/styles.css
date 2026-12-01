@@ -30,8 +30,15 @@ body {
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
   overscroll-behavior: none;
+}
+/* Nothing of the page is zoomed by fingers, where they start on a bar, a card or a page as much as on the world: two
+   fingers on the HUD pinched the whole page larger ("manipulation" lets a pinch through, and Safari does not heed the
+   viewport's user-scalable=no), and its corners, with their buttons, were then off the screen. A list is still pushed
+   along either way; what takes its own touches (the world, a stick, a course) says so itself and is not overruled. Said
+   of every element, not the page alone: Safari has zoomed on a double tap of a button whose own touch-action was auto. */
+* {
+  touch-action: pan-x pan-y;
 }
 input,
 textarea,

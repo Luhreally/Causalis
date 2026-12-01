@@ -92,7 +92,6 @@ body.homing:has(.page-window:not([hidden])) .home-who {
   font-size: 12px;
   text-align: left;
   pointer-events: auto;
-  touch-action: manipulation;
 }
 .home-who,
 .home-acts {
@@ -131,7 +130,6 @@ body.homing:has(.page-window:not([hidden])) .home-who {
   background: linear-gradient(180deg, #f4f7ff 0%, #c9d6f2 48%, #a9bbe4 52%, #d8e3fb 100%);
   color: #16264e;
   font-size: 15px;
-  touch-action: manipulation;
   cursor: pointer;
 }
 button.home-look {
@@ -145,6 +143,5 @@ button.home-look {
   color: #16264e;
   font-size: 16px;
   font-weight: 700;
-  touch-action: manipulation;
   cursor: pointer;
 }

@@ -55,7 +55,6 @@ body.filming
   color: #16264e;
   font-size: 15px;
   pointer-events: auto;
-  touch-action: manipulation;
   cursor: pointer;
 }
 .film-words {
