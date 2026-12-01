@@ -665,7 +665,7 @@ export function cellOffers(o: {
           ? mate
             ? "Call a mate of your kind: your young will mix the two of you"
             : "You have gathered enough: divide, and choose a daughter"
-          : `Eat to grow: ${Math.round(full * 100)}% of the way to ${mate ? "mating" : "dividing"}`,
+          : `Eat to grow: ${Math.floor(full * 100)}% of the way to ${mate ? "mating" : "dividing"}`,
     },
     {
       act: "dart",
@@ -980,7 +980,8 @@ export function whatNow(n: CellNow): string {
     // (With a nucleus, a full cell mates: the key says Mate, not Divide.)
     mates = n.t.nucleus,
     way = mates ? "mating" : "dividing",
-    toFull = Math.round(Math.max(0, Math.min(1, (n.energy - w) / w)) * 100);
+    // (Floored: 100% is said only when Divide can be pressed.)
+    toFull = Math.floor(Math.max(0, Math.min(1, (n.energy - w) / w)) * 100);
   if (n.energy >= 2 * w)
     return mates
       ? "You are full: press 💞 Mate. One of your kind comes to you, and you choose among your young."

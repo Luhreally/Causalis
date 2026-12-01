@@ -405,7 +405,7 @@ export function stepHeld(s: DropState, h: DropHand): void {
   h.act = null;
   if (act === "divide") {
     if (c.energy < 2 * w)
-      told(`Not yet: ${Math.round(Math.max(0, (c.energy - w) / w) * 100)}% of the way`, false);
+      told(`Not yet: ${Math.floor(Math.max(0, (c.energy - w) / w) * 100)}% of the way`, false);
     else if (h.traits.nucleus) {
       if (h.mate === null) {
         h.mate = callMate(s, c, h);
