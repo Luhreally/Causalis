@@ -399,6 +399,21 @@ export function storyPage(
       }
       // (First, the stage's own key where there is a ship to wait for: the years let pass in the mode, until the
       // ship asked for sails, or until one under way comes down.)
+      // (Nothing lacking: its ship sent now on its ruler's word, said with what it costs, beside letting the years pass.)
+      for (const v of st.verbs.filter((y) => y.key === "ship")) {
+        const box = el(
+          "div",
+          v.why ? "line-council line-ship-word cannot" : "line-council line-ship-word",
+        );
+        box.append(
+          el("div", "line-council-what", `${v.icon} ${v.label}`),
+          el("div", "line-council-cost", `Costs: ${v.cost}`),
+          el("div", "line-council-cost", `Does: ${v.effect}`),
+          ...(v.why ? [el("div", "line-council-cost", `Not now: ${v.why}`)] : []),
+          space.verb(v, !v.why),
+        );
+        parts.push(box);
+      }
       const under = st.ships.filter((x) => !x.arrived);
       if (under.length) parts.push(space.ride("🚀 Ride aboard your ship", under[0]!.land));
       else if (st.asked && !st.asked.taken && !st.wants.length)

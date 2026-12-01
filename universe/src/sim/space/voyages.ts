@@ -614,6 +614,80 @@ export function voyageYear(ctx: PopulationContext, t: SimTime): void {
   }
 }
 
+/**
+ * Why a realm could not send its ship now on its ruler's word (null: it could), by the voyage's own rules but its yearly
+ * chance (Live a Line's stars, 2026-12-01): a station and habitats, a drive and a star in reach, the machines a ship asks,
+ * a crew from a land crowded enough, its last ship long enough gone, no other ship sailed this year.
+ */
+export function sailProblem(ctx: PopulationContext, p: Polity): string | null {
+  const { world } = ctx,
+    g = ctx.generated;
+  if (!isProvinceWorld(g)) return "its world has no lands kept for ships";
+  const sites = starSitesOf(world)!,
+    year = yearOfMoment(world.now),
+    prog = spaceOf(world).of(p.ref);
+  if (!prog?.station || !knows(ctx, p.seat, "habitats"))
+    return "it lacks a station kept in orbit or habitats its people could live in";
+  const last = sites
+    .all()
+    .filter(([, s]) => s.realm === p.ref)
+    .at(-1)?.[1];
+  if (
+    (last && year - last.departed < VOYAGE_GAP) ||
+    year - lastFarSailed(world, p.ref) < VOYAGE_GAP
+  )
+    return `its last ship sailed less than ${VOYAGE_GAP} years ago`;
+  const machines = machinesOfRealm(ctx, p);
+  if (machines * COLONY_SHARE < STARSHIP_MACHINES) return "it lacks the machines a ship asks";
+  if (!voyageTarget(ctx, p, machines))
+    return "no star in its reach holds a world its people could live on";
+  if (!crewLand(ctx, p)) return `no land of its own holds enough people for a crew of ${COLONISTS}`;
+  if (sites.all().some(([, s]) => s.departed === year))
+    return "another ship sailed from its world this year: one a year";
+  return null;
+}
+
+/** The realm's most crowded land of its home world, if it could spare a crew. */
+function crewLand(ctx: PopulationContext, p: Polity): Province | null {
+  const origin = p.members
+    .map((c) => ctx.provinces.get(c))
+    .filter((x): x is Province => x !== undefined && onHome(ctx.generated, x.cell))
+    .sort((a, b) => b.total() - a.total() || a.cell - b.cell)[0];
+  return origin && origin.total() >= COLONISTS * 5 ? origin : null;
+}
+
+/**
+ * A realm's ship sent now on its ruler's word (`cause`, the command): as the voyage sends one, where the asked star is
+ * heeded and the ask spent, its reasons its ruler's will. Check sailProblem first.
+ */
+export function sailOnWord(ctx: PopulationContext, p: Polity, cause: Ref): void {
+  const { world } = ctx,
+    year = yearOfMoment(world.now),
+    machines = machinesOfRealm(ctx, p),
+    origin = crewLand(ctx, p)!,
+    choice = voyageTarget(ctx, p, machines)!,
+    reasons: Factor[] = [
+      {
+        name: "its ruler's word",
+        value: 1,
+        contribution: 1,
+        source: { ref: cause, role: "agent", weight: 1 },
+      },
+    ];
+  const asked = askedStar(world, p.ref),
+    heeded = asked === choice.target.star.ref,
+    lost = !!asked && !heeded && starTaken(world, asked);
+  if (heeded || lost)
+    reasons.push({
+      name: heeded ? ASKED_REASON : ASKED_TAKEN,
+      value: 1,
+      contribution: 0,
+      source: null,
+    });
+  sail(ctx, p, origin, choice.drive, choice.target, reasons, machines, year);
+  if (heeded || lost) spendAsk(world, p.ref);
+}
+
 /** A ship's crossing by its own clock and home's, for its arrival's telling (none by a lane's throw: no speed kept). */
 function arrivalClocks(s: StarSite): { home?: number; aboard?: number; word?: number } {
   if (s.lane) return {};

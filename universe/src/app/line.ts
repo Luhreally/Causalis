@@ -1497,6 +1497,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       realm: true,
     },
   ];
+  /** How good its people may get at each: twice at a band's crafts, three times at a realm's counsel. */
+  const betterMost = (b: { realm: boolean }) => (b.realm ? 3 : 2);
   /**
    * The choice card of its sparks (2026-12-01): what its people get better at, each a spark, twice at most; its band's
    * and village's crafts while a band is led, its realm's counsel once it rules. Its effect is said, and seen: its store
@@ -1522,18 +1524,18 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             if ((saga!.sparks ?? 0) > 0) betterCard();
             else layer(null);
           });
-        k.disabled = n >= 2;
-        k.title = n >= 2 ? "Twice is the most" : b.words;
+        k.disabled = n >= betterMost(b);
+        k.title = n >= betterMost(b) ? "As good as it can be" : b.words;
         return k;
       });
     layer(
       card(
         "What do your people get better at?",
         [
-          `✨ ${sparks} ${sparks === 1 ? "spark" : "sparks"}, earned by your people's deeds (each goal met, each step and age earned). Each spent makes them better at one thing, twice at most:`,
+          `✨ ${sparks} ${sparks === 1 ? "spark" : "sparks"}, earned by your people's deeds (each goal met, each step and age earned). Each spent makes them better at one thing (${realmNow ? "three times" : "twice"} at most):`,
           ...BETTER.filter((b) => b.realm === realmNow).map(
             (b) =>
-              `${b.icon} ${b.label}${better[b.id] ? ` (${better[b.id]} of 2)` : ""}: ${b.words}.`,
+              `${b.icon} ${b.label}${better[b.id] ? ` (${better[b.id]} of ${betterMost(b)})` : ""}: ${b.words}.`,
           ),
         ],
         [...keys, key("Not now", () => layer(null), true)],
@@ -1552,12 +1554,14 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         "line-link line-spend-sparks",
         "✨ Spend them: what your people get better at ›",
       );
+    // (Nothing left this stage could be the better at: said so, the key held.)
+    const open = BETTER.some((b) => b.realm === realmNow && (better[b.id] ?? 0) < betterMost(b));
     k.onclick = () => betterCard();
-    k.disabled = (saga?.sparks ?? 0) < 1;
+    k.disabled = (saga?.sparks ?? 0) < 1 || !open;
     return [
       fact(
         "✨ Sparks",
-        `${saga?.sparks ?? 0}: one for each goal met, two for each step earned${realmNow ? ", one for each age ruled" : ""}.${got.length ? ` Better at: ${got.join(", ")}.` : ""}`,
+        `${saga?.sparks ?? 0}: one for each goal met, two for each step earned${realmNow ? ", one for each age ruled" : ""}.${got.length ? ` Better at: ${got.join(", ")}.` : ""}${open ? "" : " Its people are as good as they can be at all this stage offers: sparks are kept."}`,
       ),
       k,
     ];
@@ -2179,7 +2183,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         : before;
       hud.say(
         ok
-          ? `Done: ${v.label.replace(/^./, (c) => c.toLowerCase())}. ${now > before ? `Its way to a ship: ${Math.round(100 * before)}% → ${Math.round(100 * now)}%.` : storyStars?.wants.length === 0 ? "It lacks nothing now." : ""}`
+          ? `Done: ${v.label.replace(/^./, (c) => c.toLowerCase())}. ${now > before ? `Its way to a ship: ${Math.round(100 * before)}% → ${Math.round(100 * now)}%.` : storyStars?.wants.length === 0 ? "It lacks nothing now." : `${v.effect.replace(/^./, (c) => c.toUpperCase())}.`}`
           : `It was turned back: ${(r as { error?: string }).error ?? ""}`,
         !ok,
       );

@@ -347,7 +347,7 @@ export function starsOf(world: World, at: unknown): LineStars | null {
     realm: { ref: realm.ref, name: realmName(realm) },
     year,
     wants: reach.wants,
-    verbs: reach.wants.length ? shipVerbs(ctx, realm) : [],
+    verbs: shipVerbs(ctx, realm),
     ruler: realm.ruler.name,
     path: voyagePath(ctx, realm),
     asked:

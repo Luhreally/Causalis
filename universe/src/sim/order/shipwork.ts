@@ -32,7 +32,14 @@ import {
   spaceOf,
   spendMachines,
 } from "../space/space.ts";
-import { STARSHIP_MACHINES, voyagePath, type VoyageStep } from "../space/voyages.ts";
+import {
+  STARSHIP_MACHINES,
+  sailOnWord,
+  sailProblem,
+  voyagePath,
+  voyageReach,
+  type VoyageStep,
+} from "../space/voyages.ts";
 import { giftOf, rulerProblem } from "./reign.ts";
 
 export const SHIPWORK_EVENTS = {
@@ -41,7 +48,17 @@ export const SHIPWORK_EVENTS = {
 };
 
 /** How a ruler may close a lack. */
-export const SHIP_WORDS = ["bring", "send", "take", "find", "fly", "works", "buy", "make"] as const;
+export const SHIP_WORDS = [
+  "bring",
+  "send",
+  "take",
+  "find",
+  "fly",
+  "works",
+  "buy",
+  "make",
+  "sail",
+] as const;
 export type ShipWord = (typeof SHIP_WORDS)[number];
 
 /** What each costs and does, for its words. */
@@ -72,8 +89,8 @@ export const SHIPWORK = {
 
 /** A ruler's word toward a ship, as the stars page shows it before it is pressed. */
 export type ShipVerb = {
-  /** The want it closes (voyages.ts VoyageStep key). */
-  readonly key: VoyageStep["key"];
+  /** The want it closes (voyages.ts VoyageStep key), or "ship": nothing lacking, the ship itself sent. */
+  readonly key: VoyageStep["key"] | "ship";
   readonly word: ShipWord;
   readonly icon: string;
   /** What, and who: "Send for the craft of steel from the league of Varn". */
@@ -277,6 +294,21 @@ const FIRSTS = {
 
 /** The verbs that would close what a realm lacks to send a ship, as its ruler may give them now. */
 export function shipVerbs(ctx: PopulationContext, p: Polity): ShipVerb[] {
+  // (Nothing lacking: the ship itself sent now, without waiting on the year its realm would choose.)
+  if (!voyageReach(ctx, p, 1).wants.length)
+    return [
+      {
+        key: "ship",
+        word: "sail",
+        icon: "🚀",
+        label: "Send your realm's ship to the stars now",
+        cost: `the ${n(STARSHIP_MACHINES)} machines a ship takes, and ${n(500)} of its people from its most crowded land`,
+        effect:
+          "a ship of yours sails at once, for the star you asked for if it is still free, else the one its realm would choose",
+        why: sailProblem(ctx, p),
+        args: { word: "sail" },
+      },
+    ];
   const path = voyagePath(ctx, p),
     out: ShipVerb[] = [];
   for (const step of path.steps) {
@@ -589,6 +621,10 @@ export function installShipwork(world: World, ctx: () => PopulationContext): voi
             grain: paid,
             from: b.lots.length === 1 ? realmName(b.lots[0]!.from) : `${b.lots.length} realms`,
           });
+          return;
+        }
+        case "sail": {
+          sailOnWord(c, p, command.id);
           return;
         }
         case "make": {
