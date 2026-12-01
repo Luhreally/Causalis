@@ -129,7 +129,7 @@ body.godpalette .reign-hud :is(.reign-tray, .reign-sheet, .reign-told, .reign-wi
 }
 .reign-sheet,
 .reign-window {
-  max-height: calc(100vh - 330px);
+  max-height: calc(100dvh - 330px);
   background: rgba(10, 20, 40, 0.97);
   overflow-y: auto;
   overscroll-behavior: contain;

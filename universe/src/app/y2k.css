@@ -2938,7 +2938,7 @@ canvas.arms {
   left: 50%;
   top: 50%;
   width: min(34rem, calc(100vw - 16px));
-  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
   overflow: auto;
   padding: 0 0 10px;
   transform: translate(-50%, -50%);

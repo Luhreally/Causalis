@@ -288,7 +288,7 @@ body.placing > .sound-button {
 .place-sheet {
   bottom: calc(var(--place-b) + 62px);
   /* (Never up to the alert column, whose six keys end some 340 px down.) */
-  max-height: min(52vh, 520px, calc(100vh - 420px));
+  max-height: min(52vh, 520px, calc(100dvh - 420px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -557,7 +557,7 @@ body.placing .page-window {
   .place-alerts {
     top: calc(var(--place-top) + 60px);
     width: 270px;
-    max-height: calc(100vh - 80px);
+    max-height: calc(100dvh - 80px);
     overflow-y: auto;
   }
   .place-alert-row {
