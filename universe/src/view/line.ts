@@ -13,6 +13,8 @@
 // (host/saga.ts). Its page's part is app/line.ts, fetched only when the mode is entered.
 import { finish, hashString, mix } from "../kernel/index.ts";
 import { reynolds } from "../rules/index.ts";
+// (What a line's cells carry into its first body: the rule, for the line's pages to show it coming.)
+export { cellLegacy, type CellCarried } from "../rules/index.ts";
 import type { DropKind } from "../bridge/index.ts";
 import { FIELD_H, gap, worth, type DropState } from "./drop.ts";
 
