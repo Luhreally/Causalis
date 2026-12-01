@@ -318,6 +318,10 @@ export class MeadowScene {
    * while one is held (the body's stage), so the god's meadow is as it was.
    */
   private readonly marks: Record<"me" | "kin" | "prey" | "hunter", InstancedBatch>;
+  /** Whether a kind hunts the one held, as the mode that holds it reckons it (the meadow's prey rule where none says). */
+  huntsHeld:
+    ((hunter: MeadowState["kinds"][number], held: MeadowState["kinds"][number]) => boolean) | null =
+    null;
   /** Each lineage drawn, by its ref (those let go from the meadow let go here). */
   private drawn = new Map<string, Drawn>();
   private readonly parts: BeastPart[] = [];
@@ -766,7 +770,7 @@ export class MeadowScene {
         const k = s.kinds[b.kind]!;
         if (Math.hypot(b.x - me.x, b.z - me.z) > MARK_NEAR) continue;
         if (b.kind === me.kind) lists.kin.push(b);
-        else if (meadowPrey(k, mk)) lists.hunter.push(b);
+        else if ((this.huntsHeld ?? meadowPrey)(k, mk)) lists.hunter.push(b);
         else if (meadowPrey(mk, k)) lists.prey.push(b);
       }
     }
@@ -778,7 +782,8 @@ export class MeadowScene {
           k = s.kinds[b.kind]!,
           inPool = !!s.pond && Math.hypot(b.x - s.pond.x, b.z - s.pond.z) < s.pond.r,
           top = inPool ? 0.02 : grassDrawn(s.grass[meadowCellAt(b.x, b.z)] ?? 0, this.grassCap),
-          r = Math.max(0.35, k.length * 0.42) * grownOf(k, b) * M * (id === "me" ? 1.15 : 1);
+          // (Wider than the body and its legs, so that it shows about a beast seen from the side, not only from above.)
+          r = Math.max(0.35, k.length * 0.62) * grownOf(k, b) * M * (id === "me" ? 1.15 : 1);
         out[0] = b.x * M;
         out[1] = top + 0.004;
         out[2] = b.z * M;
