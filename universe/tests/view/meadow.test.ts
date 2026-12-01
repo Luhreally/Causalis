@@ -330,3 +330,41 @@ test("a call brings beasts of other kinds that neither hunt it nor are hunted by
     "and one of another kind beside them",
   );
 });
+
+test("the patch a held grazer heads for stays marked till reached, eaten out, or clearly worse", async () => {
+  const { heldFood, holdMeadow, meadowHeld } = await import("../../src/view/index.ts");
+  const m = newMeadow(PLAN, 2, "aim");
+  const k = m.kinds.findIndex((x) => x.niche === "grazer"),
+    ox = m.beasts.find((x) => x.kind === k && x.doing !== "coming")!;
+  holdMeadow(m, ox.id);
+  const h = meadowHeld(m)!.h,
+    cols = Math.round(140 / 5),
+    cellOf = (x: number, z: number) => Math.floor((z + 45) / 5) * cols + Math.floor((x + 70) / 5);
+  const far = {
+    ...heldFood(m)
+      .filter((s) => s.d > 6)
+      .sort((a, b) => b.d - a.d)[0]!,
+  };
+  // (The stick toward it: it is taken as the patch it goes for.)
+  h.mx = (far.x - ox.x) / far.d;
+  h.mz = (far.z - ox.z) / far.d;
+  const seen = heldFood(m);
+  assert.notEqual(h.aim, null, "a patch ahead is the one it goes for");
+  const to = seen.find((s) => cellOf(s.x, s.z) === h.aim)!;
+  assert.ok(to, "and it is marked");
+  far.x = to.x;
+  far.z = to.z;
+  // (Others come to graze there, and the grass elsewhere greens: a little worse, still marked.)
+  const rival = m.beasts.find((x) => x !== ox && m.kinds[x.kind]!.feed === "graze")!;
+  rival.x = far.x;
+  rival.z = far.z;
+  rival.doing = "grazing";
+  assert.ok(
+    heldFood(m).some((s) => s.x === far.x && s.z === far.z),
+    "still marked with one other at it",
+  );
+  // (Eaten out: dropped.)
+  m.grass[cellOf(far.x, far.z)] = 0.05;
+  heldFood(m);
+  assert.notEqual(h.aim, cellOf(far.x, far.z), "eaten out, no longer the one");
+});

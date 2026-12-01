@@ -15,7 +15,7 @@ const M = 0.1,
 
 export type FoodDrawn = {
   /** Where its food lies (m), nearest first: what it grazes, browses or eats at; and what it could spring on. */
-  readonly spots: readonly { x: number; z: number; prey: boolean }[];
+  readonly spots: readonly { x: number; z: number; prey: boolean; aim?: boolean }[];
   /** Its body's drawn length (m): the marks are made to its scale. */
   readonly size: number;
   /** The water's food about it, where it eats what drifts (0 … 1+), and where it is (m); null: it does not. */
@@ -72,7 +72,10 @@ export class LineFood {
       place = (list: typeof food) => (i: number, out: number[]) => {
         const s = list[i]!,
           // (Each its own bob and its own swell, so that they read as lights, not as things.)
-          k = 0.85 + 0.2 * Math.sin((d?.t ?? 0) * 3 + i * 1.7);
+          k =
+            (0.85 + 0.2 * Math.sin((d?.t ?? 0) * 3 + i * 1.7)) *
+            // (The one it is going to: larger, so that it reads as the one, and stays.)
+            (s.aim ? 1.5 : 1);
         out[0] = s.x * M;
         out[1] = (r * 2.2 + r * 0.6 * Math.sin((d?.t ?? 0) * 2 + i)) * M;
         out[2] = s.z * M;
