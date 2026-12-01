@@ -623,10 +623,16 @@ try {
   // 16. The director: a take of the newest fight, when it is recent enough to be filmed.
   const newest = list.fights[0];
   if (newest && AT - newest.year <= 5) {
-    // (The director holds while the clock does: it runs for this, the last step, so the hash above stands.)
+    // (The director holds while the clock does: it runs for this, the last step, so the hash above stands. And it holds while
+    // a page is read, as a viewer's would: the war's page of step 15 is closed, and the clock the world was opened held at is
+    // let go by its bar, as a viewer lets it go, not only asked of the world's own clock, which the bar does not hear.)
+    await k("globalThis.causalis.closePage?.()");
+    await k(
+      `(() => { if (!globalThis.causalis.clock().stopped) return; const b = [...document.querySelectorAll(".panel:not([hidden]) .timebar .speeds button")][1]; b?.click(); })()`,
+    );
     await k("globalThis.causalis.client.setSpeed(86400)");
     await k("globalThis.causalis.watchIt(true)");
-    await until(
+    const taken = await until(
       "the director's take of a fight, or the film",
       async () =>
         (await k<string | null>("globalThis.causalis.director()?.take?.kind ?? null")) ===
@@ -634,6 +640,14 @@ try {
       // (Its take comes after the director's own look about, on its clock: on CI's slow frames that outran half a minute.)
       slow(90000),
     );
+    if (!taken)
+      say(
+        `the director as it stood: ${JSON.stringify(
+          await k(
+            "({ director: globalThis.causalis.director(), clock: globalThis.causalis.clock(), page: globalThis.causalis.pageOpen?.() ?? null })",
+          ),
+        )}`,
+      );
     if (await playing()) await k(`${f}.skip()`);
     await k("globalThis.causalis.watchIt(false)");
   } else
