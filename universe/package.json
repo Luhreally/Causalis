@@ -119,6 +119,7 @@
     "gate:102": "node tools/phase102-gate.ts",
     "gate:105": "node tools/phase105-gate.ts",
     "gate:106": "node tools/phase106-gate.ts",
+    "gate:layout": "node tools/layout-gate.ts",
     "gate:107": "node tools/phase107-gate.ts",
     "gate:108": "node tools/phase108-gate.ts",
     "gate:111": "node tools/phase111-gate.ts",

@@ -13,6 +13,7 @@ import { WhyTree, el } from "./why.ts";
 import { folder } from "./window.ts";
 import { breakdownCard, type HoverTips } from "./hovertip.ts";
 import { KEY_LINES, steerWords } from "./keys.ts";
+import { layoutNow, layoutSwitch, onLayout } from "./layout.ts";
 
 /** A quality the viewer may choose (the render module's names, or Auto). */
 type QualityChoice = "auto" | "low" | "balanced" | "high" | "ultra";
@@ -518,15 +519,22 @@ export class PlanetPanel {
       })(),
       setOpen = (on: boolean) => {
         document.body.classList.toggle("bar-open", on);
-        fold.textContent = on ? "▴" : "☰";
+        // (In the New layout ☰ is the Menu's sign, and the menu is no longer in the bar: the fold is an arrow both ways.)
+        const fresh = layoutNow() === "new";
+        fold.textContent = on ? "▴" : fresh ? "▾" : "☰";
         fold.setAttribute(
           "aria-label",
-          on ? "Fold the bar" : "More: the world's numbers, menu and maps",
+          on
+            ? "Fold the bar"
+            : fresh
+              ? "More: the world's numbers and maps"
+              : "More: the world's numbers, menu and maps",
         );
         fold.title = fold.getAttribute("aria-label")!;
         fold.setAttribute("aria-expanded", String(on));
       };
     setOpen(opened);
+    onLayout(() => setOpen(document.body.classList.contains("bar-open")));
     fold.onclick = () => {
       const on = !document.body.classList.contains("bar-open");
       setOpen(on);
@@ -542,6 +550,7 @@ export class PlanetPanel {
       const b = el("button", "link");
       b.append(el("span", "menu-icon", icon), el("span", "word", word));
       b.title = word;
+      b.dataset.menu = word.toLowerCase().replace(/\s+/g, "-");
       return b;
     };
     // The world's chronicle and its ledger, pages of the page window (Phase 10 M96b).
@@ -1265,7 +1274,15 @@ export class PlanetPanel {
   /** The saves kept in this browser: each one's world, year and size, to load; and files. */
   async showSaves(): Promise<void> {
     this.worldPage("Saves");
-    this.whyBox.replaceChildren(
+    await this.savesInto(this.facts, this.whyBox, () => this.title.textContent === "Saves");
+  }
+
+  /**
+   * The saves drawn into a box of any window's (the world's own page, or the Menu's): `note` takes the words about
+   * them, and `alive` says whether the box still shows them when the list comes.
+   */
+  async savesInto(facts: HTMLElement, note: HTMLElement, alive: () => boolean): Promise<void> {
+    note.replaceChildren(
       el(
         "p",
         "muted",
@@ -1279,7 +1296,7 @@ export class PlanetPanel {
       pick = el("button", "act", "Open a save from a file");
     now.onclick = async () => {
       said.textContent = await this.onSave();
-      void this.showSaves().then(() => this.facts.prepend(said));
+      void this.savesInto(facts, note, alive).then(() => facts.prepend(said));
     };
     file.onclick = async () => (said.textContent = await this.onExport());
     open.type = "file";
@@ -1292,7 +1309,7 @@ export class PlanetPanel {
       if (f) said.textContent = await this.onImport(f);
     };
     const saves = await this.onSaves();
-    if (this.title.textContent !== "Saves") return;
+    if (!alive()) return;
     const WORLDS: Record<string, string> = {
       earth: "Earth",
       alien: "An alien world",
@@ -1320,9 +1337,9 @@ export class PlanetPanel {
         yes.onclick = async () => {
           yes.disabled = true;
           const told = await this.onDeleteSave(s);
-          await this.showSaves();
+          await this.savesInto(facts, note, alive);
           said.textContent = told;
-          this.facts.prepend(said);
+          facts.prepend(said);
         };
         line.replaceChildren(ask);
         yes.focus();
@@ -1331,7 +1348,7 @@ export class PlanetPanel {
       return line;
     };
     const rows = saves.map(row);
-    this.facts.replaceChildren(
+    facts.replaceChildren(
       now,
       el("h3", undefined, "Kept in this browser"),
       ...(rows.length ? rows : [el("p", "muted", "Nothing saved yet.")]),
@@ -1346,6 +1363,14 @@ export class PlanetPanel {
   /** Settings: how finely the world is drawn (the history is the same at every one). */
   showSettings(): void {
     this.worldPage("Settings");
+    this.settingsInto(this.facts, this.whyBox, () => this.title.textContent === "Settings");
+  }
+
+  /**
+   * The settings drawn into a box of any window's (the world's own page, or the Menu's); `alive` says whether the box
+   * still shows them. `controls` false leaves the keys out (the Menu lists them under Help, once).
+   */
+  settingsInto(facts: HTMLElement, note: HTMLElement, alive: () => boolean, controls = true): void {
     const WORDS: Record<QualityChoice, string> = {
         auto: "Auto — as fine as this device holds smoothly, stepping down if it drags",
         low: "Low — the plainest drawing, for old or tired devices",
@@ -1372,7 +1397,7 @@ export class PlanetPanel {
     draw();
     // The frame rate, kept up while the page is open.
     const tick = setInterval(() => {
-      if (this.title.textContent !== "Settings") clearInterval(tick);
+      if (!alive()) clearInterval(tick);
       else draw();
     }, 1000);
     // The keys and the mouse (a phone's fingers are told under each scene).
@@ -1538,7 +1563,9 @@ export class PlanetPanel {
         row.append(el("span", "sound-name", name), input, at);
         heard.append(row);
       }
-    this.facts.replaceChildren(
+    facts.replaceChildren(
+      el("h3", undefined, "Layout"),
+      layoutSwitch(),
       el("h3", undefined, "Sound"),
       heard,
       el("h3", undefined, "Quality"),
@@ -1552,10 +1579,9 @@ export class PlanetPanel {
       gore,
       el("h3", undefined, "The world's own hand"),
       nature,
-      el("h3", undefined, "Controls"),
-      keys,
+      ...(controls ? [el("h3", undefined, "Controls"), keys] : []),
     );
-    this.whyBox.replaceChildren(
+    note.replaceChildren(
       el(
         "p",
         "muted",

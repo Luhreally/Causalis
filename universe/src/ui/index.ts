@@ -70,6 +70,8 @@ export { yearsWorld } from "./years-search.ts";
 export { setWrittenHold } from "./written.ts";
 export { Alerts, LogButton } from "./alerts.ts";
 export { CornerRail } from "./corner-rail.ts";
+export { Menu, registerGuide, type Guide, type MenuHost } from "./menu.ts";
+export { layoutNow, layoutSwitch, onLayout, setLayout, type Layout } from "./layout.ts";
 export { ArmsBook, drawArms, paintArms } from "./arms.ts";
 export { EventWindows, isGreat, type EventMode } from "./events.ts";
 export { GodPalette, PALETTE_KINDS, WAY_CHOICES, type TownPlace } from "./palette.ts";

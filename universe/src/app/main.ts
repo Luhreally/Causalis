@@ -46,7 +46,9 @@ import {
   warmGlyphs,
   yearsWorld,
 } from "../ui/index.ts";
-import { CornerRail, phoneSized } from "../ui/index.ts";
+import { CornerRail, Menu, layoutNow, phoneSized } from "../ui/index.ts";
+import { HOW } from "./how.ts";
+import "./layout.css";
 import { closeLifeSheet, showLifeSheet, type LifeSheet } from "../ui/index.ts";
 import { THUMB_TIMES, bannerMs, drawPortrait, forgetBanners, paintThumb } from "../ui/index.ts";
 import type { PlaceMode, Portrait } from "../bridge/index.ts";
@@ -1620,6 +1622,9 @@ type Exposed = {
   /** Go to where a thing is to be seen. */
   goTo?: (ref: string) => Promise<void>;
   scale?: () => string;
+  /** The New layout's Menu (ui/menu.ts), and the layout shown (ui/layout.ts): for the look tools and the overlap gate. */
+  menu?: Menu;
+  layout?: () => string;
   /** Everyone in sight now, and what they are at (for the look tools). */
   peopleNow?: () => {
     name: string;
@@ -2101,6 +2106,24 @@ async function runPlanetPage(): Promise<void> {
   sound.tell(airOf("globe"));
   sound.mount(corner);
   exposed.sound = sound;
+  // The Menu (the New layout's: ui/layout.ts, ui/menu.ts): one ☰ first on the rail at every scale, for what the world's
+  // bar keeps in its row of signs. It asks what those signs ask; Classic never shows it.
+  const menu = new Menu(corner, hud, {
+    client,
+    open: (ref) => void pageWindow.open(ref),
+    atWorld: () => scale === "globe",
+    settings: (facts, note, alive) => planetPanel.settingsInto(facts, note, alive, false),
+    saves: (facts, note, alive) => planetPanel.savesInto(facts, note, alive),
+    save: () => planetPanel.onSave(),
+    sky: () => planetPanel.onSky(),
+    genesis: () => planetPanel.onGenesis(),
+    title: () => planetPanel.onMenu(),
+    walk: () => planetPanel.onHelp(),
+    search: () => searchBox.open(),
+    how: HOW,
+  });
+  exposed.menu = menu;
+  exposed.layout = layoutNow;
   // The rail kept to its room, what it opens one at a time (2026-11-11: no window over another).
   const cornerRail = new CornerRail(corner);
   for (const [sel, close] of [
