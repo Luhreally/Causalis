@@ -725,6 +725,7 @@ export type LessonId =
   | "move"
   | "young"
   | "pack"
+  | "home"
   | "now"
   | "hunt"
   | "seed"
@@ -837,6 +838,14 @@ export const LESSONS: readonly {
     title: "Keep a pack",
     words:
       "Press 📣 Call: those of your kind that hear it come, and up to four keep with you as your pack, walking after you (and two of other kinds that neither hunt you nor are hunted by you may keep with you too). A hunter singles out one alone, not one among many eyes. Your pack shows beside your name.",
+    show: ".line-strip",
+  },
+  {
+    id: "home",
+    stage: "body",
+    title: "Your home",
+    words:
+      "The nest you make when you court is your home, kept while you live: 🏠 and how far it lies show beside your name. Come back to it and keep still a moment to rest there: you spend half as much, and your young there are safer, your eyes on them. A hunter near it while you are away is told: go back. A line that keeps a home makes a band that keeps watch at its camp.",
     show: ".line-strip",
   },
   {

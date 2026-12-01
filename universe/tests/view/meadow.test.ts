@@ -368,3 +368,26 @@ test("the patch a held grazer heads for stays marked till reached, eaten out, or
   heldFood(m);
   assert.notEqual(h.aim, cellOf(far.x, far.z), "eaten out, no longer the one");
 });
+
+test("a held beast back at its home and still spends half as much", async () => {
+  const { holdMeadow, meadowHeld } = await import("../../src/view/index.ts");
+  const spent = (home: boolean) => {
+    const m = newMeadow(PLAN, 2, "home");
+    const k = m.kinds.findIndex((x) => x.niche === "grazer"),
+      ox = m.beasts.find((x) => x.kind === k && x.doing !== "coming")!;
+    holdMeadow(m, ox.id);
+    const h = meadowHeld(m)!.h;
+    h.home = home ? { x: ox.x, z: ox.z } : null;
+    // (Kept off the grass, so that it does not eat meanwhile.)
+    m.grass.fill(0);
+    const was = ox.energy;
+    for (let i = 0; i < 20; i++) stepMeadow(m);
+    return was - ox.energy;
+  };
+  const away = spent(false),
+    home = spent(true);
+  assert.ok(
+    home < away * 0.7,
+    `at home it spends less (${home.toFixed(4)} against ${away.toFixed(4)})`,
+  );
+});

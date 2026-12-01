@@ -395,6 +395,9 @@ for (const view of [
     metTried = -99,
     othersTried = false,
     mealWatch = false,
+    homeRests = 0,
+    homeSeen = false,
+    homeWarned = "",
     stageTimes: string[] = [],
     noKeyHead = "",
     noKeyAt = 0,
@@ -556,6 +559,38 @@ for (const view of [
         return;
       }
       await hold(steerTo(e.yaw, sought.dx, sought.dz));
+      await page.waitForTimeout(150);
+      return;
+    }
+    // (Its home, where it has one and its goal is open, or it is low and the hunter near: back there, and still.)
+    const home = await k<{ dx: number; dz: number; d: number; rests: number } | null>(
+      "globalThis.causalis.lineMode.beastHome?.() ?? null",
+    );
+    if (home && home.rests !== homeRests) {
+      if (home.rests > homeRests)
+        say(
+          `${secs().toFixed(0)} s: HOME rested at (${home.rests} this body); told: ${await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`)}`,
+        );
+      homeRests = home.rests;
+    }
+    if (home && !homeSeen) {
+      homeSeen = true;
+      say(
+        `${secs().toFixed(0)} s: HOME made, ${home.d.toFixed(0)} m off; the strip: ${await k<string>(`document.querySelector(".line-strip")?.textContent ?? ""`)}`,
+      );
+    }
+    const toldNow = await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`);
+    if (/nears your home/.test(toldNow) && toldNow !== homeWarned) {
+      homeWarned = toldNow;
+      say(`${secs().toFixed(0)} s: HOME threatened: ${toldNow}`);
+    }
+    if (!after && home && (open("home") || /nears your home/.test(toldNow)) && e.fed > 0.35) {
+      if (home.d < 3) {
+        await hold([]);
+        await page.waitForTimeout(800);
+        return;
+      }
+      await hold(steerTo(e.yaw, home.dx, home.dz));
       await page.waitForTimeout(150);
       return;
     }

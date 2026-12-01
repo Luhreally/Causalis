@@ -213,6 +213,11 @@ const MATE_NEAR = 14,
   COME = 4,
   LAY = 1.6;
 
+/** How near its home (m) it is home (the meadow's HOME_NEAR); seconds still there to rest; how near a hunter threatens it. */
+const HOME_NEAR = 4,
+  HOME_REST = 3,
+  HOME_THREAT = 16;
+
 type Nest = {
   x: number;
   z: number;
@@ -265,6 +270,8 @@ export class LineCreature {
   /** The mate called and how long they have courted; the nest made, how long since, its eggs. */
   private court: { mate: number; t: number; from: number; fed: number; owed: number } | null = null;
   private nest: Nest | null = null;
+  /** Seconds before a hunter near its home is told again. */
+  private homeWarn = 0;
   private readonly nestDraw: LineNest;
   private readonly foodDraw: LineFood;
   /** Its own time (s), for the food's marks. */
@@ -453,6 +460,7 @@ export class LineCreature {
         stepMeadow(m);
         this.hunt(MEADOW_STEP);
         this.woo(MEADOW_STEP, had);
+        this.homeStep(MEADOW_STEP);
         this.owed -= MEADOW_STEP;
         n++;
       }
@@ -786,7 +794,7 @@ export class LineCreature {
   private callMate(): void {
     const m = this.meadow,
       held = m ? meadowHeld(m) : null;
-    if (!m || !held || this.court || this.nest) return;
+    if (!m || !held || this.court || this.courting) return;
     let best: Beast | null = null,
       bd = MATE_NEAR;
     for (const o of m.beasts) {
@@ -808,6 +816,74 @@ export class LineCreature {
     };
   }
 
+  /**
+   * Its home (2026-12-02, asked: "a place the body and its pack return to, rest and raise young at, that predators can
+   * threaten"): the nest it made, kept while it lives (the meadow's hand.home). Back there and still HOME_REST seconds, it
+   * rests (the meadow halves its spend there, and its young there are many eyes to a hunter): counted, told. A hunter near
+   * its home while it is away and its young are there is told, once a while.
+   */
+  private homeStep(dt: number): void {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null;
+    if (!m || !held) return;
+    const n = this.nest,
+      h = held.h;
+    if (n && (!h.home || h.home.x !== n.x || h.home.z !== n.z)) h.home = { x: n.x, z: n.z };
+    const home = h.home;
+    if (!home) return;
+    const d = Math.hypot(held.b.x - home.x, held.b.z - home.z),
+      still = Math.hypot(h.mx, h.mz) < 0.05;
+    if (d < HOME_NEAR && still) {
+      const was = h.homeT;
+      h.homeT += dt;
+      if (was < HOME_REST && h.homeT >= HOME_REST) {
+        h.homeRests++;
+        h.told = {
+          words: `It rests at home${h.pack.length ? ", its pack about it" : ""}: it spends half as much there, and its young there are safer`,
+          t: m.t,
+          good: true,
+        };
+      }
+    } else if (d > HOME_NEAR * 2) h.homeT = 0;
+    this.homeWarn = Math.max(0, this.homeWarn - dt);
+    if (d > HOME_NEAR * 2 && this.homeWarn <= 0) {
+      const young = m.beasts.some(
+        (o) =>
+          o !== held.b &&
+          o.kind === held.b.kind &&
+          o.age < held.k.grown &&
+          Math.hypot(o.x - home.x, o.z - home.z) < HOME_NEAR * 3,
+      );
+      const hunter = young
+        ? m.beasts.find(
+            (o) =>
+              o.doing !== "coming" &&
+              prey(m.kinds[o.kind]!, held.k) &&
+              Math.hypot(o.x - home.x, o.z - home.z) < HOME_THREAT,
+          )
+        : undefined;
+      if (hunter) {
+        h.told = {
+          words: `⚠️ A ${m.kinds[hunter.kind]!.name} nears your home and the young there: go back to them`,
+          t: m.t,
+          good: false,
+        };
+        this.homeWarn = 20;
+      }
+    }
+  }
+
+  /** Its home, from it (m), for the strip and the play tools (null: none). */
+  homeFrom(): { dx: number; dz: number; d: number; rests: number } | null {
+    const m = this.meadow,
+      held = m ? meadowHeld(m) : null,
+      home = held?.h.home;
+    if (!held || !home) return null;
+    const dx = home.x - held.b.x,
+      dz = home.z - held.b.z;
+    return { dx, dz, d: Math.hypot(dx, dz), rests: held.h.homeRests };
+  }
+
   /** The courting's step: the mate comes, they court, the nest is made, the young one comes out of it. */
   private woo(dt: number, had: number): void {
     const m = this.meadow,
@@ -815,7 +891,7 @@ export class LineCreature {
     if (!m || !held) return;
     const c = this.court,
       n = this.nest;
-    if (n) {
+    if (n && this.courting === "nest") {
       n.t += dt;
       // (The young is had as the nest is made, while the pair are as fed as they came together: the meadow's own birth,
       // the young set at the nest; it is shown for the choosing LAY seconds after: hadYoung.)
@@ -843,8 +919,7 @@ export class LineCreature {
           good: false,
         };
       }
-      // (The nest stays a while, then is left.)
-      if (n.t > 40) this.nest = null;
+      // (The nest stays: it is its home, till another is made.)
       return;
     }
     if (!c) return;
@@ -1180,13 +1255,15 @@ export class LineCreature {
     called: number;
     pack: number;
     friends: number;
+    home: number;
   } | null {
     const m = this.meadow,
       held = m ? meadowHeld(m) : null;
     if (!held) return null;
     return {
       // (The line's own weight: the meadow keeps its beasts no lighter than its own least.)
-      words: `${held.k.name} · ${sizeTier(this.mass).words}, ${this.mass >= 1 ? `${this.mass.toFixed(1)} kg` : this.mass >= 0.001 ? `${(this.mass * 1000).toFixed(this.mass < 0.01 ? 1 : 0)} g` : `${Math.round(this.mass * 1e6)} mg`} · ${held.b.doing}${held.h.pack.length ? ` · 🐾 pack of ${held.h.pack.length + 1}` : ""}`,
+      home: held.h.homeRests,
+      words: `${held.k.name} · ${sizeTier(this.mass).words}, ${this.mass >= 1 ? `${this.mass.toFixed(1)} kg` : this.mass >= 0.001 ? `${(this.mass * 1000).toFixed(this.mass < 0.01 ? 1 : 0)} g` : `${Math.round(this.mass * 1e6)} mg`} · ${held.b.doing}${held.h.pack.length ? ` · 🐾 pack of ${held.h.pack.length + 1}` : ""}${held.h.home ? ` · 🏠 ${Math.round(Math.hypot(held.h.home.x - held.b.x, held.h.home.z - held.b.z))} m` : ""}`,
       fed: held.b.energy,
       x: held.b.x,
       z: held.b.z,

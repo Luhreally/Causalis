@@ -213,7 +213,7 @@ type SagaData = {
    * How its bodies lived among others (2026-12-01): the most kept with one at once (its own and other kinds), the beasts
    * of other kinds that kept with it, the kills brought down. Its way, read from these, carries into its people's band.
    */
-  way?: { pack: number; friends: number; kills: number };
+  way?: { pack: number; friends: number; kills: number; home?: number };
   /** The words its realm gave the peoples among its stars (2026-12-01): to whom, which, and the year. */
   starMet?: { name: string; did: string; year: number }[];
   /**
@@ -338,6 +338,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     mealsSeen = 0,
     killsSeen = 0,
     friendsSeen = 0,
+    homeSeen = 0,
     callsSeen = 0,
     bodyBorn: { x: number; z: number } | null = null,
     bodyChased = false,
@@ -2404,6 +2405,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     mealsSeen = st?.ate ?? 0;
     killsSeen = st?.killed ?? 0;
     friendsSeen = st?.friends ?? 0;
+    homeSeen = st?.home ?? 0;
     callsSeen = st?.called ?? 0;
     bodyChased = false;
     calmFor = 0;
@@ -2428,8 +2430,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       w.pack = Math.max(w.pack, st.pack);
       w.friends += Math.max(0, st.friends - friendsSeen);
       w.kills += Math.max(0, kills);
+      w.home = (w.home ?? 0) + Math.max(0, st.home - homeSeen);
     }
+    // (Rests at home, for its goal.)
+    for (const t of [g.tally, gen?.tally]) if (t) count(t, "home", Math.max(0, st.home - homeSeen));
+    if (st.home > homeSeen) guide.did("home");
     friendsSeen = st.friends;
+    homeSeen = st.home;
     // (Its pack: the most of its own keeping with it at once.)
     for (const t of [g.tally, gen?.tally]) if (t && st.pack > (t.pack ?? 0)) t.pack = st.pack;
     if (st.pack > 0) guide.did("pack");
@@ -3794,6 +3801,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       feasts = met.filter((n) => n.met === "feast").length,
       raids = met.filter((n) => n.met === "raid").length,
       out: [string, string][] = [];
+    if ((into === "now" || into === "band") && w && (w.home ?? 0) >= 2)
+      out.push([
+        "✨ Its home carried",
+        `its bodies came home to rest ${w.home} times: its people keep watch at their camp, and a foe's night raid takes half`,
+      ]);
     if ((into === "now" || into === "band") && w && (w.pack || w.friends || w.kills))
       out.push([
         "✨ Carried into its people",
@@ -4151,6 +4163,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (together >= 2) return "together";
     return null;
   };
+  /** Whether its bodies kept a home (came home to rest twice or more): its band keeps watch at its camp. */
+  const lineHome = () => (saga?.way?.home ?? 0) >= 2;
   const feastCost = () => (lineWay() === "together" ? 1 : 2),
     feastNeed = () => feastCost() + 1;
   const askNeighbours = async () => {
@@ -4240,10 +4254,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         n.met === "raid" &&
         lineDraw(saga?.digest ?? "", sagaId, 1300 + b.day, i, 0) < 0.2
       ) {
-        const lost = Math.min(b.food, 1.5);
+        // (A line that kept a home keeps its camp: its watchers turn half the raid back.)
+        const lost = Math.min(b.food, lineHome() ? 0.75 : 1.5);
         b.food -= lost;
         hud.say(
-          `The ${n.people} raided your camp in the night: ${lost.toFixed(1)} days of food gone`,
+          `The ${n.people} raided your camp in the night: ${lost.toFixed(1)} days of food gone${lineHome() ? " (your camp's watchers turned half of it back)" : ""}`,
           false,
         );
       }
@@ -4975,6 +4990,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       },
       /** What the beast held sees about it (a play tool's eyes, tools/line-play.ts). */
       beastEyes: () => beast?.eyes() ?? null,
+      /** Its home from the beast held (m) and how often it has rested there, for the look tools (null: none). */
+      beastHome: () => beast?.homeFrom() ?? null,
       /** What its first body will carry of its cells, in words (the goals page's), for the look tools. */
       cellCarries: () => carriesWords(),
       /** The grass where a patch of the meadow lies (m), for the look tools: eaten down, or standing. */
@@ -5341,6 +5358,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       "It walks as you push the stick. Drag your thumb far past the stick's ring (or hold Shift with the keys) and it runs: as fast as it can go, at three times the food walking costs. Run to chase or flee, and walk to get about.",
       "Eat until you are well fed, then court one of your kind near you: young are born, and you choose which your line goes on in.",
       "📣 Call your own and those that hear it come, and up to four keep with you as your pack: they walk after you. Beasts of other kinds near you that neither hunt you nor are hunted by you may keep with you too, two beside your own, for the eyes. A hunter singles out one alone, not one among many eyes. One taken, or strayed far, is lost to the pack. Your pack shows beside your name.",
+      "🏠 The nest you make when you court is your home while you live; how far it lies shows beside your name. Back there and still a moment, you rest: you spend half as much, and your young there are safer, your eyes on them (a hunter singles out another). A hunter near it while you are away is told: go back. A line that comes home to rest twice or more makes a band that keeps watch at its camp: a foe's night raid takes half.",
       "How your bodies live among others carries into your people's band: a line that kept together makes a people whose feasts cost less; a line that hunted makes a people whose raids are stronger.",
     ],
   ],
