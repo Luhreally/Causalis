@@ -13004,6 +13004,21 @@ function gameSurface(): void {
     const t = e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement;
     if (!inField(t ?? null)) e.preventDefault();
   });
+  // The page is never left pushed off its place. With a keyboard up, a phone slides the whole page to bring the field
+  // into sight, and when the keyboard goes down may leave it there: a strip of nothing at the foot, every button a
+  // little off from where it is drawn. Brought back whenever it is found moved with no field in hand, and as a field is
+  // left.
+  const settle = () => {
+    if (inField(document.activeElement)) return;
+    if (scrollX || scrollY) scrollTo(0, 0);
+    const page = document.scrollingElement;
+    if (page && (page.scrollTop || page.scrollLeft)) page.scrollTop = page.scrollLeft = 0;
+    if (document.body.scrollTop || document.body.scrollLeft)
+      document.body.scrollTop = document.body.scrollLeft = 0;
+  };
+  addEventListener("scroll", settle, { passive: true });
+  addEventListener("focusout", () => setTimeout(settle, 0));
+  visualViewport?.addEventListener("resize", settle);
 }
 
 async function main(): Promise<void> {
