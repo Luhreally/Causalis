@@ -968,7 +968,27 @@ if (saveFile) {
       await press(".life-picker .life-live");
       if (await enter("a life's strip", () => seen(".life-strip"), slow(90000))) {
         await page.waitForTimeout(slow(600));
-        await buttonWell("living a life");
+        // (The sheet of lives gone first: 🔊 is put away under it. And where the life comes in on a moment that asks
+        // something of the one lived, its window stands over the screen and 🔊 is put away under it, as under every window
+        // (sound.css; so too under a window of the world's news): on ci/release-12 🔊 read 0x0 there, the body living. Then it is asked that 🔊 be put away, not over
+        // the window; the window is not answered for the one lived, whose choice it is, and the steps after go on from it.)
+        const sheet = ".life-picker:not([hidden]), .life-book:not([hidden])",
+          asks = ".life-window:not([hidden]), .event-window:not([hidden])";
+        for (
+          let i = 0;
+          i < 50 && (await k<boolean>(`!!document.querySelector(${JSON.stringify(sheet)})`));
+          i++
+        )
+          await page.waitForTimeout(slow(200));
+        if (await k<boolean>(`!!document.querySelector(${JSON.stringify(asks)})`)) {
+          const away = await k<boolean>(
+            `getComputedStyle(document.querySelector(".sound-button")).display === "none"`,
+          );
+          say(
+            `🔊 living a life: a moment asks as the life comes in; 🔊 ${away ? "put away under its window" : "NOT put away under its window"}`,
+          );
+          check(away, "living a life: 🔊 stands with a window over the screen");
+        } else await buttonWell("living a life");
         await shot("12-life");
         if (await seen(".life-walk")) {
           await press(".life-walk");

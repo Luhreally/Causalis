@@ -347,15 +347,14 @@ for (const p of many.slice(0, 8)) {
   // (Whose card it is, as it names them: a tap at one's feet in a crowd finds the one standing nearest the eye there. On
   // CI 2026-11-30 the tap at Deaveea Weatheaholt's feet in Bikriath opened the card of another, Ruwis Luth, a leader of 34:
   // the hand was laid from that card, and his page opened.)
-  const card = await inspire
-    .first()
-    .evaluate(
-      (b) =>
-        (
-          b.closest(".inspector")?.querySelector("h2") ??
-          b.closest(".page-window")?.querySelector(".page-title")
-        )?.textContent?.trim() ?? "",
-    );
+  const card = await inspire.first().evaluate(
+    (b) =>
+      // (A page window is an inspector too, its h2 the whole bar with its buttons: its title, where the card is a page's.)
+      (b.closest(".page-window")
+        ? b.closest(".page-window")!.querySelector(".page-title")
+        : b.closest(".inspector")?.querySelector("h2")
+      )?.textContent?.trim() ?? "",
+  );
   touched = { ...p, name: card || p.name };
   await inspire.first().click();
   await page.waitForTimeout(slow(300));

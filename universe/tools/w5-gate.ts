@@ -672,10 +672,27 @@ async function watch(f: Forged, tag: string): Promise<void> {
     stripes < STRIPED_MOST,
     `${tag}: the far ground is striped: ${(stripes * 100).toFixed(1)}%`,
   );
-  // From over it, where the lots it took lie: the screen is told from what stood there.
-  await k(
-    `globalThis.causalis.rig.flyTo({ target: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: -62, distance: 70 }, 0.4)`,
-  );
+  // From over it, where the lots it took lie: the screen is told from what stood there. (Over the ground on the wind's
+  // windward side of where it fell, the eye windward of that, a quarter of the ash's reach out and no more than 200 m,
+  // so that the picture keeps within the ash: its cloud's
+  // head drifts downwind, and from straight over the middle its lobes, wherever they had drifted to by then, stood between
+  // the eye and the ground. On ci/release-12 they filled the picture over Kraelaemmere, 29% of it dark, 32% on the second
+  // try, 31% and 37% on ci/release-10: the ground was not what was read. The wind is render/raid.ts's WIND_X, WIND_Z.)
+  const fell = await k<{ great: { x: number; z: number } | null; ash: number } | null>(
+      "globalThis.causalis.blaze()",
+    ),
+    back = Math.min(20, ((fell?.ash ?? 0) * 0.1) / 4),
+    overAim = {
+      target: {
+        x: (fell?.great?.x ?? 0) * 0.1 - 0.932 * back,
+        y: 0,
+        z: (fell?.great?.z ?? 0) * 0.1 - 0.362 * back,
+      },
+      yaw: (Math.atan2(-0.932, -0.362) * 180) / Math.PI,
+      pitch: -62,
+      distance: 70,
+    };
+  await k(`globalThis.causalis.rig.flyTo(${JSON.stringify(overAim)}, 0.4)`);
   await settle(1500);
   await shot(`${tag}-7b-from-over-it`);
   const overAfter = (await page.screenshot()).toString("base64"),
@@ -750,9 +767,7 @@ async function watch(f: Forged, tag: string): Promise<void> {
   await settle(800);
   await k(`globalThis.causalis.watchRaid(${JSON.stringify(strike.event)})`);
   await until(`${tag}: the film again`, async () => ((await filming()) ?? 0) > 0, slow(15000));
-  await k(
-    `globalThis.causalis.rig.flyTo({ target: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: -62, distance: 70 }, 0.05)`,
-  );
+  await k(`globalThis.causalis.rig.flyTo(${JSON.stringify(overAim)}, 0.05)`);
   await page.waitForTimeout(600);
   const stillBefore = ((await filming()) ?? 0) < from;
   await shot(`${tag}-7a-over-it-before`);
