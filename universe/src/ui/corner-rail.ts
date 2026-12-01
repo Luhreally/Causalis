@@ -17,7 +17,7 @@ import { el } from "./why.ts";
 
 /** The rail's tools, each a button that folds alone. */
 const TOOLS =
-  ".colonies-button, .strikes-button, .free-buttons > button, .alert, .search-open, .outliner-open, .log-open, .brush-toggle, .sound-button";
+  ".menu-open, .colonies-button, .strikes-button, .free-buttons > button, .alert, .search-open, .outliner-open, .log-open, .brush-toggle, .sound-button";
 /** What stands at the screen's foot: the rail, the news and the windows at the right end above it. */
 const FEET = "#hud > .people-bar, .mapmodes, #hud > .palette, #hud > .palette-toggle";
 /**

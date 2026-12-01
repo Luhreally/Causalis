@@ -3,6 +3,7 @@
 // done it (or taps Next). It can be skipped, and "Help" walks it again. It only watches
 // what the viewer does; it never touches the world.
 import { el } from "./why.ts";
+import { layoutNow } from "./layout.ts";
 
 /** What the viewer did, as the walk listens for it. */
 export type WalkCue = "land" | "why" | "lens" | "hand" | "scale";
@@ -82,7 +83,17 @@ export class GuidedWalk {
   private step(i: number): void {
     if (i >= STEPS.length) return this.end();
     this.at = i;
-    this.text.textContent = STEPS[i]!.text;
+    // (In the New layout the sky is a row of the Menu, and the help is there to be called back: ui/layout.ts.)
+    const text = STEPS[i]!.text;
+    this.text.textContent =
+      layoutNow() !== "new"
+        ? text
+        : text
+            .replace("“The sky” goes out", "☰ Menu › “The sky” goes out")
+            .replace(
+              "That is all — the rest is there to be found.",
+              "That is all — the rest is there to be found, and ☰ Menu › Help has every guide.",
+            );
     this.count.textContent = `${i + 1} of ${STEPS.length}`;
     this.element.hidden = false;
   }
