@@ -216,6 +216,8 @@ const SHIP_DONE: Readonly<Record<string, (d: Record<string, unknown>) => string>
   works: (d) =>
     `turned its works to the ship: ${Number(d.machines ?? 0).toLocaleString("en")} machines made`,
   sail: () => "sent its ship to the stars",
+  bend: (d) =>
+    `bent the whole realm to the ship: ${Number(d.machines ?? 0).toLocaleString("en")} machines made of its people's toil`,
   make: (d) =>
     `paid ${Number(d.grain ?? 0).toLocaleString("en")} grain for ${Number(d.machines ?? 0).toLocaleString("en")} machines made in its works`,
   buy: (d) =>

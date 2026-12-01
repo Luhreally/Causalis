@@ -58,6 +58,7 @@ export const SHIP_WORDS = [
   "works",
   "buy",
   "make",
+  "bend",
   "sail",
 ] as const;
 export type ShipWord = (typeof SHIP_WORDS)[number];
@@ -86,6 +87,16 @@ export const SHIPWORK = {
   makePrice: 2,
   /** The unrest that adds in each of its lands. */
   makeUnrest: 0.04,
+  /**
+   * The whole realm bent to the ship: its people's years of toil, not its stores, make the machines. A word makes up to
+   * this share of all a ship's machines (less, where less is lacking), …
+   */
+  bendShare: 0.25,
+  /** … at this share of its made wealth spent, and this much unrest in each land, for a full share (less for less). */
+  bendWealth: 0.15,
+  bendUnrest: 0.12,
+  /** No land sorer than this is bent again: its people would rise first. */
+  bendMost: 0.6,
 } as const;
 
 /** A ruler's word toward a ship, as the stars page shows it before it is pressed. */
@@ -131,14 +142,15 @@ function wealthOf(ctx: PopulationContext, p: Polity): number {
   return w;
 }
 
-/** Spend a share of a realm's made wealth, each good alike. */
-function spendWealth(ctx: PopulationContext, p: Polity, share: number): void {
+/** Spend a share of a realm's made wealth, each good alike (but one, where asked). */
+function spendWealth(ctx: PopulationContext, p: Polity, share: number, but = -1): void {
   const markets = marketsOf(ctx.world);
   for (const c of p.members) {
     const m = markets.get(c);
     if (!m) continue;
     for (let g = 0; g < GOODS.length; g++)
-      if (!GOODS[g]!.food) m.take("used", g, Math.floor(Math.max(0, m.stock[g]!) * share));
+      if (!GOODS[g]!.food && g !== but)
+        m.take("used", g, Math.floor(Math.max(0, m.stock[g]!) * share));
   }
 }
 
@@ -375,6 +387,20 @@ export function shipVerbs(ctx: PopulationContext, p: Polity): ShipVerb[] {
         why: b.why,
         args: { word: "buy" },
       });
+      // Or the whole realm bent to it, its people's toil the cost: a share of all a ship asks, a word.
+      const d = bendPlan(ctx, p, short);
+      out.push({
+        key: "machines",
+        word: "bend",
+        icon: "⚒️",
+        label: "Bend your whole realm to the ship's machines",
+        cost: d.made
+          ? `${Math.round(100 * d.wealth)} in a hundred of its made wealth (its machines aside), and ${Math.round(100 * d.unrest)} more in a hundred of unrest in each of its lands: its people's years of toil taken from all else`
+          : "—",
+        effect: `${n(d.made)} machines made: a ship's machines ${pct(have)}% → ${pct(have + d.made)}%`,
+        why: d.why,
+        args: { word: "bend" },
+      });
       // Or made in its own works, its grain paying for the coal, tools and hands they lack.
       const m = makePlan(ctx, p, Math.max(0, short - w.made));
       out.push({
@@ -481,6 +507,32 @@ function buyPlan(ctx: PopulationContext, p: Polity, short: number) {
       why: "Its people eat all the grain they have: none is spare to pay with (beyond three years' bread)",
     };
   return { lots, made, grain, sworn, why: null as string | null };
+}
+
+/** The whole realm bent to a ship's machines: up to a share of all it asks a word, at its wealth and its lands' peace. */
+function bendPlan(ctx: PopulationContext, p: Polity, short: number) {
+  const known = (id: string) => p.members.some((c) => knows(ctx, c, id)),
+    none = { made: 0, wealth: 0, unrest: 0 };
+  if (!known("factories") && !known("sea-works"))
+    return {
+      ...none,
+      why: "No land of your realm knows the making of machines in works (factories) yet",
+    };
+  const realms = politiesOf(ctx.world);
+  if (p.members.some((c) => realms.discontent(c).level > SHIPWORK.bendMost))
+    return {
+      ...none,
+      why: "Its lands are too sore to be bent again: let their unrest ease first",
+    };
+  const made = Math.min(short, Math.ceil(shipNeeds() * SHIPWORK.bendShare));
+  if (made < 1) return { ...none, why: "It lacks no machines" };
+  const part = made / (shipNeeds() * SHIPWORK.bendShare);
+  return {
+    made,
+    wealth: SHIPWORK.bendWealth * part,
+    unrest: SHIPWORK.bendUnrest * part,
+    why: null as string | null,
+  };
 }
 
 /** Machines made in a realm's own works, its grain paying twice their worth: so many, for so much grain. */
@@ -631,6 +683,16 @@ export function installShipwork(world: World, ctx: () => PopulationContext): voi
         }
         case "sail": {
           sailOnWord(c, p, command.id);
+          return;
+        }
+        case "bend": {
+          const d = bendPlan(c, p, Math.max(0, Math.ceil(shipNeeds() - machinesOfRealm(c, p))));
+          if (!d.made) return;
+          // (Its machines for the ship aside: the rest of its made wealth goes to the toil.)
+          spendWealth(c, p, d.wealth, G.machines);
+          markets.of(p.seat).move("made", G.machines, d.made);
+          const event = emit({ machines: d.made });
+          stir(world, p, d.unrest, event);
           return;
         }
         case "make": {
