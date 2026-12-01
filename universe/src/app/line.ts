@@ -2514,16 +2514,17 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
    * The line on in the young chosen. Its chapter's goals all met: bred on through the ages between (off the screen) into
    * the next chapter's world, at once. Not yet: the young is the next generation in the same age, its goals still to meet.
    */
-  const goOnIn = async (i: number) => {
+  /** On in a young one offered; `toNow`: bred on past every age left to now (the god's hand skipping the bodies). */
+  const goOnIn = async (i: number, toNow = false) => {
     const y = offered?.[i];
     if (!y || !saga) return;
     layer(null);
     const g = saga.goal?.stage === "body" ? saga.goal : null,
       chs = chaptersNow(),
-      ch = g ? chs[g.step] : undefined,
-      earned = !!g && !!ch && allMet(g.goals, g.tally);
+      ch = g ? (toNow ? chs[chs.length - 1] : chs[g.step]) : undefined,
+      earned = !!g && !!ch && (toNow || allMet(g.goals, g.tally));
     const t0 = performance.now(),
-      to = earned ? Math.max(0, Math.min(my, ch!.to)) : my,
+      to = earned ? (toNow ? 0 : Math.max(0, Math.min(my, ch!.to))) : my,
       bred: { died: null | { name: string; ref: string }; line: LineBody | null } =
         to < my
           ? await d.client.query({
@@ -3636,7 +3637,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   /** What the god's hand moves the line on to from where it stands (null: nowhere further). */
   const handWords: Readonly<Record<Standing, string | null>> = {
     cell: "its first body",
-    body: "its next age",
+    body: "now, past its bodies",
     now: "a band of its people",
     band: "its first village",
     settling: "its first village",
@@ -3666,7 +3667,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     )[0]!.i;
   };
   /** The line moved on one stage by the god's hand; false where it could not be (and why is shown). */
-  const godsHand = async (): Promise<boolean> => {
+  /** `age`: from a body, on to its next age only, not past them all to now. */
+  const godsHand = async (age = false): Promise<boolean> => {
     const at = standing();
     if (!saga || !at || handing || running || !handWords[at]) return false;
     handing = true;
@@ -3703,7 +3705,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         layer(
           card(
             "✋ The god's hand…",
-            ["It carries your line on to its next age: its kin bred on through the years between."],
+            [
+              `It carries your line on ${age ? "to its next age" : "through every age left, to now"}: its kin bred on through the years between.`,
+            ],
             [],
             "help:body",
           ),
@@ -3729,10 +3733,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           return false;
         }
         const ch = chaptersNow()[g.step],
-          to = ch ? Math.max(0, Math.min(my, ch.to)) : my,
+          to = age ? (ch ? Math.max(0, Math.min(my, ch.to)) : my) : 0,
           land = ashoreAt() > 0 && to <= ashoreAt();
         offered = list;
-        await goOnIn(fittest(list, land));
+        await goOnIn(fittest(list, land), !age);
         if (my <= 0) {
           handSaid(at, `bred on through the ages to now: ${saga.body?.name ?? "your line"}`);
           return true;
@@ -3790,12 +3794,19 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       b.disabled = true;
       void godsHand();
     };
+    // (A body's ages one at a time, too: the hand may carry it on an age and leave the next to play.)
+    const one = el("button", "line-card-other line-hand-age", "✋ On to its next age only");
+    one.onclick = () => {
+      one.disabled = b.disabled = true;
+      void godsHand(true);
+    };
     return [
       fact(
         "Skip ahead",
         "The god's hand moves your line on to its next stage at once, as if you had played it there: what it would have come to, in the same world. Its story keeps that the hand moved it.",
       ),
       b,
+      ...(at === "body" ? [one] : []),
     ];
   };
   /**
