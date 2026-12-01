@@ -165,7 +165,6 @@ export function storyPage(
                 "Now",
                 `${s.band.size} in the band, ${s.band.born ? `${s.band.born} born under your hand` : "none born under your hand yet"}`,
               ),
-              ),
               fact(
                 "Sowing",
                 s.band.taught
