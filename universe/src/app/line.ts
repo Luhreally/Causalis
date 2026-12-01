@@ -240,6 +240,8 @@ type SagaData = {
     band: KeptBand;
     bornAtVillage: number;
     metAtVillage: number;
+    /** Its band's goals as they stood (a body's line entered again draws its own over the line's). */
+    goal?: GoalState;
   } | null;
   /** The bands about its band and what it did with them (2026-12-01): a feast or a raid. */
   neighbours?: { people: string; land: string; met: "feast" | "raid" }[];
@@ -1373,6 +1375,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     risen = "";
     bornAtVillage = at.bornAtVillage;
     metAtVillage = at.metAtVillage;
+    // (Its band's goals as they stood: a body line entered again had drawn its own over them.)
+    if (at.goal) saga.goal = JSON.parse(JSON.stringify(at.goal)) as GoalState;
     bandSeen = band.band!.people.length;
     neighbourDay = -1;
     await askNeighbours();
@@ -1578,6 +1582,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         band: kept,
         bornAtVillage,
         metAtVillage,
+        ...(saga.goal?.stage === "band"
+          ? { goal: JSON.parse(JSON.stringify(saga.goal)) as GoalState }
+          : {}),
       };
   };
   // (A page put away on a phone may be stopped at any moment: its band kept as it is first.)
