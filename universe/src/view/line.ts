@@ -726,6 +726,7 @@ export type LessonId =
   | "now"
   | "hunt"
   | "seed"
+  | "neighbours"
   | "sow"
   | "story"
   | "rule"
@@ -859,7 +860,14 @@ export const LESSONS: readonly {
       "Press 🌾 Seed: the gatherers bring the grass's seed, and drop some by the fire. Walk on with 🚶, and come back to the old camp four days or more later: it may have come up.",
     show: ".line-act-2",
   },
-
+  {
+    id: "neighbours",
+    stage: "band",
+    title: "Meet your neighbours",
+    words:
+      "Other bands camp about yours. Tap the goals bar at the top, then 🤝 The bands about yours: 🍖 feast one (two days of food) and they are friends, who share meat when you run low; or ⚔️ raid one and take its food if your grown outnumber theirs. Foes raid back by night.",
+    show: ".line-clock",
+  },
   {
     id: "sow",
     stage: "band",

@@ -95,6 +95,7 @@ import {
   daughtersOf,
   firstTraits,
   lineAt,
+  lineDraw,
   mediumOf,
   myWords,
   reynoldsOf,
@@ -204,6 +205,8 @@ type SagaData = {
   goal?: GoalState;
   /** What the hand has done ruling its realm (the realm's goals: words given, of which kinds, years ruled). */
   ruled?: { words: number; kinds: string[]; years: number };
+  /** The bands about its band and what it did with them (2026-12-01): a feast or a raid. */
+  neighbours?: { people: string; land: string; met: "feast" | "raid" }[];
   /** Where the god's hand moved the line on (2026-11-30): from which stage, to what, and when (its million years ago). */
   hand?: { from: string; words: string; my: number }[];
 };
@@ -1112,6 +1115,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     settled = "";
     risen = "";
     bandSeen = band.band!.people.length;
+    neighbourDay = -1;
+    void askNeighbours();
     // (Its way on: what a band that settles has done, before its land may be taught to sow.)
     if (saga)
       saga.goal = {
@@ -1176,6 +1181,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       if (band.stick.x || band.stick.y) moved = true;
     } else hud.takePressed();
     band.frame(dt, paused);
+    if (!paused) neighboursDay();
     // (What came to pass, told as it comes: the last of a frame's.)
     const news = band.news.splice(0);
     if (news.length) {
@@ -1219,6 +1225,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     // (Its goals: a kill brought home is counted as it is told; a child, the seed and its coming up are read off the band.)
     const g = saga?.goal?.stage === "band" ? saga.goal : null;
     if (g && g.step === 0) {
+      if (neighboursAsked && !neighbours.length) g.tally.met = 1;
       g.tally.born = l.born;
       g.tally.seed = l.seed.length ? 1 : 0;
       g.tally.sprout = l.sprouted ? 1 : 0;
@@ -1531,6 +1538,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         last: s?.realm?.last ?? [],
       },
       hand: s?.hand ?? [],
+      neighbours: s?.neighbours ?? [],
     };
   };
   /**
@@ -2891,6 +2899,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             "A band settles when it has what settling takes: meat carried home, children born, and the seed it dropped come up where it camped. Meet each, and 🌱 Sow teaches your land to sow.",
           ),
           ...g.goals.map((x) => goalFact(x, g.tally)),
+          fact("Neighbours", L("🤝 The bands about yours ›", "band:neighbours")),
           ...handKey(),
           more,
         ],
@@ -2956,6 +2965,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       s = saga,
       L = (text: string, r: string) => pages.link(text, r);
     if (ref === "goals") return goalsPage(L);
+    if (ref === "band:neighbours") return neighboursPage();
     // (Its stars open once its realm's years are ruled: before, what is left to do, and the way to its council.)
     if (ref === "story:stars" && storyWorld?.realm && storyCouncil && !realmMet())
       return {
@@ -3606,6 +3616,145 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       words:
         `To earn ${(name ?? "your next step").replace(/^The /, "the ")}: ${next.words.replace(/ \(.*\)$/, "")}. ${HINTS[next.id] ?? ""}`.trim(),
     };
+  };
+  // —— The band's neighbours (2026-12-01): the bands the world camps about its own, met by a feast or a raid ——————————
+  // (Each a camp of the world's own (host/line.ts neighboursOf): its people and land as the world names them, its size as it
+  // camps. A feast spends two days of the band's food and makes them friends, who share their meat when the band runs low;
+  // a raid takes their stores where the band's grown outnumber theirs, else costs it one of its own, and makes them foes,
+  // who raid back by night now and then. What the band did is kept in its saga and told in its story.)
+  type Neighbour = {
+    cell: number;
+    id: number;
+    people: string;
+    land: string;
+    size: number;
+    met: "" | "feast" | "raid";
+  };
+  let neighbours: Neighbour[] = [],
+    neighbourDay = -1,
+    /** Whether the bands about it have been asked of the world (none near: its goal of meeting one is counted met). */
+    neighboursAsked = false;
+  const FEAST_COST = 2,
+    FEAST_NEED = 3;
+  const askNeighbours = async () => {
+    neighbours = [];
+    neighboursAsked = false;
+    if (!bandLand) return;
+    const near = await d.client
+      .query<{ cell: number; id: number }[]>({
+        type: "line.neighbours",
+        args: { cell: bandLand.cell, id: bandLand.id },
+      })
+      .catch(() => []);
+    for (const n of near) {
+      const c = await d.client
+        .query<CampNear | null>({ type: "camp.near", args: { cell: n.cell, id: n.id } })
+        .catch(() => null);
+      if (c) neighbours.push({ ...n, people: c.people, land: c.land, size: c.size, met: "" });
+    }
+    neighboursAsked = true;
+  };
+  /** The band's grown, who would go to a feast or a raid. */
+  const bandGrown = () => band?.band?.people.filter((p) => p.kin === "grown").length ?? 0;
+  /** What the band did with its neighbours, kept in its saga (for its story) and counted toward its goals. */
+  const keepMet = () => {
+    if (!saga) return;
+    saga.neighbours = neighbours
+      .filter((n) => n.met)
+      .map((n) => ({ people: n.people, land: n.land, met: n.met as "feast" | "raid" }));
+    const g = saga.goal?.stage === "band" ? saga.goal : null;
+    if (g) g.tally.met = Math.max(g.tally.met ?? 0, saga.neighbours.length ? 1 : 0);
+    void keepSaga();
+  };
+  const feast = (i: number) => {
+    const n = neighbours[i],
+      b = band?.band;
+    if (!n || !b || n.met) return;
+    if (b.food < FEAST_NEED) {
+      hud.say(`Too little food to feast them: ${FEAST_NEED} days of it first`, false);
+      return;
+    }
+    b.food -= FEAST_COST;
+    n.met = "feast";
+    keepMet();
+    noises.play("grow");
+    hud.pop();
+    hud.say(`🍖 Your band feasts with the ${n.people}: friends now, they share their meat when you run low`);
+    guide.did("neighbours");
+    pages.redraw();
+  };
+  const raid = (i: number) => {
+    const n = neighbours[i],
+      b = band?.band;
+    if (!n || !b || n.met) return;
+    const ours = bandGrown(),
+      theirs = Math.max(1, Math.round(n.size * 0.6));
+    n.met = "raid";
+    if (ours > theirs) {
+      const took = Math.min(4, Math.max(1, n.size * 0.3));
+      b.food += took;
+      noises.play("pop");
+      hud.say(`⚔️ Your band raids the ${n.people}: ${took.toFixed(1)} days of their food taken. Foes now: watch by night`);
+    } else {
+      // (Outnumbered: one of its grown does not come home.)
+      const fell = [...b.people].reverse().find((p) => p.kin === "grown");
+      if (fell) b.people.splice(b.people.indexOf(fell), 1);
+      noises.play("loss");
+      hud.say(`⚔️ The ${n.people} were too many: one of yours fell in the raid. Foes now`, false);
+    }
+    keepMet();
+    guide.did("neighbours");
+    pages.redraw();
+  };
+  /** A new day: a friend's meat shared where the band runs low; a foe's raid by night now and then (drawn by the day). */
+  const neighboursDay = () => {
+    const b = band?.band;
+    if (!b || b.day === neighbourDay) return;
+    neighbourDay = b.day;
+    neighbours.forEach((n, i) => {
+      if (n.met === "feast" && b.food < 1) {
+        b.food += 1.5;
+        hud.say(`The ${n.people}, your friends, share their meat: 1.5 days of food`);
+      } else if (n.met === "raid" && lineDraw(saga?.digest ?? "", sagaId, 1300 + b.day, i, 0) < 0.2) {
+        const lost = Math.min(b.food, 1.5);
+        b.food -= lost;
+        hud.say(`The ${n.people} raided your camp in the night: ${lost.toFixed(1)} days of food gone`, false);
+      }
+    });
+  };
+  /** The neighbours' page: each band about, its size, and a feast or a raid. */
+  const neighboursPage = (): LinePage => {
+    const b = band?.band,
+      ours = bandGrown(),
+      parts: HTMLElement[] = [
+        para(
+          `The bands camped about yours, as your world camps them. A feast (${FEAST_COST} days of your food) makes them friends, who share their meat when you run low. A raid takes their food if your grown outnumber theirs, else one of yours falls; they are foes after, and raid back by night now and then.`,
+        ),
+        fact("Your band", `${b?.people.length ?? 0} people, ${ours} grown; ${(b?.food ?? 0).toFixed(1)} days of food`),
+      ];
+    if (!neighbours.length) parts.push(para("No other band camps near yours now."));
+    neighbours.forEach((n, i) => {
+      parts.push(
+        fact(
+          `The ${n.people}`,
+          `a band of ${n.size} in ${n.land.replace(/^The /, "the ")}${n.met === "feast" ? ": your friends" : n.met === "raid" ? ": your foes" : ""}`,
+        ),
+      );
+      if (!n.met) {
+        const row = el("div", "line-card-row");
+        const f = el("button", "line-card-go line-feast", "🍖 Feast with them");
+        f.disabled = (b?.food ?? 0) < FEAST_NEED;
+        f.title = f.disabled ? `${FEAST_NEED} days of food first` : `Spend ${FEAST_COST} days of food: friends`;
+        f.onclick = () => feast(i);
+        const r = el("button", "line-card-other line-raid", "⚔️ Raid their camp");
+        r.title = `Your ${ours} grown against some ${Math.max(1, Math.round(n.size * 0.6))} of theirs`;
+        r.onclick = () => raid(i);
+        row.append(f, r);
+        parts.push(row);
+      }
+    });
+    parts.push(fact("More", pages.link("How neighbours work ›", "help:neighbours")));
+    return { title: "Your band's neighbours", help: "help:neighbours", parts };
   };
   // —— The god's hand (asked 2026-11-30: "let me be able to skip stages of live a line as god hand and mode as well") ————
   // A line moved on at once, a stage at a time, as if it had been played there: the cell's to a body founded of its world's
@@ -4594,6 +4743,15 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       "Your world's deep past is made, not lived: its first seas, its ages and its tree of life come from its beginning. Living a line changes none of it until you make it so.",
       "Make it so makes a new world from the same beginning with your line laid into it: the way your cell lived is what prospered in its first seas, each age your body lived on land prospered in that way, and your line itself is in its tree of life, a daughter of the line it was founded from.",
       "Everything your line did not reach is as it was. Your world as it is now is kept: you can go back to it from your saves.",
+    ],
+  ],
+  "help:neighbours": [
+    "Your band's neighbours",
+    [
+      "Other bands of your world's people camp about yours: the other camps of its land, and the nearest of the lands beside it, each as many as the world camps there.",
+      "🍖 Feast with one: it costs two days of your band's food (three needed to give it), and they are your friends: when your band is down to its last day of food, they share their meat.",
+      "⚔️ Raid one: where your grown outnumber the grown of theirs that would stand against you, your band takes some of their food; where they are too many, one of yours falls. Either way they are your foes, and now and then raid your camp by night for food.",
+      "What your band did with its neighbours is kept in your line's story.",
     ],
   ],
   "help:band": [

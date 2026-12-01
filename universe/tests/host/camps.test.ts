@@ -6,7 +6,7 @@ import { OCC } from "../../src/rules/index.ts";
 import { EARTH } from "../../src/host/planet.ts";
 import { populationContext, provinceOfTile, regionOf } from "../../src/sim/index.ts";
 import { campWords } from "../../src/view/index.ts";
-import { bandOf } from "../../src/host/line.ts";
+import { bandOf, neighboursOf } from "../../src/host/line.ts";
 import type { LandCamp, LandPlan, PageModel } from "../../src/bridge/index.ts";
 
 // Phase 28 M159: a land's bands camped on it — its people who forage or herd, in no village,
@@ -121,4 +121,15 @@ test("a camp's page asks Live a Line for its own band: that camp, on its land; a
   }
   const gone = asked(`camp:${cell}:9999`)!;
   assert.deepEqual([gone.cell, gone.id], [cell, 0], "a camp not standing: the default band");
+});
+
+test("a led band's neighbours are the other camps of its land and the first of each land beside it, four at most", () => {
+  const plan = ask<LandPlan>("towns.land", { cell }),
+    own = plan.camps[0]!,
+    near = neighboursOf(world, cell, own.id);
+  assert.ok(near.length > 0 && near.length <= 4, `${near.length} neighbours`);
+  assert.ok(!near.some((n) => n.cell === cell && n.id === own.id), "not its own camp");
+  for (const n of near.filter((x) => x.cell === cell))
+    assert.ok(plan.camps.some((c) => c.id === n.id), `camp ${n.id} of its land`);
+  assert.deepEqual(neighboursOf(world, cell, own.id), near, "the same asked again");
 });

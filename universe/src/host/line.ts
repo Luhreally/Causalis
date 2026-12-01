@@ -729,6 +729,22 @@ export function bandOf(
   return null;
 }
 
+/**
+ * The bands camped about a led band's (2026-12-01, the band's neighbours): the other camps of its land, then the first camp
+ * of each land beside it, as the world camps them (host/land.ts landCamps); four at most.
+ */
+export function neighboursOf(world: World, cell: number, id: number): { cell: number; id: number }[] {
+  const g = homePlanet(world).generated,
+    out: { cell: number; id: number }[] = [];
+  for (const c of landCamps(world, cell)) if (c.id !== id) out.push({ cell, id: c.id });
+  for (let k = g.grid.offsets[cell]!; k < g.grid.offsets[cell + 1]! && out.length < 4; k++) {
+    const n = g.grid.neighbours[k]!,
+      cs = landCamps(world, n);
+    if (cs.length) out.push({ cell: n, id: cs[0]!.id });
+  }
+  return out.slice(0, 4);
+}
+
 type Asked = {
   cell: string | null;
   bodies: { my: number; way: Way }[];
@@ -776,6 +792,8 @@ export function ask(type: string, world: World, args: unknown): unknown {
       return keepSaga(store(), a.id, a.data);
     case "line.band":
       return bandOf(world, a.ref);
+    case "line.neighbours":
+      return neighboursOf(world, Number(a.cell), a.id);
     case "line.story":
       return storyOf(world, a.cell);
     case "line.stars":
