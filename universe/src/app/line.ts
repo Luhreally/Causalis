@@ -4626,7 +4626,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
   "help:stars": [
     "Your realm at the stars",
     [
-      "Once your line's realm has a station, habitats, a drive and machines to spare, it sends ships to the stars, by its own rule, when it can. The map shows home in the middle, the stars in its reach (grey: taken by another), the worlds it has settled (green), and its ships along their crossings.",
+      "Once your line's realm has a station, habitats, a drive and machines to spare, it sends ships to the stars, by its own rule, when it can. The map shows home in the middle, the stars in its reach (grey: taken by another, the list below saying whose: a realm of your world, or a colony sailed far from it), the worlds it has settled (green), and its ships along their crossings.",
       "Press a star to pick it: the world a ship would come down on there, as the voyage itself chooses it, and how long the crossing takes. Send our next ship here asks the realm to sail there next; if another takes the star first, it sails where it would have.",
       "Let the years pass until it sails, then ride aboard it until it comes down: the world it lands on, and its first colony. Each world settled is your line's.",
     ],

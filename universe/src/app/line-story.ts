@@ -324,7 +324,7 @@ export function storyPage(
           parts.push(
             fact(
               "Picked",
-              `${picked.words}: ${picked.years.toLocaleString()} years under way${picked.lands ? `; a ship comes down on ${picked.lands.words}` : ""}${picked.taken ? " · taken" : ""}`,
+              `${picked.words}: ${picked.years.toLocaleString()} years under way${picked.lands ? `; a ship comes down on ${picked.lands.words}` : ""}${picked.taken ? ` · held by ${picked.holder ?? "another"}` : ""}`,
             ),
             ...(picked.taken || st.asked?.ref === picked.ref
               ? []
@@ -361,7 +361,7 @@ export function storyPage(
           parts.push(
             fact(
               x.words,
-              `${x.years.toLocaleString()} years under way · ${x.upkeep} machines a settler a year to keep${x.lands ? ` · comes down on ${x.lands.words}` : ""}${x.taken ? " · taken" : ""}`,
+              `${x.years.toLocaleString()} years under way · ${x.upkeep} machines a settler a year to keep${x.lands ? ` · comes down on ${x.lands.words}` : ""}${x.taken ? ` · held by ${x.holder ?? "another"}` : ""}`,
             ),
             ...(x.taken || st.asked?.ref === x.ref
               ? []
