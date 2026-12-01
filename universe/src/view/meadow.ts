@@ -206,6 +206,12 @@ export type MeadowHand = {
    * nor are hunted by it keep together for the eyes many bring, as mixed herds do. How many, under this hand.
    */
   friends: number;
+  /**
+   * The patch of grass it is going to (its cell; null: none), 2026-12-02: once it heads for a marked patch, that mark is
+   * kept until it is reached, eaten out, or worse than the best by AIM_WORSE. Before, the marks were the best six each
+   * frame, and of the patches a player went for, 8 in 30 dropped out of the marks on the way (the play tool, a phone).
+   */
+  aim: number | null;
   ended: "" | "taken" | "starved" | "old";
   by: string | null;
 };
@@ -1382,6 +1388,14 @@ function handStep(
 /** How near (m) one eating the same must be to a patch to count as at it, and how far a walk each is worth to avoid. */
 const RIVAL_NEAR = 6,
   RIVAL_COST = 8;
+/**
+ * A patch headed for is kept marked till another is better by this much (in the marks' worth: 30 for grass full against
+ * bare, less a metre a metre of walk): a third of a patch's green, or ten metres nearer. Within this of the heading
+ * (radians) a marked patch counts as the one it goes for; within AIM_REACHED (m) it is reached.
+ */
+const AIM_WORSE = 10,
+  AIM_CONE = 0.6,
+  AIM_REACHED = 2.5;
 
 export function heldFood(m: MeadowState): { x: number; z: number; prey: boolean; d: number }[] {
   const held = meadowHeld(m);
@@ -1393,7 +1407,7 @@ export function heldFood(m: MeadowState): { x: number; z: number; prey: boolean;
   const feed = k.feed;
   if (feed === "graze" || feed === "peck" || feed === "great") {
     const cols = Math.round(MEADOW_W / 5),
-      cells: { x: number; z: number; v: number }[] = [],
+      cells: { i: number; x: number; z: number; v: number; own: number }[] = [],
       // (Others eating the same, as it sees them: grass they stand in is grass they will have eaten by the time it comes.
       // Of the grass it went for, two in five were gone to another first, 2026-12-01, the play tool.)
       rivals = m.beasts.filter(
@@ -1407,9 +1421,43 @@ export function heldFood(m: MeadowState): { x: number; z: number; prey: boolean;
         d = Math.hypot(x - b.x, z - b.z);
       let at = 0;
       for (const o of rivals) if (Math.hypot(o.x - x, o.z - z) < RIVAL_NEAR) at++;
-      cells.push({ x, z, v: g * 30 - d - RIVAL_COST * at });
+      // (Its worth to choose by, others there counting against it; and its own, kept to once chosen: others coming to it
+      // after are no reason to leave it.)
+      cells.push({ i, x, z, v: g * 30 - d - RIVAL_COST * at, own: g * 30 - d });
     }
-    for (const c of cells.sort((a, c) => c.v - a.v).slice(0, 6)) add(c.x, c.z);
+    const top = cells.sort((a, c) => c.v - a.v).slice(0, 6),
+      h = held.h;
+    // (The patch it goes for kept: dropped once reached, eaten out (no longer marked green enough), or clearly worse.)
+    let aim = h.aim === null ? undefined : cells.find((c) => c.i === h.aim);
+    if (
+      h.aim !== null &&
+      (!aim ||
+        Math.hypot(aim.x - b.x, aim.z - b.z) < AIM_REACHED ||
+        aim.own < (top[0]?.v ?? 0) - AIM_WORSE)
+    ) {
+      h.aim = null;
+      aim = undefined;
+    }
+    // (Taken up as it heads for one: the nearest marked patch within AIM_CONE of the way the stick sends it.)
+    if (h.aim === null && Math.hypot(h.mx, h.mz) > 0.05) {
+      const way = Math.atan2(h.mx, h.mz),
+        off = (c: { x: number; z: number }) => {
+          const a = Math.atan2(c.x - b.x, c.z - b.z) - way;
+          return Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+        },
+        ahead = top
+          .filter((c) => Math.hypot(c.x - b.x, c.z - b.z) >= AIM_REACHED && off(c) < AIM_CONE)
+          .sort(
+            (a, c) =>
+              Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z) || a.i - c.i,
+          )[0];
+      if (ahead) {
+        h.aim = ahead.i;
+        aim = ahead;
+      }
+    }
+    const marked = aim && !top.includes(aim) ? [...top.slice(0, 5), aim] : top;
+    for (const c of marked) add(c.x, c.z);
   }
   if (feed === "browse" || feed === "great")
     for (const sh of m.shrubs) if (sh.leaf > 0.15) add(sh.x, sh.z);
@@ -1464,6 +1512,7 @@ export function holdMeadow(s: MeadowState, id: number): MeadowHand | null {
     pack: [],
     packMost: 0,
     friends: 0,
+    aim: null,
     ended: "",
     by: null,
   };

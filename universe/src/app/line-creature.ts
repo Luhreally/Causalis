@@ -541,11 +541,14 @@ export class LineCreature {
    * beast's), the kills (a hunter's and a carrion-eater's), and what a hunter could spring on. None for a swimmer: its
    * food is the water's, all about it.
    */
-  foodSpots(): { x: number; z: number; prey: boolean; d: number }[] {
+  foodSpots(): { x: number; z: number; prey: boolean; d: number; aim?: boolean }[] {
     const m = this.meadow;
     if (!m) return [];
-    const own = heldFood(m),
-      held = meadowHeld(m);
+    const held = meadowHeld(m),
+      aim = held?.h.aim ?? null,
+      own = heldFood(m).map((s) =>
+        aim !== null && !s.prey && meadowCellAt(s.x, s.z) === aim ? { ...s, aim: true } : s,
+      );
     if (!held || !SIDE_FEEDS.includes(held.k.feed)) return own;
     // (A plant-eater's other meals, marked too: the kills about it, and the bushes nearest if it is no browser.)
     const at = (x: number, z: number) => Math.hypot(x - held.b.x, z - held.b.z),
@@ -724,7 +727,9 @@ export class LineCreature {
     sy: number;
     on: boolean;
   } | null {
-    const spot = this.foodSpots().find((s) => s.d > 1.5);
+    // (The patch it is going to, while it has one, else the nearest: the light pointed to is the one marked larger.)
+    const spots = this.foodSpots(),
+      spot = spots.find((s) => s.aim && s.d > 1.5) ?? spots.find((s) => s.d > 1.5);
     return spot ? this.pointAt(spot, w, h, clear) : null;
   }
 
@@ -1246,7 +1251,14 @@ export class LineCreature {
     } else {
       // (The grass: the nearest of the patches its food is marked at, as the screen marks them: green enough to be worth
       // the walk, and none another eating the same stands in.)
-      const f = heldFood(m).find((x) => !x.prey);
+      // (The patch it is going to first, where it has one: the mark kept till it is reached, eaten out or clearly worse.)
+      const spots = heldFood(m),
+        aim = held.h.aim,
+        f =
+          (aim === null
+            ? undefined
+            : spots.find((x) => !x.prey && meadowCellAt(x.x, x.z) === aim)) ??
+          spots.find((x) => !x.prey);
       food = f ? { x: f.x, z: f.z, rich: m.grass[meadowCellAt(f.x, f.z)] ?? 0 } : null;
     }
     const hunter = this.hunter.id >= 0 ? m.beasts.find((x) => x.id === this.hunter.id) : null,

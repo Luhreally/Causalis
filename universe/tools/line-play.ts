@@ -40,6 +40,9 @@ const argv = process.argv.slice(2),
   skipEvery = Number(arg("--skip-every") ?? 60),
   at = arg("--at"),
   ashore = argv.includes("--ashore"),
+  // (--full: a whole line played, no god's hand: every wait of 20 s with nothing counted asked of What now?, and what
+  // the screen said; a What now? that says nothing is a defect.)
+  full = argv.includes("--full"),
   // (--diet leaves|meat|grass: a young one that eats it preferred, where any is offered.)
   dietWant = argv.includes("--diet") ? argv[argv.indexOf("--diet") + 1] : null,
   // (--as way:diet:kg: the first body ashore remade as one of that way, by the play hook: a way no line reaches in play.)
@@ -392,6 +395,9 @@ for (const view of [
     metTried = -99,
     othersTried = false,
     mealWatch = false,
+    stageTimes: string[] = [],
+    noKeyHead = "",
+    noKeyAt = 0,
     stepWatch = false,
     friendSaid = false,
     lastStanding: string | null = null,
@@ -483,9 +489,16 @@ for (const view of [
     if (e.food && e.feed !== "swim") {
       const fx = e.food.dx,
         fz = e.food.dz;
+      // (Where it lies on the ground, not from the body: the body moves between looks, and a mark that stood still
+      // seemed to move with it. Before, 24 in 42 marks were counted moved that had not.)
+      const at = ((await state()) as unknown as { beast: { x: number; z: number } | null }).beast,
+        ax = (at?.x ?? 0) + fx,
+        az = (at?.z ?? 0) + fz;
       if (aimed && aimed.d > 3) {
-        const moved = Math.hypot(fx - aimed.x, fz - aimed.z);
-        if (e.food.d < 3) bodyReached++;
+        const moved = Math.hypot(ax - aimed.ax, az - aimed.az),
+          // (On the patch it went for: its 5 m of grass under it, though the marks have gone on to the next.)
+          onIt = Math.hypot((at?.x ?? 0) - aimed.ax, (at?.z ?? 0) - aimed.az) < 3.5;
+        if (e.food.d < 3 || (moved > 6 && onIt)) bodyReached++;
         else if (moved > 6 && e.food.d > aimed.d - 1) {
           // (Gone to another: the patch it went for eaten down (as its eat needs, 0.08 of grass), not only another marked.
           // A patch it turned from while it still stood is counted apart: the marks moved off where others came.)
@@ -493,11 +506,15 @@ for (const view of [
             `globalThis.causalis.lineMode.beastGrass?.(${aimed.ax}, ${aimed.az}) ?? null`,
           );
           if (was !== null && was < 0.08) bodyLost++;
-          else bodyTurned++;
+          else {
+            bodyTurned++;
+            say(
+              `${secs().toFixed(0)} s: TURNED from a patch ${aimed.d.toFixed(0)} m off (its grass ${was?.toFixed(2)}) to one ${e.food.d.toFixed(0)} m off; fed ${Math.round(e.fed * 100)}%`,
+            );
+          }
         }
       }
-      const at = ((await state()) as unknown as { beast: { x: number; z: number } | null }).beast;
-      aimed = { x: fx, z: fz, d: e.food.d, ax: (at?.x ?? 0) + fx, az: (at?.z ?? 0) + fz };
+      aimed = { x: fx, z: fz, d: e.food.d, ax, az };
     }
     // (Every half minute: how fed, the food about it and the water's.)
     if (secs() - winAt >= 30) {
@@ -1151,6 +1168,7 @@ for (const view of [
     const standingNow = (s as unknown as { standing: string | null }).standing;
     if (standingNow !== lastStanding) {
       if (lastStanding) say(`${secs().toFixed(0)} s: STANDING ${lastStanding} -> ${standingNow}`);
+      if (lastStanding) stageTimes.push(`${lastStanding} ${(secs() - standingAt).toFixed(0)} s`);
       // (Each step's moment: the line's road on its card, as each was shown, read in the page as it comes.)
       if (!stepWatch) {
         stepWatch = true;
@@ -1323,12 +1341,20 @@ for (const view of [
         s.gen,
       ]);
     if (pk !== progressKey) [progressKey, progressAt] = [pk, secs()];
-    if (!s.layer && !offered && secs() - progressAt > 45 && secs() - askedAt > 45) {
+    const stuckAfter = full ? 20 : 45;
+    if (!s.layer && !offered && secs() - progressAt > stuckAfter && secs() - askedAt > stuckAfter) {
       askedAt = secs();
       await tapText(".line-now");
       await page.waitForTimeout(300);
       const w = await k<string>(`document.querySelector(".line-now-said")?.textContent ?? ""`);
       asked.push(`${secs().toFixed(0)} s (${g?.stage} ${g?.step}): ${w}`);
+      // (Whether anything could be pressed meanwhile: a wait with nothing to do, or one where the player could act.)
+      const canPress = (await acts()).filter((x) => x.can).map((x) => x.label);
+      if (full)
+        say(
+          `${secs().toFixed(0)} s: WAIT ${(secs() - progressAt).toFixed(0)} s with no goal counted (${g?.stage} ${g?.step}); could press: ${canPress.join(", ") || "nothing"}`,
+        );
+      if (!w.trim()) defect(`What now? said nothing at ${g?.stage} ${g?.step}`);
       say(
         `${secs().toFixed(0)} s: stuck ${(secs() - progressAt).toFixed(0)} s; What now? says: ${w}`,
       );
@@ -1348,6 +1374,11 @@ for (const view of [
         ).join(" | ")}`,
       );
       // (--diet: one that eats that first; --ashore: one that walks on land, where any is offered.)
+      // (What its cells carried into the bodies offered, as each card says it.)
+      for (const said of await k<string[]>(
+        `[...document.querySelectorAll(".line-body")].map((e) => (e.textContent ?? "").match(/(from its cells[^.]*|✨ the way its cells lived[^.]*)/g)?.join(" / ") ?? "").filter(Boolean)`,
+      ))
+        say(`${secs().toFixed(0)} s: CELLS CARRIED: ${said.slice(0, 300)}`);
       // (--ashore: while it lives in the water, the young that comes onto the land first.)
       const wet =
         (await k<{ feed: string } | null>("globalThis.causalis.lineMode.beastEyes()"))?.feed ===
@@ -1417,11 +1448,19 @@ for (const view of [
         (await tapText(".line-card-go", /^(?![\s\S]*(Make it so|Wake))/)) ??
         (await tapText(".line-page-close")) ??
         (say(`${secs().toFixed(0)} s: NOT a key to go on with on this card (${s.layer})`), null);
-      // (A card no key goes on from is a dead end for a player too.)
-      if (t === null)
-        defect(
-          `a card with no key to go on with: ${(await k<string>(`document.querySelector(".line-layer:not([hidden]) .line-card-head")?.textContent ?? ""`)).slice(0, 80)}`,
+      // (A card no key goes on from is a dead end for a player too; one that says it is under way ("Years pass…") is
+      // waited on, a dead end only past half a minute.)
+      if (t === null) {
+        const head = await k<string>(
+          `document.querySelector(".line-layer:not([hidden]) .line-card-head")?.textContent ?? ""`,
         );
+        if (head !== noKeyHead) {
+          noKeyHead = head;
+          noKeyAt = secs();
+        }
+        if (!/…/.test(head) || secs() - noKeyAt > 30)
+          defect(`a card with no key to go on with: ${head.slice(0, 80)}`);
+      } else noKeyHead = "";
       say(
         `${secs().toFixed(0)} s: a card (${s.layer}): pressed ${String(t).replace(/\s+/g, " ").slice(0, 60)}`,
       );
@@ -1707,6 +1746,9 @@ for (const view of [
   );
   say(`steps: ${steps.map((x) => `${x.what.split(":")[0]} at ${x.at.toFixed(0)} s`).join("; ")}`);
   say(`dares: ${dares.join(" | ")}`);
+  say(
+    `STAGE TIMES (this run, ${secs().toFixed(0)} s in all): ${[...stageTimes, `${lastStanding ?? "?"} ${(secs() - standingAt).toFixed(0)} s so far`].join(", ")}`,
+  );
   say(`stage reached: ${stage}`);
   for (const st of await k<{ at: string; title: string; became: string; carried: string }[]>(
     "globalThis.__steps ?? []",
