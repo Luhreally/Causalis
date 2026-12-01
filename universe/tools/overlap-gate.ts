@@ -1,4 +1,4 @@
-// node tools/overlap-gate.ts [--save file.save] [--shots dir] [--only phone|desk] [--desk 1280x800] [--states a,b] [--soft] [--dump]
+// node tools/overlap-gate.ts [--save file.save] [--shots dir] [--only phone|desk] [--desk 1280x800] [--states a,b] [--soft] [--dump] [--layout new]
 // The overlap gate (asked 2026-11-11: "no panels should ever overlap or cover another one … it
 // should just be an innate thing thats not allowed"): on the built app, at a phone's size (an iPhone
 // 15 Plus, 430 by 932, by touch) and at a desk's (1366 by 800, by mouse), every main state of the
@@ -31,6 +31,8 @@ const argv = process.argv.slice(2),
   shots = arg("--shots"),
   saveFile = arg("--save"),
   onlyView = arg("--only"),
+  // (The New layout's chrome walked in Classic's place, ui/layout.ts: the Menu on the rail for the bar's signs.)
+  layout = arg("--layout") === "new" ? "new" : null,
   onlyStates = arg("--states")?.split(",") ?? null,
   // (A desk of another size, "1280x800": a window sized by the screen can meet another at one width and not the next.)
   [deskW = 1366, deskH = 800] = (arg("--desk") ?? "")
@@ -115,6 +117,14 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
     errors: string[] = [],
     touch = view.name === "phone",
     W = view.options.viewport.width;
+  if (layout)
+    await context.addInitScript((l) => {
+      try {
+        localStorage.setItem("causalis.layout", l);
+      } catch {
+        // Nowhere to keep it.
+      }
+    }, layout);
   page.setDefaultTimeout(slow(60000));
   page.on("pageerror", (e) => errors.push(e.message));
   const k = <T>(code: string): Promise<T> => page.evaluate(code) as Promise<T>;
@@ -544,13 +554,33 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
     }
     await closePage();
   } else say("no alliance stands to open");
-  await state("settings", async () => {
-    await must(
-      "settings",
-      press('.bar .link[aria-label="Settings"], .bar .link[title="Settings"]'),
-    );
-    await settle(800);
-  });
+  if (layout === "new") {
+    // The Menu, over the whole screen while it is up: its first page, its help, its settings.
+    await state("menu", async () => {
+      await must("the Menu", tool("menu-open"));
+      await must(
+        "the Menu's sheet",
+        until("the Menu's sheet", () => seen(".menu-sheet .menu-row"), slow(10000)),
+      );
+    });
+    await state("menu-help", async () => {
+      await must("help", press('.menu-row[data-menu="help"]'));
+      await settle(400);
+    });
+    await state("settings", async () => {
+      await must("back", press(".menu-head .nav-back"));
+      await must("settings", press('.menu-row[data-menu="settings"]'));
+      await settle(800);
+    });
+    await k("globalThis.causalis.menu?.close()");
+  } else
+    await state("settings", async () => {
+      await must(
+        "settings",
+        press('.bar .link[aria-label="Settings"], .bar .link[title="Settings"]'),
+      );
+      await settle(800);
+    });
   await closeCard();
   await closePage();
   await state("strikes", async () => {
