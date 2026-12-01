@@ -351,11 +351,13 @@ export const GATES: readonly Gate[] = [
   // Gate 83, arms past the greatest fire (tools/w6-gate.ts): a world no one can touch and its numbers; the god's hand by touch, its seams, its plates, what is left in every view through a save; a ruler's word and a sky burned; a young world given it.
   { gate: 83, args: ["--ci"], s: 480 },
   // Gate 79, courts and drama (tools/l5-gate.ts): a Court tab, a rival's page and home, an heir who follows, a plot found and its why, plots and an heir's death under a ruler, Earth and alien.
-  { gate: 79, args: ["--ci"], s: 480 },
+  // (1136 s on ci/release-10, 2026-11-30: its two worlds run on to their years in the fuller world of the peoples' feeding.)
+  { gate: 79, args: ["--ci"], s: 1136 },
   // Gate 106, no window over another (tools/overlap-gate.ts): at a phone's size by touch and at a desk's by mouse, every main state
   // visited with the corner's rail as full as it can be, every lens among them; no two windows of the HUD over one another, no
   // control covered at its middle, none partly off the screen.
-  { gate: 106, args: ["--ci"], s: 900 },
+  // (2944 s on ci/release-10, its phone and desk walked one after the other, 279 states; both at once since, not yet timed.)
+  { gate: 106, args: ["--ci"], s: 2944 },
   // Gate 107, a notice always put away with one tap (tools/notices-gate.ts): on first light at year 1300 by touch, the landing card's ✕ and
   // its place under the bar; only the first landing on another world in a window; the window's ✕ and buttons on the screen unscrolled, a
   // tap outside it (opening nothing beneath), Escape, none shown twice, five waiting put away at once, a family of news told as cards.

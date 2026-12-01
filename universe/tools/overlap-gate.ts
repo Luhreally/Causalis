@@ -319,7 +319,7 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
     ),
     sorted = [...towns].sort((a, b) => b.people - a.people),
     town = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.02))]!;
-  say(`${towns.length} towns; the town looked at: ${town.name}`);
+  say(`${view.name}: ${towns.length} towns; the town looked at: ${town.name}`);
   const toTown = async (ref: string) => {
     await k(`globalThis.causalis.goTo(${JSON.stringify(ref)})`);
     await must(
@@ -1069,7 +1069,14 @@ async function walk(view: (typeof VIEWS)[number]): Promise<void> {
   await context.close();
 }
 
-for (const view of VIEWS) if (!onlyView || onlyView === view.name) await walk(view);
+// (The phone and the desk walked at once, each in its own window, unless asked one after the other (--apart): most of a
+// walk is its waits for the screen to settle. On CI 2026-11-30 one after the other took 2944 s, and its runner's whole
+// shard (gates 9 15 27 38 79 106 121) ran past its 90 minutes in gate 121: the walk is 279 states now against 185 on
+// 13 Nov (the rounds since added blocs, street fights, the dead's pages and the underworld's), and the world it opens
+// is the fuller one of the peoples' feeding, its first loads 48-60 s then and 74-104 s now.)
+const walked = VIEWS.filter((view) => !onlyView || onlyView === view.name);
+if (argv.includes("--apart")) for (const view of walked) await walk(view);
+else await Promise.all(walked.map((view) => walk(view)));
 await browser.close();
 await server.close();
 console.log(
