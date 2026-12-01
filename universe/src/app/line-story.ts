@@ -34,7 +34,12 @@ export type StoryOf = {
   /** Its realm's council this year (C1; null: no realm, or not asked yet). */
   readonly council: Council | null;
   /** This year's word, if given; what last year came to, in words. */
-  readonly year: { readonly said: string | null; readonly last: readonly string[] };
+  readonly year: {
+    readonly said: string | null;
+    readonly last: readonly string[];
+    /** Its line's realm risen once and no realm holding its land now: the years may be let pass until one does. */
+    readonly fell?: boolean;
+  };
   /** What its realm said to the peoples among its stars (absent: nothing). */
   readonly starMet?: readonly {
     readonly name: string;
@@ -107,7 +112,7 @@ export function storyPage(
   /** A button asking the realm's next ship to sail for a star (null: the ask taken back). */
   send: (text: string, realm: string, star: string | null) => HTMLElement,
   /** A button of the realm's year (C1): one of its council's choices by its place, or the year let pass. */
-  rule: (text: string, choice: number | "pass" | "age", can: boolean) => HTMLElement,
+  rule: (text: string, choice: number | "pass" | "age" | "regain", can: boolean) => HTMLElement,
   /** Its stars played: the map, the star picked on it, and the years let pass until a ship sails or comes down. */
   space: {
     readonly map: (st: LineStars) => HTMLElement;
@@ -272,6 +277,10 @@ export function storyPage(
               ? `${w.realm.name} has no one to rule it now: its year comes when it has a ruler again.`
               : "First its realm: once a realm holds your line's land, you rule its years.",
           ),
+          // (Its realm fallen, or none yet: the years let pass until one holds its land, not a page with nothing to do.)
+          ...(s.year.fell
+            ? [rule("⏩ Let the years pass until a realm holds its land", "regain", true)]
+            : []),
         ]);
       const t = c.tally,
         parts: HTMLElement[] = [
@@ -342,6 +351,9 @@ export function storyPage(
               ? "Its realm is not at the stars yet."
               : "First its realm: a realm sends ships to the stars, when it can.",
           ),
+          ...(s.year.fell && !w?.realm
+            ? [rule("⏩ Let the years pass until a realm holds its land", "regain", true)]
+            : []),
         ]);
       const r = st.realm,
         parts: HTMLElement[] = [];

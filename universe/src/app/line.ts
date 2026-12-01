@@ -207,6 +207,16 @@ type SagaData = {
   goal?: GoalState;
   /** What the hand has done ruling its realm (the realm's goals: words given, of which kinds, years ruled). */
   ruled?: { words: number; kinds: string[]; years: number };
+  /**
+   * Its realm, once its village rose to one (2026-12-01): the band's land it was led on, the village it settled and the
+   * realm's name, so that a line left in its realm or among its stars is come back to there (the year, its way to a ship
+   * and what it lacks are the world's own, kept with the world). Absent: not risen.
+   */
+  led?: {
+    land: { cell: number; id: number; grain: boolean; sows: boolean };
+    settled: string;
+    risen: string;
+  } | null;
   /** The bands about its band and what it did with them (2026-12-01): a feast or a raid. */
   neighbours?: { people: string; land: string; met: "feast" | "raid" }[];
   /**
@@ -1200,6 +1210,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     taught = false;
     settled = "";
     risen = "";
+    // (A new band led: the realm a band of the line rose to before is not come back to.)
+    if (saga) saga.led = null;
     bandSeen = band.band!.people.length;
     neighbourDay = -1;
     void askNeighbours();
@@ -1251,6 +1263,45 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         ],
       ),
     );
+  };
+  /**
+   * A line kept in its realm or among its stars come back to (2026-12-01; before, Go on with it left it at "now", its
+   * realm and stars lost to it though the world kept them): its band's scene at its land again, the village it settled
+   * and the realm it rose to, and the realm's page or the stars' opened as the goals stand.
+   */
+  const resumeRealm = async (): Promise<boolean> => {
+    const led = saga?.led;
+    if (!led) return false;
+    layer(null);
+    const info = await d.client
+      .query<CampNear | null>({ type: "camp.near", args: { cell: led.land.cell, id: led.land.id } })
+      .catch(() => null);
+    if (beast) beast.leave();
+    living = false;
+    offered = null;
+    if (micro) micro.visible = false;
+    if (info) {
+      band ??= new LineBand(d.stage);
+      band.begin(info, led.land.grain);
+    }
+    bandLand = { ...led.land };
+    // (Its goals the realm's or the stars' from here, as after its rise: no body's or cell's left standing under them.)
+    if (saga?.goal?.stage !== "band")
+      saga!.goal = { stage: "band", step: 2, goals: riseGoals(), tally: {}, gen: null };
+    leading = true;
+    taught = true;
+    settled = led.settled;
+    risen = led.risen;
+    ended = false;
+    told = "";
+    guide.stage = "band";
+    document.body.dataset.scale = "ground";
+    hud.say(
+      `${risen.replace(/^./, (c) => c.toUpperCase())}: your line's realm, come back to`,
+      true,
+    );
+    await openStory(realmMet() ? "story:stars" : "story:year");
+    return true;
   };
   /** What its village raises next (2026-12-02): a home, a field or its hall, chosen; the village's growth shown. */
   const buildCard = () => {
@@ -1649,6 +1700,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     risen = realm.name;
     guide.did("realm");
     noises.play("rise");
+    if (saga && bandLand) saga.led = { land: { ...bandLand }, settled, risen };
     void keepSaga();
     layer(
       stepPayoff(
@@ -1696,6 +1748,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       year: {
         said: s?.realm?.year === yearNow() ? s.realm.said : null,
         last: s?.realm?.last ?? [],
+        fell: !!risen && !storyWorld?.realm,
       },
       hand: s?.hand ?? [],
       neighbours: s?.neighbours ?? [],
@@ -2052,10 +2105,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
 
   let ruling = false;
-  const ruleKey = (text: string, choice: number | "pass" | "age", can: boolean) => {
+  const ruleKey = (text: string, choice: number | "pass" | "age" | "regain", can: boolean) => {
     const b = el(
       "button",
-      choice === "pass" || choice === "age" ? "line-link line-link-go" : "line-link",
+      typeof choice === "string" ? "line-link line-link-go" : "line-link",
       text,
     );
     // (Drawn anew as the page is read again, mid-word too: held only by the guard below, never drawn held.)
@@ -2070,12 +2123,64 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         )
         .forEach((x) => (x.disabled = true));
       try {
-        await (choice === "pass" ? passYear() : choice === "age" ? passAge() : decide(choice));
+        await (choice === "pass"
+          ? passYear()
+          : choice === "age"
+            ? passAge()
+            : choice === "regain"
+              ? regain()
+              : decide(choice));
       } finally {
         ruling = false;
       }
     };
     return b;
+  };
+  /**
+   * Its realm fallen (2026-12-01: in a played run its realm lost its last land in the year 516, and its stars' stage stood
+   * on a page with nothing to do, its way to a ship told as all of it): the years let pass, a year at a time, until a realm
+   * holds its line's land again, whose years are then the player's to rule (as rise does for a village). At most
+   * RISE_YEARS a press, or until Stop.
+   */
+  const regain = async () => {
+    if (!saga) return;
+    const args = storyArgs();
+    let stop = false,
+      years = 0,
+      w: LineStory | null = null;
+    const progress = card(
+        "Years pass…",
+        ["No realm holds your line's land now: the years go on until one does."],
+        [key("Stop", () => (stop = true), true)],
+        "help:year",
+      ),
+      words = progress.querySelector("p")!;
+    layer(progress);
+    running = true;
+    try {
+      while (years < RISE_YEARS && !stop) {
+        await passOne();
+        years++;
+        if (years % AGE_EVERY && years < RISE_YEARS) continue;
+        w = await d.client.query<LineStory | null>({ type: "line.story", args }).catch(() => null);
+        words.textContent = `The year ${w?.year ?? yearNow()}: ${years} ${years === 1 ? "year" : "years"} passed. No realm holds your line's land yet.`;
+        if (w?.realm) break;
+      }
+    } finally {
+      running = false;
+    }
+    storyWorld = w ?? storyWorld;
+    const realm = w?.realm;
+    if (realm) {
+      risen = realm.name;
+      if (saga.led) saga.led = { ...saga.led, risen };
+      hud.say(
+        `${realm.name.replace(/^./, (c) => c.toUpperCase())} holds your line's land now: its years are yours to rule`,
+        true,
+      );
+    } else hud.say(`${years} years on, no realm holds your line's land yet: let more pass`, false);
+    void keepSaga();
+    await openStory(realm ? "story:year" : "story:stars");
   };
   /** The world kept in the saves before the hand first rules its realm's years: they change it, as teaching to sow does. */
   const keepBeforeRule = async () => {
@@ -2208,8 +2313,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         othersTurned = [];
         await askOthers().catch(() => undefined);
         const won = othersCame.filter((x) => x.startsWith("🏆"));
-        if (othersTurned.length || won.length) {
-          turned = [...won, ...othersTurned];
+        for (const x of othersTurned) if (!turned.includes(x)) turned.push(x);
+        if (won.length || (turned.length && years >= TURN_AFTER)) {
+          turned = [...won, ...turned];
           break;
         }
       }
@@ -2233,22 +2339,26 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       return;
     }
     const now = storyCouncil,
-      newAge = !!stage && !!stage0 && stage.id !== stage0.id;
+      newAge = !!stage && !!stage0 && stage.id !== stage0.id,
+      // (Its realm lost its last land in the age: no realm holds its line's land now.)
+      fell = !st?.realm;
     // (The age that met the realm's goals is its step to the stars: that step's moment, as the hand's and a year's have.)
     const opened = !before && realmMet(),
       pay = opened ? (...a: Parameters<typeof payoff>) => stepPayoff("stars", ...a) : payoff;
     noises.play(newAge || opened ? "rise" : "pop");
     layer(
       pay(
-        opened
-          ? `${was.name.replace(/^./, (c) => c.toUpperCase())} looks to the stars`
-          : newAge
-            ? `${stage!.icon} The age of ${stage!.name}`
-            : turned.length
-              ? `A turn among the realms, ${years} years on`
-              : stop
-                ? `Stopped, ${years} years on`
-                : `${years} years on`,
+        fell
+          ? `${was.name.replace(/^./, (c) => c.toUpperCase())} fell, ${years} years on`
+          : opened
+            ? `${was.name.replace(/^./, (c) => c.toUpperCase())} looks to the stars`
+            : newAge
+              ? `${stage!.icon} The age of ${stage!.name}`
+              : turned.length
+                ? `A turn among the realms, ${years} years on`
+                : stop
+                  ? `Stopped, ${years} years on`
+                  : `${years} years on`,
         null,
         [
           ["The year", `${yearNow()}, ${years} ${years === 1 ? "year" : "years"} on`],
@@ -2256,9 +2366,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ["Its lands", `${now?.tally.lands ?? was.tally.lands}`],
           [
             "For the stars it lacks",
-            st?.wants.length
-              ? `${st.path.steps.map((x) => `${x.want} (waits on ${x.waits.split(":")[0]})`).join("; ")} · ${Math.round((100 * st.path.done) / Math.max(1, st.path.of))}% of its way`
-              : "nothing: its ships may sail",
+            fell
+              ? "a realm: none holds its land now"
+              : st?.wants.length
+                ? `${st.path.steps.map((x) => `${x.want} (waits on ${x.waits.split(":")[0]})`).join("; ")} · ${Math.round((100 * st.path.done) / Math.max(1, st.path.of))}% of its way`
+                : "nothing: its ships may sail",
           ],
           ...(turned.length
             ? ([["Among the realms about", turned.join("; ")]] as [string, string][])
@@ -2271,13 +2383,15 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             : []),
         ],
         [
-          newAge
-            ? `Your world came into the age of ${stage!.name} in the year ${yearNow()}.`
-            : st && st.wants.length < wants0
-              ? `${was.name} came nearer the stars: it lacks ${st.wants.length} of ${wants0} things it lacked.`
-              : st && st.path.done / Math.max(1, st.path.of) > way0 + 1e-9
-                ? `${was.name} came nearer the stars: ${Math.round((100 * st.path.done) / Math.max(1, st.path.of))}% of its way to a ship, from ${Math.round(100 * way0)}%.`
-                : `${was.name} lived ${years} years.`,
+          fell
+            ? `${was.name} holds no land now: let the years pass until a realm holds your line's land, and its years are yours to rule again.`
+            : newAge
+              ? `Your world came into the age of ${stage!.name} in the year ${yearNow()}.`
+              : st && st.wants.length < wants0
+                ? `${was.name} came nearer the stars: it lacks ${st.wants.length} of ${wants0} things it lacked.`
+                : st && st.path.done / Math.max(1, st.path.of) > way0 + 1e-9
+                  ? `${was.name} came nearer the stars: ${Math.round((100 * st.path.done) / Math.max(1, st.path.of))}% of its way to a ship, from ${Math.round(100 * way0)}%.`
+                  : `${was.name} lived ${years} years.`,
           ...(!before && realmMet()
             ? [
                 "Its stars are open to you: its ships sail when it lacks nothing, and you choose where.",
@@ -2285,8 +2399,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             : []),
         ],
         [
-          // (Its council first and lit: the realm's next year is ruled there, the step to take next.)
-          key("🏛️ Its council: the next year", () => void openStory("story:year")),
+          // (Its council first and lit: the realm's next year is ruled there, the step to take next; fallen, the years.)
+          fell
+            ? key("⏩ Let the years pass until a realm holds it", () => void regain())
+            : key("🏛️ Its council: the next year", () => void openStory("story:year")),
           turned.length
             ? key("👋 The realms about yours", () => void openStory("stars:others"))
             : key("🌌 Its stars", () => void openStory("story:stars")),
@@ -2334,6 +2450,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   /** The years an age may run at most, read every so many years; the ages let pass, for the play tools. */
   const AGE_YEARS = 300,
     AGE_EVERY = 5,
+    /**
+     * The years an age runs before a turn among the realms stops it (2026-12-01): at ten, a world of many realms stopped
+     * its ages every ten years for a war declared or a pact broken somewhere among them, and of a played run's 654 s at
+     * the stars 400 were its forty-one stops, its years 255 s. The turns of the years before are told when it stops; a
+     * realm won by its word stops it at once, as before.
+     */
+    TURN_AFTER = 50,
     /** Headlines of its chronicle kept in view as an age passes. */
     AGE_TOLD = 5,
     ageLog: { years: number; secs: number; age: string; wants: number }[] = [];
@@ -3147,12 +3270,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     const st = storyStars;
     return {
       // (Its way to a ship, in a hundred: every craft on the way, its firsts in orbit, its machines; all once one sails.)
-      way:
-        st?.ships.length || (st && !st.wants.length)
+      // (None while no realm holds its land: a fallen realm's wants are none, and were told as all of its way.)
+      way: !st?.realm
+        ? 0
+        : st.ships.length || !st.wants.length
           ? 100
-          : st
-            ? Math.floor((100 * st.path.done) / Math.max(1, st.path.of))
-            : 0,
+          : Math.round((100 * st.path.done) / Math.max(1, st.path.of)),
       ask: st?.asked || guide.done.includes("ask") ? 1 : 0,
       sail: st?.ships.length ? 1 : 0,
       ride: guide.done.includes("ride") ? 1 : 0,
@@ -5029,7 +5152,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               card(
                 "Your line is kept",
                 [
-                  `You left it at generation ${resumable.data.gens.length + 1}, ${myWords(resumable.data.my)}.`,
+                  resumable.data.led?.risen
+                    ? `You left it ruling ${resumable.data.led.risen}: go on with it there, its years and its stars as the world has kept them.`
+                    : `You left it at generation ${resumable.data.gens.length + 1}, ${myWords(resumable.data.my)}.`,
                 ],
                 [
                   key(
@@ -5040,7 +5165,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
                   key("⛺ Lead a band", () => void startBand(), true),
                   key("⏩ Begin at a stage", () => startPicker(from), true),
                   key("📜 Its story", () => void openStory(), true),
-                  key("Go on with it", () => layer(null)),
+                  key("Go on with it", () =>
+                    resumable.data.led?.risen ? void resumeRealm() : layer(null),
+                  ),
                 ],
                 "help:mode",
               ),
