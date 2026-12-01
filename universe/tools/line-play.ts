@@ -254,8 +254,13 @@ for (const view of [
       t = await tapText(".line-layer button", /Go on with it/);
       if (!t) await page.waitForTimeout(250);
     }
-    const st = await k<{ standing: string | null; gen: number }>(
+    // (Its realm or stars come back to in a moment: its page opened as the world kept it.)
+    await page.waitForTimeout(3000);
+    const st = await k<{ standing: string | null; gen: number; starsWay: number | null }>(
       "globalThis.causalis.lineMode.state()",
+    );
+    say(
+      `(come back to: ${st.standing}; ${await k<string>(`document.querySelector(".line-when")?.textContent ?? ""`)}; way to a ship ${st.starsWay ?? "not read"})`,
     );
     say(
       t
@@ -801,11 +806,14 @@ for (const view of [
     const t0 = secs(),
       went =
         (await tapText(".line-page .line-link-go:not([disabled])", /next age/)) ??
-        (await tapText(".line-page .line-link-go:not([disabled])", /Let a year pass/));
+        (await tapText(".line-page .line-link-go:not([disabled])", /Let a year pass/)) ??
+        // (Its realm fallen: the years let pass until a realm holds its land, as the page offers.)
+        (await tapText(".line-page .line-link-go:not([disabled])", /until a realm holds/));
+    if (went && /until a realm holds/.test(went)) say(`${secs().toFixed(0)} s: REGAIN pressed`);
     for (let i = 0; i < 1200; i++) {
       await page.waitForTimeout(500);
       const t = await shownText();
-      if (!/passes…/.test(t)) break;
+      if (!/passes…|Years pass…/.test(t)) break;
       // (What the player watches meanwhile, now and then.)
       if (i % 40 === 39) say(`${secs().toFixed(0)} s: AGE watching: ${t}`);
     }
@@ -2007,7 +2015,13 @@ for (const view of [
   }
   await hold([]);
   await shot(`play-${String(++cards).padStart(2, "0")}-end`);
-  // (A line played in parts (--profile): kept, its world saved, for the next part to go on with.)
+  // (A line played in parts (--profile): kept, its world saved, for the next part to go on with; where it was left told.)
+  if (profile) {
+    const left = (await state()) as unknown as { standing: string | null; starsWay: number | null };
+    say(
+      `LEFT at ${left.standing}; ${await k<string>(`document.querySelector(".line-when")?.textContent ?? ""`)}; way to a ship ${left.starsWay ?? "not read"}`,
+    );
+  }
   if (profile)
     await k("globalThis.causalis.lineMode.keep()").catch((e) =>
       say(`NOT kept: ${String(e).slice(0, 120)}`),
