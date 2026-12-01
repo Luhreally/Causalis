@@ -795,11 +795,27 @@ for (const view of [
   let ruled = 0,
     turns = 0,
     ageWait = 0,
-    shipWords = 0;
+    shipWords = 0,
+    spentBetter = 0;
   /** A year of the realm ruled: its council's word (the first that can be done), then an age let pass on it, timed. */
   const ruleTick = async () => {
     // (At the stars, first its ruler's words toward a ship, on its stars' page: each that can be given, the topmost first,
     // a few an age, each read back with what it did to its way.)
+    // (Its sparks spent on what its realm gets better at, from its goals' page, as a player finds them there.)
+    if (await tapText(".line-clock")) {
+      await page.waitForTimeout(600);
+      if (await tapText(".line-page .line-spend-sparks:not([disabled])")) {
+        await page.waitForTimeout(600);
+        const t = await k<string>(
+          `(() => { const b = [...document.querySelectorAll(".line-layer button")].find((b) => /✨1/.test(b.textContent ?? "") && !b.disabled); if (!b) return ""; b.click(); return b.textContent ?? ""; })()`,
+        );
+        await page.waitForTimeout(500);
+        await shot(`better-realm-${Math.round(secs())}`);
+        say(`${secs().toFixed(0)} s: BETTER its realm: ${t.trim() || "nothing could be spent"}`);
+        await tapText(".line-layer button", /Not now/);
+      }
+      await closeTop();
+    }
     const at = ((await state()) as unknown as { standing: string | null }).standing;
     if (at === "stars" && (await toStory("Its stars"))) {
       await page.waitForTimeout(900);
@@ -850,6 +866,20 @@ for (const view of [
     say(
       `${secs().toFixed(0)} s: RULE word ${word ? "given" : "none to give"}: ${await shownText()}`,
     );
+    // (Its counsel: a word more this year, where the page lets one be given.)
+    if (word && (await toStory("Its year"))) {
+      await page.waitForTimeout(700);
+      const more = await tapText(
+        ".line-page .line-council:not(.cannot) button:not([disabled])",
+        /Do it/,
+      );
+      if (more) {
+        await page.waitForTimeout(1500);
+        say(
+          `${secs().toFixed(0)} s: COUNSEL a word more this year given: ${(await shownText()).slice(0, 300)}`,
+        );
+      }
+    }
     if (!(await toStory("Its year")))
       say(`${secs().toFixed(0)} s: NOT the year's page reached again by taps`);
     await page.waitForTimeout(900);
@@ -1785,6 +1815,30 @@ for (const view of [
         await tapText(".line-layer button", /Go on in it/);
         say(
           `${secs().toFixed(0)} s: SHAPED its young: ${spent.join(", ") || "nothing spent"}; the card: ${now}`,
+        );
+        continue;
+      }
+      // (What its people get better at: its sparks spent, each on the next thing it can be, in turn, and the card put by.)
+      if (
+        /What do your people get better at/.test(
+          await k<string>(`document.querySelector(".line-card h3")?.textContent ?? ""`),
+        )
+      ) {
+        const spent: string[] = [];
+        for (let n = 0; n < 8; n++) {
+          const t = await k<string>(
+            `(() => { const bs = [...document.querySelectorAll(".line-layer button")].filter((b) => /✨1/.test(b.textContent ?? "") && !b.disabled); const b = bs[${spentBetter} % Math.max(1, bs.length)]; if (!b) return ""; b.click(); return b.textContent ?? ""; })()`,
+          );
+          if (!t) break;
+          spentBetter++;
+          spent.push(t.replace(/\s+/g, " ").trim());
+          await page.waitForTimeout(500);
+          if (!/What do your people get better at/.test(await shownText())) break;
+        }
+        await shot(`better-${Math.round(secs())}`);
+        await tapText(".line-layer button", /Not now/);
+        say(
+          `${secs().toFixed(0)} s: BETTER its people: ${spent.join(", ") || "nothing spent"}; food ${JSON.stringify(((await state()) as unknown as { band: unknown }).band)}`,
         );
         continue;
       }

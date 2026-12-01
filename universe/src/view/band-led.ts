@@ -6,7 +6,7 @@
 // to people, seen. The hand sends the hunters after a beast, walks the band on at first light to ground it chose, and sends
 // the gatherers to the grass. Pure and keyed (the band's own draws); fetched only with Live a Line (tools/lint-rules.ts
 // LAZY_ONLY).
-import { bandHour, stepBand, type BandPerson, type BandState } from "./band.ts";
+import { BETTER_BY, bandHour, stepBand, type BandPerson, type BandState } from "./band.ts";
 import { MEADOW_H, MEADOW_STEP, MEADOW_W, type Beast, type MeadowState } from "./meadow.ts";
 
 /** Seed dropped at a camp comes up so many days after, if so many armfuls were eaten there; found within so far (m). */
@@ -157,7 +157,12 @@ export class LedBand {
       const h = this.homes[this.raising],
         hour = bandHour(b);
       if (h && hour >= OUT && hour < HOME) {
-        h.built = Math.min(1, h.built + MEADOW_STEP / (WORK_S * (h.hall ? HALL_DAYS : 1)));
+        h.built = Math.min(
+          1,
+          h.built +
+            (MEADOW_STEP * (1 + BETTER_BY * (b.better?.build ?? 0))) /
+              (WORK_S * (h.hall ? HALL_DAYS : 1)),
+        );
         if (h.built >= 1) {
           this.raising = -1;
           const done = this.homesDone().done;
@@ -204,9 +209,10 @@ export class LedBand {
       if (b.day - f.sown >= RIPE_DAYS) {
         f.sown = b.day;
         f.yields++;
-        b.food += FIELD_YIELD;
+        const yields = FIELD_YIELD * (1 + BETTER_BY * (b.better?.sow ?? 0));
+        b.food += yields;
         b.news.push(
-          `A field of the village is reaped and sown again: ${FIELD_YIELD} days of food stored.`,
+          `A field of the village is reaped and sown again: ${Math.round(yields * 10) / 10} days of food stored.`,
         );
       }
     const fullDays = Math.max(1, FULL_DAYS - this.moreHomes());
@@ -416,7 +422,7 @@ export class LedBand {
     const hour = bandHour(b);
     if (hour < OUT || hour >= HOME) return "they reap by day";
     this.field!.reaped = true;
-    b.food += HARVEST;
+    b.food += HARVEST * (1 + BETTER_BY * (b.better?.sow ?? 0));
     b.news.push("The band reaps its first harvest: grain of its own sowing, stored by its homes.");
     return null;
   }

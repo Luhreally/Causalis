@@ -36,6 +36,8 @@ export type StoryOf = {
   /** This year's word, if given; what last year came to, in words. */
   readonly year: {
     readonly said: string | null;
+    /** Words more its realm may give this year, by its counsel (2026-12-01). */
+    readonly more?: number;
     readonly last: readonly string[];
     /** Its line's realm risen once and no realm holding its land now: the years may be let pass until one does. */
     readonly fell?: boolean;
@@ -302,7 +304,7 @@ export function storyPage(
       parts.push(
         para(
           s.year.said
-            ? `This year's word is given: ${s.year.said}. Let the year pass to see what it comes to.`
+            ? `This year's word is given: ${s.year.said}.${s.year.more ? ` Its counsel lets it give ${s.year.more === 1 ? "one word" : `${s.year.more} words`} more.` : ""} Let the year pass to see what it comes to.`
             : "One word a year: choose what your realm does, then let the year pass. Each costs what it says.",
         ),
       );
@@ -327,7 +329,11 @@ export function storyPage(
               ]
             : []),
           el("div", "line-council-cost", ch.words),
-          rule(ch.can ? "Do it" : "It cannot be done now", i, ch.can && !s.year.said),
+          rule(
+            ch.can ? "Do it" : "It cannot be done now",
+            i,
+            ch.can && (!s.year.said || (s.year.more ?? 0) > 0),
+          ),
         );
         parts.push(box);
       });

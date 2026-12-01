@@ -158,6 +158,10 @@ export type BandPerson = {
   making: Making | null;
 };
 
+/** What a band's people got better at (each 0 … 2), and what each step is worth: a third more. */
+export type BandBetter = { hunt?: number; gather?: number; build?: number; sow?: number };
+export const BETTER_BY = 1 / 3;
+
 export type BandState = {
   /** The people's name, as the world calls them. */
   readonly name: string;
@@ -211,6 +215,11 @@ export type BandState = {
   t: number;
   /** How far apart they stand and sit: as much larger than an upright ape as their figures are drawn. */
   readonly spread: number;
+  /**
+   * What its people got better at, by the sparks its line spent (Live a Line, 2026-12-01; each 0 … 2): hunters bring home
+   * more of a kill, gatherers more in an armful, builders raise homes sooner, sowers reap more. The mode's own: no world's.
+   */
+  better?: BandBetter;
   readonly rnd: () => number;
 };
 
@@ -948,11 +957,12 @@ export function stepBand(b: BandState, m: MeadowState): void {
   }
 }
 
-/** What a person brings home put by: an armful of what was gathered, or so much meat. */
+/** What a person brings home put by: an armful of what was gathered, or so much meat (the more, as its people got better). */
 function home(b: BandState, p: BandPerson): void {
-  if (p.carrying === "meat") b.food += Math.max(0.1, p.target / 100);
+  if (p.carrying === "meat")
+    b.food += Math.max(0.1, p.target / 100) * (1 + BETTER_BY * (b.better?.hunt ?? 0));
   else if (p.carrying === "food") {
-    b.food += 0.045;
+    b.food += 0.045 * (1 + BETTER_BY * (b.better?.gather ?? 0));
     b.gathered++;
   }
   p.carry = 0;
