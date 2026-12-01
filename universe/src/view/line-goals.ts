@@ -741,5 +741,12 @@ export function starsGoals(): Goal[] {
     { id: "sail", icon: "🚀", need: 1, words: "A ship of yours sails", why: "" },
     { id: "ride", icon: "🛸", need: 1, words: "Ride aboard it", why: "" },
     { id: "settle", icon: "🪐", need: 3, words: "Settle three worlds", why: "" },
+    {
+      id: "meet",
+      icon: "👋",
+      need: 1,
+      words: "Meet a people among your stars: greet, gift, ally or fight",
+      why: "Other realms of your world race yours to the stars: they are met by your ruler's word",
+    },
   ];
 }
