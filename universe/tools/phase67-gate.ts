@@ -632,11 +632,21 @@ try {
     );
     await k("globalThis.causalis.client.setSpeed(86400)");
     await k("globalThis.causalis.watchIt(true)");
+    // (Watching begun, the director first tells the age of the stars as it has been, the clock held, a moment at a time,
+    // each with its Next: on ci/release-11 it stood at the sixth of eleven when the six minutes were out. A viewer who wants
+    // what is happening now presses Next through it, as the gate does; the fight's take comes when the age is told.)
     const taken = await until(
       "the director's take of a fight, or the film",
-      async () =>
-        (await k<string | null>("globalThis.causalis.director()?.take?.kind ?? null")) ===
-          "starfight" || (await playing()),
+      async () => {
+        if (await k<boolean>("globalThis.causalis.director()?.touring ?? false"))
+          await k(
+            `(() => { const b = [...document.querySelectorAll(".tour-next")].find((e) => e.getBoundingClientRect().width > 0); b?.click(); })()`,
+          );
+        return (
+          (await k<string | null>("globalThis.causalis.director()?.take?.kind ?? null")) ===
+            "starfight" || (await playing())
+        );
+      },
       // (Its take comes after the director's own look about, on its clock: on CI's slow frames that outran half a minute.)
       slow(90000),
     );
