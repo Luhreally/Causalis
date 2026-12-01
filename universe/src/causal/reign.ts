@@ -215,6 +215,8 @@ const SHIP_DONE: Readonly<Record<string, (d: Record<string, unknown>) => string>
   find: (d) => `set its learned to finding the craft of ${principleName(d.craft)}`,
   works: (d) =>
     `turned its works to the ship: ${Number(d.machines ?? 0).toLocaleString("en")} machines made`,
+  make: (d) =>
+    `paid ${Number(d.grain ?? 0).toLocaleString("en")} grain for ${Number(d.machines ?? 0).toLocaleString("en")} machines made in its works`,
   buy: (d) =>
     `bought ${Number(d.machines ?? 0).toLocaleString("en")} machines of ${String(d.from ?? "another realm")} for ${Number(d.grain ?? 0).toLocaleString("en")} grain`,
 };
