@@ -864,6 +864,52 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     head.after(...(picture ? [picture, tally] : [tally]));
     return box;
   };
+  /**
+   * A step into the next stage, earned (2026-12-01, asked: "each step into the next stage gets a clear, earned moment:
+   * what you became, what carried over"): its payoff with the line's road across the top, every stage it has come
+   * through lit and the one it came into glowing, named, and how far along the road it is.
+   */
+  const STEPS: readonly (readonly [Standing, string, string])[] = [
+    ["cell", "🦠", "a cell"],
+    ["body", "🐚", "a body"],
+    ["now", "🐾", "a body of now"],
+    ["band", "⛺", "a band"],
+    ["settling", "🌾", "a people who sow"],
+    ["rising", "🏘️", "a village"],
+    ["realm", "👑", "a realm"],
+    ["stars", "🌌", "a people looking to the stars"],
+  ];
+  const stepPayoff = (into: Standing, ...args: Parameters<typeof payoff>) =>
+    stepped(payoff(...args), into);
+  /** A card made a step's: the line's road across its top. */
+  const stepped = (
+    box: HTMLElement,
+    into: Standing,
+    became?: readonly (readonly [string, string])[],
+  ) => {
+    const at = STEPS.findIndex((x) => x[0] === into),
+      road = el("div", "line-steps");
+    road.setAttribute("aria-label", `Stage ${at + 1} of ${STEPS.length}: ${STEPS[at]![2]}`);
+    STEPS.forEach(([, icon], i) => {
+      if (i) road.append(el("span", `line-step-way${i <= at ? " done" : ""}`, ""));
+      road.append(el("span", `line-step${i < at ? " done" : i === at ? " now" : ""}`, icon));
+    });
+    const said = el(
+      "p",
+      "line-step-said",
+      `Stage ${at + 1} of ${STEPS.length}: your line is ${STEPS[at]![2]} now`,
+    );
+    box.querySelector(".line-card-head")!.after(road, said);
+    box.classList.add("line-stepped");
+    // (A card that is not a payoff: what the line became, and what carried, as a payoff tells them.)
+    if (became?.length) {
+      const tally = el("dl", "line-tally");
+      for (const [k, v] of became) tally.append(el("dt", "", k), el("dd", "", v));
+      said.after(tally);
+      box.classList.add("line-payoff");
+    }
+    return box;
+  };
   const key = (text: string, run: () => void, other = false) => {
     const b = el("button", other ? "line-card-other" : "line-card-go", text);
     b.onclick = run;
@@ -1147,28 +1193,35 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     const where = info.land.replace(/^The /, "the ");
     hud.say(`You lead the ${info.people}, camped in ${where}`, true);
     layer(
-      card(
-        `The ${info.people}: a band of ${info.size}`,
-        [
-          `You lead a band of your world's people, camped in ${where}. They live their own day: out gathering and hunting, home by dusk, asleep by night.`,
-          "Look about with the stick: the ring is where you look. Send the hunters after a beast there, or walk the band on to that ground. Fed well, the band has children.",
-          ...(lineWay() === "together"
-            ? [
-                `✨ What your line carried: its bodies kept together (${saga?.way?.pack ?? 0} at most with one, ${saga?.way?.friends ?? 0} of other kinds), and its people keep together too: a feast for the bands about costs them a day of food, not two.`,
-              ]
-            : lineWay() === "hunters"
+      stepped(
+        card(
+          `The ${info.people}: a band of ${info.size}`,
+          [
+            `You lead a band of your world's people, camped in ${where}. They live their own day: out gathering and hunting, home by dusk, asleep by night.`,
+            "Look about with the stick: the ring is where you look. Send the hunters after a beast there, or walk the band on to that ground. Fed well, the band has children.",
+            ...(lineWay() === "together"
               ? [
-                  `✨ What your line carried: its bodies hunted (${saga?.way?.kills ?? 0} brought down), and its people are hunters too: in a raid each of their grown stands for one and a half.`,
+                  `✨ What your line carried: its bodies kept together (${saga?.way?.pack ?? 0} at most with one, ${saga?.way?.friends ?? 0} of other kinds), and its people keep together too: a feast for the bands about costs them a day of food, not two.`,
                 ]
-              : []),
-          land.sows
-            ? "Your land's people sow already: their villages will come."
-            : land.grain
-              ? "A wild grain grows in this land. Send the gatherers to the grass for its seed: what they drop by the fire may come up."
-              : "No wild grain grows in this land: its people will forage on.",
+              : lineWay() === "hunters"
+                ? [
+                    `✨ What your line carried: its bodies hunted (${saga?.way?.kills ?? 0} brought down), and its people are hunters too: in a raid each of their grown stands for one and a half.`,
+                  ]
+                : []),
+            land.sows
+              ? "Your land's people sow already: their villages will come."
+              : land.grain
+                ? "A wild grain grows in this land. Send the gatherers to the grass for its seed: what they drop by the fire may come up."
+                : "No wild grain grows in this land: its people will forage on.",
+          ],
+          [key("⛺ Lead them", () => layer(null))],
+          "help:band",
+        ),
+        "band",
+        [
+          ["✨ You became", `the band of the ${info.people}, ${info.size} of them, that you lead`],
+          ...carried("band"),
         ],
-        [key("⛺ Lead them", () => layer(null))],
-        "help:band",
       ),
     );
   };
@@ -1360,18 +1413,22 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     const tribe = saga?.tribe;
     noises.play("rise");
     layer(
-      payoff(
+      stepPayoff(
+        "settling",
         "Your land sows",
         null,
         [
           ["Its band", `${tribe?.size ?? 0} people`],
           ["Born to it", `${tribe?.born ?? 0}`],
           ["Its land", band?.info?.land ?? "your land"],
-          ["Your line", `the people of ${band?.info?.land ?? "your land"}, who sow`],
+          [
+            "✨ You became",
+            `the people of ${(band?.info?.land ?? "your land").replace(/^The /, "the ")}, who sow`,
+          ],
           ...carried("settling"),
         ],
         [
-          `The people of ${band?.info?.land ?? "your land"} sow now. Settle your band by its grain: walk it there, raise its homes and reap its first harvest. Then the years go on to meet it, and its first village is founded.`,
+          `The people of ${(band?.info?.land ?? "your land").replace(/^The /, "the ")} sow now. Settle your band by its grain: walk it there, raise its homes and reap its first harvest. Then the years go on to meet it, and its first village is founded.`,
           "Your world as it was before is kept in your saves.",
         ],
         keys,
@@ -1436,7 +1493,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     noises.play("rise");
     void keepSaga();
     layer(
-      payoff(
+      stepPayoff(
+        "rising",
         `${v.name}: their first village`,
         null,
         [
@@ -1444,6 +1502,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ["Its people", v.people.toLocaleString("en")],
           ["Homes your band raised", `${band.led?.homesDone().done ?? 0}`],
           ["Its land", band.info.land],
+          ["✨ You became", `the village of ${v.name}`],
           ...carried("village"),
         ],
         [
@@ -1518,7 +1577,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     noises.play("rise");
     void keepSaga();
     layer(
-      payoff(
+      stepPayoff(
+        "realm",
         realm.name.replace(/^./, (c) => c.toUpperCase()),
         null,
         [
@@ -1526,6 +1586,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ["Ruled by", realm.ruler],
           ["Its lands", `${realm.lands}`],
           ["Its seat", w?.town?.name ?? w?.village?.name ?? band.info.land],
+          ["✨ You became", `${realm.name}, ruled by ${realm.ruler}`],
           ...carried("realm"),
         ],
         [
@@ -2098,16 +2159,21 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     }
     const now = storyCouncil,
       newAge = !!stage && !!stage0 && stage.id !== stage0.id;
-    noises.play(newAge ? "rise" : "pop");
+    // (The age that met the realm's goals is its step to the stars: that step's moment, as the hand's and a year's have.)
+    const opened = !before && realmMet(),
+      pay = opened ? (...a: Parameters<typeof payoff>) => stepPayoff("stars", ...a) : payoff;
+    noises.play(newAge || opened ? "rise" : "pop");
     layer(
-      payoff(
-        newAge
-          ? `${stage!.icon} The age of ${stage!.name}`
-          : turned.length
-            ? `A turn among the realms, ${years} years on`
-            : stop
-              ? `Stopped, ${years} years on`
-              : `${years} years on`,
+      pay(
+        opened
+          ? `${was.name.replace(/^./, (c) => c.toUpperCase())} looks to the stars`
+          : newAge
+            ? `${stage!.icon} The age of ${stage!.name}`
+            : turned.length
+              ? `A turn among the realms, ${years} years on`
+              : stop
+                ? `Stopped, ${years} years on`
+                : `${years} years on`,
         null,
         [
           ["The year", `${yearNow()}, ${years} ${years === 1 ? "year" : "years"} on`],
@@ -2119,6 +2185,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ],
           ...(turned.length
             ? ([["Among the realms about", turned.join("; ")]] as [string, string][])
+            : []),
+          ...(opened
+            ? ([
+                ["✨ You became", `the people of ${was.name}, who look to the stars`],
+                ...carried("stars"),
+              ] as [string, string][])
             : []),
         ],
         [
@@ -2205,14 +2277,15 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!before && realmMet()) {
       noises.play("rise");
       layer(
-        payoff(
+        stepPayoff(
+          "stars",
           `${now.name} looks to the stars`,
           null,
           [
             ["Years ruled", `${ruled.years}`],
             ["Words given", `${ruled.words}, of ${ruled.kinds.length} kinds`],
             ["Its people", now.tally.people.toLocaleString("en")],
-            ["Your line", `the people of ${now.name}`],
+            ["✨ You became", `the people of ${now.name}, who look to the stars`],
             ...carried("stars"),
           ],
           [
@@ -2260,7 +2333,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     const t = traits ?? saga.first;
     noises.play("rise");
     layer(
-      payoff(
+      stepPayoff(
+        "body",
         "The first bodies",
         cellPicture(t, null),
         [
@@ -2268,7 +2342,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ["It came to", wayWord(t)],
           ["Its size", `${t.size.toFixed(1)} µm across`],
           ["It ate", `${saga.ate} specks`],
-          ["Your line", "one of the cells your world's first bodies are made of"],
+          ["✨ You became", "one of the cells your world's first bodies are made of"],
+          ["✨ Carried", `its way (${wayWord(t)}) and its size, into the body you found`],
         ],
         [
           `${myWords(my)[0]!.toUpperCase()}${myWords(my).slice(1)}, your line's cells live together as one: the first bodies of your world are coming.`,
@@ -2645,14 +2720,15 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       const first = saga.bodies[0]!;
       noises.play("rise");
       layer(
-        payoff(
+        stepPayoff(
+          "now",
           "Your line has come to now",
           beastPicture(next.body, null),
           [
             ["Bodies lived", `${saga.bodies.length}, from ${first.name}, ${myWords(first.my)}`],
             ["It weighs", `${massText(first.mass)} then, ${massText(next.genome.mass)} now`],
             ["It lives as", `a ${next.way}`],
-            ["Your line", `${next.name}, living in your world today`],
+            ["✨ You became", `${next.name}, living in your world today`],
             ...carried("now"),
           ],
           [
@@ -3696,7 +3772,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
    * carried over"): its bodies' way among others, its band's with its neighbours. Empty where nothing carried.
    */
   const carried = (
-    into: "now" | "settling" | "village" | "realm" | "stars",
+    into: "now" | "band" | "settling" | "village" | "realm" | "stars",
   ): [string, string][] => {
     const w = saga?.way,
       way = lineWay(),
@@ -3704,7 +3780,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       feasts = met.filter((n) => n.met === "feast").length,
       raids = met.filter((n) => n.met === "raid").length,
       out: [string, string][] = [];
-    if (into === "now" && w && (w.pack || w.friends || w.kills))
+    if ((into === "now" || into === "band") && w && (w.pack || w.friends || w.kills))
       out.push([
         "✨ Carried into its people",
         way === "together"
@@ -4295,6 +4371,25 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         if (!living) return false;
         handFed();
         handSaid(at, `its cells came together as one, and founded ${name}`);
+        // (The step's moment, as one played to it has: what the line became, and what its cells carried into it.)
+        const t = traits ?? saga.first;
+        layer(
+          stepPayoff(
+            "body",
+            "The first bodies",
+            cellPicture(t, null),
+            [
+              ["✨ You became", `${name}, one of your world's first bodies`],
+              [
+                "✨ Carried",
+                `its cells' way (${wayWord(t)}) and their size, ${t.size.toFixed(1)} µm across`,
+              ],
+            ],
+            ["Its cells live together as one now: a body of the first seas. Live as it."],
+            [key("🐚 Live as it", () => layer(null))],
+            "help:stage",
+          ),
+        );
         return true;
       }
       if (at === "body") {
@@ -4383,7 +4478,25 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         years: (saga.ruled?.years ?? 0) + 3,
       };
       handSaid(at, "three years of its realm ruled by its own council, and its stars open");
-      await openStory("story:stars");
+      // (The step's moment, as one played to it has.)
+      const realmName = storyWorld?.realm?.name ?? "your realm";
+      layer(
+        stepPayoff(
+          "stars",
+          `${realmName.replace(/^./, (c) => c.toUpperCase())} looks to the stars`,
+          null,
+          [
+            ["Years ruled", `${saga.ruled.years}`],
+            ["✨ You became", `the people of ${realmName}, who look to the stars`],
+            ...carried("stars"),
+          ],
+          [
+            "Your realm is yours to steer: its stars are open to you. Its ships sail when it has a station, habitats, a drive and machines to spare; choose where they go.",
+          ],
+          [key("🌌 Its stars", () => void openStory("story:stars"))],
+          "help:stars",
+        ),
+      );
       return true;
     } finally {
       handing = false;
@@ -5211,7 +5324,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       "Steer it with the stick; its buttons are what its way of life can do: eat, bolt, court, call, spring on prey. Each is greyed out until it can, and says why.",
       "It walks as you push the stick. Drag your thumb far past the stick's ring (or hold Shift with the keys) and it runs: as fast as it can go, at three times the food walking costs. Run to chase or flee, and walk to get about.",
       "Eat until you are well fed, then court one of your kind near you: young are born, and you choose which your line goes on in.",
-      "📣 Call your own and those that hear it come, and up to four keep with you as your pack: they walk after you. Beasts of other kinds near you that neither hunt you nor are hunted by you may keep with you too, for the eyes. A hunter singles out one alone, not one among many eyes. One taken, or strayed far, is lost to the pack. Your pack shows beside your name.",
+      "📣 Call your own and those that hear it come, and up to four keep with you as your pack: they walk after you. Beasts of other kinds near you that neither hunt you nor are hunted by you may keep with you too, two beside your own, for the eyes. A hunter singles out one alone, not one among many eyes. One taken, or strayed far, is lost to the pack. Your pack shows beside your name.",
       "How your bodies live among others carries into your people's band: a line that kept together makes a people whose feasts cost less; a line that hunted makes a people whose raids are stronger.",
     ],
   ],
