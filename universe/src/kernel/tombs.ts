@@ -118,17 +118,25 @@ export class Tombs {
       words: this.words,
     };
     this.clear();
-    // (Laid again, so the words of those let go are let go with them.)
+    // (Laid again, so the words of those let go are let go with them: each word kept numbered as it is first met again, as
+    // asking the new words of each in turn numbered them, an old number asked of the words once. Asked of each in turn, a
+    // reckoning's letting go spelt every name kept, and was most of a late reckoning.)
+    const again = new Int32Array(old.words.list.length).fill(-1),
+      word = (w: number) => {
+        let x = again[w]!;
+        if (x < 0) again[w] = x = this.words.idOf(old.words.wordOf(w));
+        return x;
+      };
     for (let r = 0; r < old.n; r++) {
       if (old.t[r]! < before) continue;
       const key = old.id[r]!,
         where = old.where[r]!;
-      this.id.push(key >= ODD ? ODD + this.words.idOf(old.words.wordOf(key - ODD)) : key);
+      this.id.push(key >= ODD ? ODD + word(key - ODD) : key);
       this.t.push(old.t[r]!);
-      this.what.push(this.words.idOf(old.words.wordOf(old.what[r]!)));
-      this.where.push(where < 0 ? -1 : this.words.idOf(old.words.wordOf(where)));
+      this.what.push(word(old.what[r]!));
+      this.where.push(where < 0 ? -1 : word(where));
       for (let k = r ? old.end[r - 1]! : 0; k < old.end[r]!; k++)
-        this.subs.push(this.words.idOf(old.words.wordOf(old.subs[k]!)));
+        this.subs.push(word(old.subs[k]!));
       this.end.push(this.subs.length);
       this.n++;
     }

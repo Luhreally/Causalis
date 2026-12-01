@@ -205,6 +205,18 @@ export class LoreStore implements StateStore {
    * the readers asked of every land a month or a year (`get` by name is a land's map asked; this, its list read).
    */
   private readonly byIndex = new Map<number, (Known | undefined)[]>();
+  /**
+   * How many principles one land knows that another does not: as asking `get` of each in turn, both lands' lists read once
+   * (asked by turns of two lands, `get` read each land's list afresh at every ask).
+   */
+  lacking(knower: number, of: number): number {
+    const theirs = this.byIndex.get(knower);
+    if (!theirs) return 0;
+    const mine = this.byIndex.get(of);
+    let c = 0;
+    for (let i = 0; i < theirs.length; i++) if (theirs[i] && !mine?.[i]) c++;
+    return c;
+  }
   private lastAtCell = NaN;
   private lastAt: (Known | undefined)[] | undefined = undefined;
   at(cell: number, i: number): Known | undefined {
@@ -893,8 +905,7 @@ export function loreYear(ctx: PopulationContext, t: SimTime): void {
     const borders = g.grid.offsets[cell + 1]! - g.grid.offsets[cell]!,
       sea = markets.seaPartners(cell),
       // How many principles another knows that this land does not.
-      lacks = (n: number) =>
-        PRINCIPLES.reduce((c, p) => (store.get(n, p.id) && !store.get(cell, p.id) ? c + 1 : c), 0);
+      lacks = (n: number) => store.lacking(n, cell);
     for (let k = 0; k < borders + sea.length; k++) {
       const n = k < borders ? g.grid.neighbours[g.grid.offsets[cell]! + k]! : sea[k - borders]!;
       if (!ctx.provinces.get(n)?.total()) continue;

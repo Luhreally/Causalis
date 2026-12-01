@@ -77,6 +77,8 @@ const COMMAND_AGENDA = "kernel.command";
 /** How many of the first checkpoints, and of the last, keep their domains' hashes. */
 const DOMAINS_FIRST = 320,
   DOMAINS_LAST = 64;
+/** The year of a decade from which what a reckoning that thinned the chronicle by age left to write again is written (keepHouse). */
+const AGED_TIDY_FROM = 4;
 /** Past the first DOMAINS_FIRST checkpoints, a checkpoint is taken one period in so many (the tenth year). */
 const LATE_EVERY = 10,
   LATE_AT = 5;
@@ -350,6 +352,15 @@ export class World {
     if (year < 2 || this.freezeEvents() || this.freezeDecisions()) return;
     if (year % 2) this.events.tidy(1, this.coldRows);
     else this.decisions.tidy(1, this.coldRows);
+    // (In the decade after the chronicle is thinned by age, from its fourth year, the decisions' blocks it left a share forgotten
+    // are written again a part a year, the rest by its last year: written in the reckoning's own year, they were most of the
+    // slowest year of a world's second millennium, 300 ms of it at 1,250. Read off the clock and the blocks as they stand, so a
+    // world loaded takes it up where the one saved had it. None of it is history.)
+    const aging = this.retention.aging;
+    if (aging && year >= AGED_TIDY_FROM && this.agedAt >= 0 && t - this.agedAt < 10 * YEAR) {
+      const owed = this.decisions.untidy();
+      if (owed) this.decisions.tidy(Math.ceil(owed / (10 - year)), this.coldRows);
+    }
   }
 
   /**
@@ -392,10 +403,8 @@ export class World {
     this.dropOldTombstones(now);
     // (The chronicle thinned by age forgets a third and more of the oldest blocks' rows at once, some three megabytes of a
     // save at 1,500: those blocks are written again now, not one a year over the decade after. None of it is history.)
-    if (aged) {
-      this.events.tidy(Infinity, this.coldRows);
-      this.decisions.tidy(Infinity, this.coldRows);
-    }
+    // (The decisions' over the decade's later years: keepHouse.)
+    if (aged) this.events.tidy(Infinity, this.coldRows);
     return forgotten;
   }
 
