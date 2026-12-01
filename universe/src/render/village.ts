@@ -4552,6 +4552,8 @@ export class VillageScene {
     raid: { flyers: number; falling: number; bursts: number; streaks: number; by: string | null };
     /** The greatest fire over it now (W5). */
     great: { x: number; z: number; since: number } | null;
+    /** How far out from the town's middle the greatest fire's ash lies now (metres; 0: none). */
+    ash: number;
     alight: number;
     shake: number;
     fight: Record<string, number>;
@@ -4567,6 +4569,7 @@ export class VillageScene {
       ...this.blazeLayer.shown,
       raid: { ...this.raidLayer.shown, by: this.town.raid(this.lastT).by },
       great: this.raidLayer.greatNow,
+      ash: this.town.ashGone(this.lastT),
       alight: b.fires.length,
       shake: b.shake,
       fight: fightNow(plan, this.lastT),
