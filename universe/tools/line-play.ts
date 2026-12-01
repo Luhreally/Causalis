@@ -509,6 +509,14 @@ for (const view of [
       await page.waitForTimeout(300);
       return;
     }
+    // (--looks: a hunter near, its mark seen, near, middling and far: once on land, once in the sea's shallows.)
+    if (looks && e.threat && e.threat.d < 30) {
+      const chip = await k<string>(
+          `[...document.querySelectorAll("button")].find((b) => / · gen [0-9]/.test(b.textContent ?? ""))?.textContent ?? ""`,
+        ),
+        sea = e.feed === "swim" || /sea|shallows/i.test(chip);
+      await looksAt(sea ? "body hunter in the shallows" : "body hunter on land");
+    }
     const a = await acts(),
       act = (re: RegExp) => a.find((x) => re.test(x.label)),
       open = (id: string) =>
@@ -1258,8 +1266,8 @@ for (const view of [
               "globalThis.causalis.lineMode.beastEyes()",
             ),
             // (At a threatened home, toward the hunter there, to see what marks it; else the nearest beast.)
-            to = (/threatened/.test(label) ? ee?.threat : null) ?? ee?.near,
-            stop = /threatened/.test(label) ? 9 : 4;
+            to = (/threatened|hunter/.test(label) ? ee?.threat : null) ?? ee?.near,
+            stop = /threatened|hunter/.test(label) ? 9 : 4;
           await hold(
             ee && to && to.d > stop ? [...new Set(["KeyW", ...steerTo(ee.yaw, to.dx, to.dz)])] : [],
           );
