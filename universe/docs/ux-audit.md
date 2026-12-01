@@ -198,3 +198,13 @@ page reached in New through its groups and found by name; every row of the Menu 
 nothing off the screen or over another; Back and Forward between the Menu's pages; the Menu from a land.
 
 `node tools/overlap-gate.ts --layout new` walks gate 106's states with New's chrome, and three of the Menu's.
+
+### What was run (2026-12-01, on the built app)
+
+- `npm run gate:layout`: passes at 430 by 932 by touch and 1366 by 800 by mouse.
+- `node tools/overlap-gate.ts --layout new`, by state: the title, the globe (open, pinned, folded), the Menu and its
+  help and settings, the Chronicle, every tab of the Ledger, alerts, the log, pages, the god's hand, the director, the
+  news, a land and a town with its sheets: nothing over another at either size, but for one state.
+- That one, a phone's `village-asks` (the town's bar and the ask sheet, 1 px), reads the same in Classic on the commit
+  this branch began from (d4f68c45): it is not of the layout, and is left to the round that owns the ask sheet.
+- A phone's bar, open, at the world's view: 341 px tall in Classic, 298 in New (the menu's row gone).
