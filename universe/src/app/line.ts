@@ -2251,7 +2251,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             : []),
         ],
         [
-          key("Its council", () => void openStory("story:year"), true),
+          // (Its council first and lit: the realm's next year is ruled there, the step to take next.)
+          key("🏛️ Its council: the next year", () => void openStory("story:year")),
           turned.length
             ? key("👋 The realms about yours", () => void openStory("stars:others"))
             : key("🌌 Its stars", () => void openStory("story:stars")),
@@ -3827,7 +3828,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     return {
       id: next.id,
       words:
-        `To earn ${(name ?? "your next step").replace(/^The /, "the ")}: ${next.words.replace(/ \(.*\)$/, "")}. ${HINTS[next.id] ?? ""}`.trim(),
+        `To earn ${(name ?? "your next step").replace(/^The /, "the ")}: ${next.words.replace(/ \(.*\)$/, "")}${(g.tally[next.id] ?? 0) > 0 && next.need > 1 ? ` (${chipCount(next, g.tally)} so far)` : ""}. ${HINTS[next.id] ?? ""}`.trim(),
     };
   };
   /**
@@ -4955,6 +4956,14 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   const exposed = (globalThis as { causalis?: Record<string, unknown> }).causalis;
   if (exposed)
     exposed.lineMode = {
+      /** The line kept and its world saved as the game keeps it (its auto save): a play tool's pause, to go on after. */
+      keep: async () => {
+        const params = new URLSearchParams(location.search);
+        await keepSaga();
+        await d.client.save(
+          `${params.get("universe") ?? "earth"}:${params.get("seed") ?? "first light"}:auto`,
+        );
+      },
       state: () => {
         const c = drop && hand ? heldCell(drop, hand) : null;
         return {
@@ -5282,7 +5291,9 @@ const HINTS: Readonly<Record<string, string>> = {
 /** A goal's count in a few characters: "4/12", "2.3/2.5µm", "8/12s". */
 function chipCount(g: { id: string; need: number; unit?: string }, t: Readonly<Tally>): string {
   const h = Math.max(0, Math.min(g.need, t[g.id] ?? 0));
-  if (g.id === "grow") return `${h.toFixed(1)}/${g.need.toFixed(1)}µm`;
+  // (Its size floored to the tenth till met: 2.19 is not shown as 2.2 of 2.2, a goal seen met that is not.)
+  if (g.id === "grow")
+    return `${(h >= g.need - 1e-9 ? h : Math.floor(h * 10 + 1e-6) / 10).toFixed(1)}/${g.need.toFixed(1)}µm`;
   return `${Math.floor(h)}/${g.need}${g.unit === "s" || g.unit === "m" ? g.unit : ""}`;
 }
 
@@ -5446,6 +5457,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       "A band of your world's people lives its own day, as every band seen near does: out gathering and hunting by day, home by dusk, asleep by night, its crafts by the fire. You lead it: the stick moves where you look (the ring on the ground).",
       "🏹 Hunt sends the hunters after the beast nearest where you look, if they could take it. 🚶 Walk on packs up the camp and walks the band to the ground you look at. 🌾 Seed sends the gatherers to the grass for its seed instead of the woods.",
       "A band fed well three days running has a child; one starved three days running loses its weakest. Seed eaten by a fire is dropped there: where a wild grain grows, a camp come back to after some days has it growing thick. That is how sowing came to people. Once your band has seen it, and has brought home a kill and had a child (the bar at the top), 🌱 Sow teaches your land to sow.",
+      "⏩ Rest: when its store is full (six days of food) and no beast is where you look, the band can rest the day through: the day and the night pass quickly, on to the morning. A child comes of full nights.",
       "Then settle your band: walk it to its grain and camp there, 🏠 Raise three homes by it (each a day's work by daylight), and 🌾 Reap its grain once it ripens, three days after it is sown. 🏘️ Settle then lets the years go on to meet your band, a year at a time, until its land's first village is founded: where and when is the world's own rule, and its people name it in their own tongue.",
     ],
   ],
