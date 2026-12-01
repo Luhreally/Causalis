@@ -10,6 +10,7 @@ import { BandLayer, MeadowScene, type Stage } from "../render/index.ts";
 import { LineBandMarks } from "../render/line-band.ts";
 import type { HudOffer } from "../ui/line-hud.ts";
 import {
+  FULL,
   LedBand,
   MORE_FIELDS,
   MORE_HOMES,
@@ -49,6 +50,12 @@ const isDay = (hour: number) => hour >= 7.5 && hour < 18;
 export class LineBand {
   /** A night being slept through (🌙 Sleep): its pace hurried until morning. */
   sleeping = false;
+  /**
+   * Resting the day through (2026-12-01): its store full and nothing to send the hunters after, the day and the night
+   * after it hurried on as a night slept is, to the next morning. The full-run bot found a band waiting a minute and
+   * more on three full nights for a child, with nothing to press.
+   */
+  restDay = false;
   readonly scene: MeadowScene;
   /** The band's figures' parts drawn this frame (the look tools). */
   folkParts(): number {
@@ -136,7 +143,8 @@ export class LineBand {
         n++;
       }
       if (n === 12) this.owed = 0;
-      if (this.sleeping && isDay(bandHour(b))) this.sleeping = false;
+      if (this.restDay && !isDay(bandHour(b))) this.restDay = false;
+      if (this.sleeping && !this.restDay && isDay(bandHour(b))) this.sleeping = false;
       this.stepMs = performance.now() - t0;
       this.news.push(...b.news);
       b.news.length = 0;
@@ -291,28 +299,41 @@ export class LineBand {
       name = beast ? m.kinds[beast.kind]!.name : null,
       hour = bandHour(b),
       day = isDay(hour);
-    const hunt: HudOffer = !day
+    const rest = day && q === null && this.restful(),
+      raising = l.raising >= 0 && b.food < FULL;
+    const hunt: HudOffer = rest
       ? {
-          icon: "🌙",
-          label: "Sleep",
+          icon: "⏩",
+          label: "Rest",
           can: !this.sleeping,
-          words: this.sleeping ? "The night passing" : "Let the night pass, on to the morning",
+          words: this.sleeping
+            ? "The day and the night passing"
+            : raising
+              ? "A home is being raised: let the day and the night pass while they work"
+              : "Its store is full: rest, and let the day and the night pass (a child comes of full nights)",
         }
-      : {
-          icon: "🏹",
-          label: "Hunt",
-          can: q !== null && day && !b.going && !b.kill,
-          words:
-            q === null
-              ? "Look at a beast the hunters could take (the ring on it), then send them"
-              : !day
-                ? "The hunters go out by day"
-                : b.going
-                  ? "The band is walking on"
-                  : b.kill
-                    ? "A kill is being cut up"
-                    : `Send the hunters after the ${name}`,
-        };
+      : !day
+        ? {
+            icon: "🌙",
+            label: "Sleep",
+            can: !this.sleeping,
+            words: this.sleeping ? "The night passing" : "Let the night pass, on to the morning",
+          }
+        : {
+            icon: "🏹",
+            label: "Hunt",
+            can: q !== null && day && !b.going && !b.kill,
+            words:
+              q === null
+                ? "Look at a beast the hunters could take (the ring on it), then send them"
+                : !day
+                  ? "The hunters go out by day"
+                  : b.going
+                    ? "The band is walking on"
+                    : b.kill
+                      ? "A kill is being cut up"
+                      : `Send the hunters after the ${name}`,
+          };
     // (Settling, its land taught to sow: camped by its grain, it raises its homes and reaps its first harvest, then
     // settles there; walked to its grain first, wherever it is.)
     // (Its village founded, rising: its leaders' hall raised by its homes; the band's own day, hunts and gathering, as
@@ -476,6 +497,16 @@ export class LineBand {
       this.sleeping = true;
       return { words: "The band sleeps; the night passes", good: true };
     }
+    if (i === 0 && this.quarry() === null && this.restful()) {
+      this.sleeping = this.restDay = true;
+      return {
+        words:
+          l.raising >= 0 && b.food < FULL
+            ? "The band works on its home; the day and the night pass"
+            : "The band rests, its store full; the day and the night pass",
+        good: true,
+      };
+    }
     if (i === 0) {
       const q = this.quarry();
       if (q === null) return { words: "No beast they could take where you look", good: false };
@@ -525,6 +556,17 @@ export class LineBand {
     this.news.push(...b.news);
     b.news.length = 0;
     return n;
+  }
+
+  /**
+   * Whether the band may rest the day through: camped, its hunters home, and nothing waited on but time (its store full,
+   * or a home being raised with food enough for the day).
+   */
+  restful(): boolean {
+    const b = this.band,
+      l = this.led;
+    if (!b || !l || b.going || b.kill) return false;
+    return b.food >= FULL || (l.raising >= 0 && b.food >= 1);
   }
 
   /** Lived on to the next morning at its camp (walking on, let arrive), for the look tools: whether it came to one. */

@@ -14,8 +14,8 @@ const SPROUT_DAYS = 4,
   SPROUT_ARMFULS = 3,
   SPROUT_NEAR = 16;
 /** Days running the store stands full (days of food) for a child; empty, for one lost. */
-const FULL = 6,
-  FULL_DAYS = 3,
+export const FULL = 6;
+const FULL_DAYS = 3,
   LEAN_DAYS = 3;
 /** The band's hours and reach, as view/band.ts has them: they go out, come home; how far the hunters go (m). */
 const OUT = 7.5,

@@ -28,6 +28,10 @@ const argv = process.argv.slice(2),
   shots = arg("--shots"),
   seed = arg("--seed") ?? "first light",
   universe = arg("--universe") ?? "earth",
+  // (--until stage: the run ends once the line stands there, its line kept and its world saved (with --profile);
+  // --resume: the world so saved taken up, as the title's Continue does, and the kept line gone on with.)
+  until = arg("--until"),
+  resume = argv.includes("--resume"),
   only = arg("--only"),
   minutes = Number(arg("--minutes") ?? 6),
   // (--simple: the nearest speck always, as a player who does not watch the crowd; else the nearest drawn bright, one no
@@ -210,7 +214,9 @@ for (const view of [
       return at.t;
     };
 
-  await page.goto(`${base}?universe=${universe}&seed=${encodeURIComponent(seed)}&hold=1`);
+  await page.goto(
+    `${base}?universe=${universe}&seed=${encodeURIComponent(seed)}${resume ? `&load=${encodeURIComponent(`${universe}:${seed}:auto`)}` : ""}&hold=1`,
+  );
   await page.waitForFunction(
     () => !!(globalThis as { causalis?: { client?: unknown } }).causalis?.client,
     undefined,
@@ -235,7 +241,22 @@ for (const view of [
   for (let i = 0; i < 600 && !(await k<boolean>("!!globalThis.causalis.lineMode?.state().on")); i++)
     await page.waitForTimeout(100);
   await page.waitForTimeout(800);
-  if (start === "body") {
+  if (resume && start === "cell") {
+    // (The kept line's card: Go on with it, as a player coming back takes it.)
+    let t: string | null = null;
+    for (let i = 0; i < 40 && !t; i++) {
+      t = await tapText(".line-layer button", /Go on with it/);
+      if (!t) await page.waitForTimeout(250);
+    }
+    const st = await k<{ standing: string | null; gen: number }>(
+      "globalThis.causalis.lineMode.state()",
+    );
+    say(
+      t
+        ? `(the kept line gone on with: it stands at ${st.standing}, generation ${st.gen + 1})`
+        : "NOT the kept line's Go on with it to be had: a new line",
+    );
+  } else if (start === "body") {
     say("(the cells skipped by the look tools' ripen: --start body)");
     await k("globalThis.causalis.lineMode.close()");
     await k("globalThis.causalis.lineMode.ripen()");
@@ -399,6 +420,7 @@ for (const view of [
     homeSeen = false,
     homeWarned = "",
     stageTimes: string[] = [],
+    tallyAt = "",
     builds = 0,
     noKeyHead = "",
     noKeyAt = 0,
@@ -680,7 +702,7 @@ for (const view of [
   const closeTop = async (): Promise<boolean> =>
     !!(
       (await tapText(".line-page-close")) ??
-      (await tapText(".line-layer button", /Stay|Go on|Close|Not now/))
+      (await tapText(".line-layer button", /Stay|Go on|Close|Not now|Its council/))
     );
   /**
    * A story page reached as a player reaches one (`name` its title in the pages' links, "Its year"): a key on the card shown
@@ -834,6 +856,23 @@ for (const view of [
       await tapText(".line-page-close");
       return;
     }
+    // (Its store full and only a child to wait on: the day rested through, as a player with nothing to do would.)
+    const restKey = act(/Rest/);
+    if (
+      restKey?.can &&
+      (open("born") || open("grew") || b.settling) &&
+      !open("hunt") &&
+      !open("seed") &&
+      !open("sprout")
+    ) {
+      await hold([]);
+      await pressAct(restKey);
+      say(
+        `${secs().toFixed(0)} s: REST the day through, ${b.food.toFixed(1)} days of food, day ${b.day + 1}; tally ${JSON.stringify(g?.tally ?? {})}`,
+      );
+      await page.waitForTimeout(600);
+      return;
+    }
     if (sow?.can) {
       await hold([]);
       await pressAct(sow);
@@ -903,7 +942,16 @@ for (const view of [
           await page.waitForTimeout(what === "rise" ? 1500 : 600);
           return;
         }
-      // (Its goals: kills brought home, and children, which a full store three days running brings.)
+      // (Its goals: kills brought home, and children, which a full store three days running brings. A beast the hunters
+      // could take looked at first, as by the band's camp.)
+      if (!hunt?.can && open("hunt") && b.takeable.length && !b.going) {
+        const want = lookTo(b.takeable[0]!.x, b.takeable[0]!.z);
+        if (want.length) {
+          await hold(want);
+          await page.waitForTimeout(250);
+          return;
+        }
+      }
       if (hunt?.can && (open("hunt") || b.food < 6)) {
         await hold([]);
         await pressAct(hunt);
@@ -1226,6 +1274,14 @@ for (const view of [
     }
     // (--skip: a minute of each stage played, then the god's hand by its key on the goals' page; where it came to, timed.)
     const standingNow = (s as unknown as { standing: string | null }).standing;
+    if (until && standingNow === until) {
+      say(`${secs().toFixed(0)} s: UNTIL ${until} reached: the line kept, its world saved`);
+      stageTimes.push(`${lastStanding} ${(secs() - standingAt).toFixed(0)} s`);
+      lastStanding = until;
+      standingAt = secs();
+      await k("globalThis.causalis.lineMode.keep()");
+      break;
+    }
     if (standingNow !== lastStanding) {
       if (lastStanding) say(`${secs().toFixed(0)} s: STANDING ${lastStanding} -> ${standingNow}`);
       if (lastStanding) stageTimes.push(`${lastStanding} ${(secs() - standingAt).toFixed(0)} s`);
@@ -1400,7 +1456,10 @@ for (const view of [
         g ? g.goals.filter((x) => (g.tally[x.id] ?? 0) >= x.need - 1e-9).length : 0,
         s.gen,
       ]);
-    if (pk !== progressKey) [progressKey, progressAt] = [pk, secs()];
+    if (pk !== progressKey) {
+      [progressKey, progressAt] = [pk, secs()];
+      tallyAt = JSON.stringify(g?.tally ?? {});
+    }
     const stuckAfter = full ? 20 : 45;
     if (!s.layer && !offered && secs() - progressAt > stuckAfter && secs() - askedAt > stuckAfter) {
       askedAt = secs();
@@ -1412,9 +1471,11 @@ for (const view of [
       const canPress = (await acts()).filter((x) => x.can).map((x) => x.label);
       if (full)
         say(
-          `${secs().toFixed(0)} s: WAIT ${(secs() - progressAt).toFixed(0)} s with no goal counted (${g?.stage} ${g?.step}); could press: ${canPress.join(", ") || "nothing"}`,
+          `${secs().toFixed(0)} s: WAIT ${(secs() - progressAt).toFixed(0)} s with no goal met (${g?.stage} ${g?.step}), ${JSON.stringify(g?.tally ?? {}) === tallyAt ? "IDLE: no goal's count moved since" : "its goals' counts moving"}; could press: ${canPress.join(", ") || "nothing"}`,
         );
       if (!w.trim()) defect(`What now? said nothing at ${g?.stage} ${g?.step}`);
+      // (Moved since the last asked, or not: idle these 20 s.)
+      tallyAt = JSON.stringify(g?.tally ?? {});
       say(
         `${secs().toFixed(0)} s: stuck ${(secs() - progressAt).toFixed(0)} s; What now? says: ${w}`,
       );
@@ -1796,6 +1857,11 @@ for (const view of [
   }
   await hold([]);
   await shot(`play-${String(++cards).padStart(2, "0")}-end`);
+  // (A line played in parts (--profile): kept, its world saved, for the next part to go on with.)
+  if (profile)
+    await k("globalThis.causalis.lineMode.keep()").catch((e) =>
+      say(`NOT kept: ${String(e).slice(0, 120)}`),
+    );
   const s = await state(),
     played = secs();
   say(
