@@ -344,7 +344,19 @@ for (const p of many.slice(0, 8)) {
   // (Every act of the god's on one of a town's people is on their card since e5e8c3a0, Inspire as "✨ Inspire".)
   const inspire = page.locator(".touch button:visible", { hasText: /Inspire/ });
   if ((await inspire.count()) === 0) continue;
-  touched = p;
+  // (Whose card it is, as it names them: a tap at one's feet in a crowd finds the one standing nearest the eye there. On
+  // CI 2026-11-30 the tap at Deaveea Weatheaholt's feet in Bikriath opened the card of another, Ruwis Luth, a leader of 34:
+  // the hand was laid from that card, and his page opened.)
+  const card = await inspire
+    .first()
+    .evaluate(
+      (b) =>
+        (
+          b.closest(".inspector")?.querySelector("h2") ??
+          b.closest(".page-window")?.querySelector(".page-title")
+        )?.textContent?.trim() ?? "",
+    );
+  touched = { ...p, name: card || p.name };
   await inspire.first().click();
   await page.waitForTimeout(slow(300));
   await inspire.first().click();
