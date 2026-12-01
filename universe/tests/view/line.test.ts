@@ -522,3 +522,26 @@ test("What now? points to a step's goal that is a place to go, when the cell is 
   );
   assert.match(whatNow({ ...base, toward: null }), /to your left/);
 });
+
+test("what a line's cells carry into its first body: each part's start, its way of feeding, its size", async () => {
+  const { cellLegacy } = await import("../../src/view/line.ts");
+  const l = cellLegacy({
+    size: 4,
+    base: "rock",
+    light: false,
+    parts: { eyespot: 1, flagellum: 2, spike: 1, toxin: 1, mouth: 1 },
+  });
+  assert.equal(l.eyes, 2);
+  assert.ok(l.spines && l.stripes && (l.tail ?? 0) > 0.5 && (l.fins ?? 0) >= 2);
+  assert.equal(l.diet, "flesh");
+  assert.deepEqual(
+    l.leans.slice(0, 1),
+    ["sea crawler"],
+    "a feeder at a rock grain leans to the floor",
+  );
+  assert.ok(l.massBy > 1, "a larger cell, a larger body");
+  assert.ok(l.words.some((w) => /eyespot: eyes/.test(w)));
+  const plain = cellLegacy({ size: 2.5, base: "eater", light: true });
+  assert.equal(plain.eyes, undefined);
+  assert.equal(plain.leans[0], "drifter", "one that ate the light drifts in it");
+});

@@ -44,6 +44,88 @@ export type Feature =
   | "claws"
   | "beak";
 
+/**
+ * What a line's cells carry into its first body (Live a Line, 2026-12-02, asked: "what the cell ate and how it lived
+ * should visibly shape the body it becomes, and the player should see that coming"). Each part a cell grew is the start
+ * of a body's like part, as the first bodies' were of their cells': a feeling patch of pigment the first eyes, a whip the
+ * first tail and fins, mineral spines the first spines, a tougher wall the first shell, a skin's poison the warning
+ * colours of the bitter, a bigger mouth the first jaws for flesh, a filter the first sieve for what drifts. How its line
+ * first fed leans the way its body lives: a hunter of what floats a swimmer; a feeder at a rock grain's chemistry a
+ * crawler of the floor; one that ate the light a drifter in it. A larger cell, a larger body. Pure; the host applies it
+ * to each body offered and the world's physics still pass on it (host/line.ts foundersOf).
+ */
+export type CellLegacy = {
+  readonly eyes?: number;
+  readonly spines?: boolean;
+  readonly shell?: boolean;
+  readonly stripes?: boolean;
+  readonly tail?: number;
+  readonly fins?: number;
+  readonly diet?: Eats;
+  /** Its body's weight, by its cells' size (a factor). */
+  readonly massBy: number;
+  /** The ways of the sea it leans to, the best first. */
+  readonly leans: readonly string[];
+  /** What it carries, each in words: "an eyespot: eyes". */
+  readonly words: readonly string[];
+};
+export type CellCarried = {
+  readonly size: number;
+  readonly base: "eater" | "rock";
+  readonly light: boolean;
+  readonly parts?: Readonly<Partial<Record<string, number>>>;
+};
+export function cellLegacy(c: CellCarried): CellLegacy {
+  const p = c.parts ?? {},
+    words: string[] = [],
+    out: { -readonly [K in keyof CellLegacy]?: CellLegacy[K] } = {};
+  if (p.eyespot) {
+    out.eyes = p.eyespot > 1 ? 4 : 2;
+    words.push("its eyespot: eyes");
+  }
+  if (p.flagellum || p.cilia) {
+    out.tail = (p.flagellum ?? 0) > 1 ? 0.6 : 0.4;
+    out.fins = p.cilia ? 4 : 2;
+    words.push(p.flagellum ? "its whip: a tail and fins" : "its oars of cilia: fins");
+  }
+  if (p.spike) {
+    out.spines = true;
+    words.push("its spikes: spines");
+  }
+  if (p.wall) {
+    out.shell = true;
+    words.push("its tougher wall: a shell");
+  }
+  if (p.toxin) {
+    out.stripes = true;
+    words.push("its poison: a bitter skin, striped to warn");
+  }
+  if (p.mouth) {
+    out.diet = "flesh";
+    words.push("its bigger mouth: jaws, for flesh");
+  } else if (p.filter) {
+    out.diet = "plankton";
+    words.push("its filter: a sieve for what drifts");
+  }
+  const leans =
+    c.light && c.base !== "rock"
+      ? ["drifter", "sea swimmer"]
+      : c.base === "rock"
+        ? ["sea crawler", "burrower"]
+        : ["sea swimmer", "drifter"];
+  words.push(
+    c.light && c.base !== "rock"
+      ? "it ate the light: a drifter in it"
+      : c.base === "rock"
+        ? "it fed at a rock grain: a crawler of the floor"
+        : "it hunted what floats: a swimmer",
+  );
+  const massBy = Math.min(1.5, Math.max(0.75, c.size / 2.5));
+  if (massBy >= 1.1) words.push(`its size (${c.size.toFixed(1)} µm): a larger body`);
+  else if (massBy <= 0.9) words.push(`its size (${c.size.toFixed(1)} µm): a smaller body`);
+  return { ...out, massBy, leans, words };
+}
+
 /** The niches of the web of eating (the lineages' ways of life), with what each eats and its level. */
 export const FOOD_WEB = {
   "seed grass": { level: 1, eats: null },

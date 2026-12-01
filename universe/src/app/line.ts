@@ -114,6 +114,8 @@ import {
   type LineFacts,
   type LineRung,
   type Traits,
+  cellLegacy,
+  type CellCarried,
 } from "../view/line.ts";
 
 export type LineDeps = {
@@ -2518,7 +2520,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!saga) return;
     const list = await d.client.query<LineBody[]>({
       type: "line.founders",
-      args: { digest: saga.digest, saga: sagaId, gen: saga.gens.length },
+      args: { digest: saga.digest, saga: sagaId, gen: saga.gens.length, cells: cellCarried() },
     });
     offered = list;
     if (!list.length) {
@@ -3004,6 +3006,16 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     return list;
   };
   /** The goals' page: the step the line is earning, its goals, the generation's dare, and the stage's steps. */
+  /** What its cells are, as its first body is shaped by them (rules cellLegacy): what it ate, how it lived, its parts. */
+  const cellCarried = (): CellCarried | null => {
+    const t = traits ?? saga?.first;
+    return t ? { size: t.size, base: t.base, light: t.light, parts: t.parts ?? {} } : null;
+  };
+  /** What its first body will carry of its cells, in words, for the player to see coming. */
+  const carriesWords = () => {
+    const c = cellCarried();
+    return c ? cellLegacy(c).words.join("; ") : "";
+  };
   const goalsPage = (L: (text: string, r: string) => HTMLElement): LinePage => {
     const g = saga?.goal,
       more = fact("More", L("How a line goes on ›", "help:goals"));
@@ -3097,6 +3109,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             ]
           : [para("Every step of your cell's stage is earned.")]),
         ...genFacts(g?.gen ?? null),
+        // (What its cells will carry into its first body: seen coming, changing as its daughters take up parts.)
+        ...(carriesWords() ? [fact("🐚 Its first body will carry", carriesWords())] : []),
         para("The steps of your cell's stage, as your world's dawn had them:"),
         stepList(
           steps.map((x) => `${x.name}, ${myWords(x.at)}`),
@@ -4358,7 +4372,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         saga.stage = "body";
         const list = await d.client.query<LineBody[]>({
           type: "line.founders",
-          args: { digest: saga.digest, saga: sagaId, gen: saga.gens.length },
+          args: { digest: saga.digest, saga: sagaId, gen: saga.gens.length, cells: cellCarried() },
         });
         if (!list.length) {
           await openFounders();
@@ -4961,6 +4975,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       },
       /** What the beast held sees about it (a play tool's eyes, tools/line-play.ts). */
       beastEyes: () => beast?.eyes() ?? null,
+      /** What its first body will carry of its cells, in words (the goals page's), for the look tools. */
+      cellCarries: () => carriesWords(),
       /** The grass where a patch of the meadow lies (m), for the look tools: eaten down, or standing. */
       beastGrass: (x: number, z: number) => beast?.grassAt(x, z) ?? null,
       /** Its food as the screen shows it: the nearest marked (where on the screen, whether on it), and the spots marked. */

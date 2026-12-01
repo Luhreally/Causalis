@@ -56,6 +56,9 @@ import {
   largestFrame,
   type CreatureBody,
   type LifeWorld,
+  cellLegacy,
+  type CellCarried,
+  type CellLegacy,
 } from "../rules/index.ts";
 import { homePlanet, populationContext, provinceCapacity } from "../sim/index.ts";
 import { peopleFigure } from "./folk.ts";
@@ -278,7 +281,29 @@ function bestWay(g: Genome, ways: readonly Way[], env: Env, now: Way): Way {
  * bodies (the tree's dawn and early stem lines with bodies), each a little changed by keyed draws, all through its
  * world's physics; the first three kinds of body that pass.
  */
-export function foundersOf(g: HomeWorld, digest: string, saga: number, gen: number): LineBody[] {
+/** A body's genome as its line's cells shape it (rules cellLegacy): each part's start, its weight by their size. */
+function withCells(x: Genome, l: CellLegacy, water: boolean): Genome {
+  return {
+    ...x,
+    eyes: l.eyes ? Math.max(x.eyes, l.eyes) : x.eyes,
+    grows: l.spines && !x.grows.includes("spines") ? [...x.grows, "spines"] : x.grows,
+    skin: l.shell ? "shell" : x.skin,
+    pattern: l.stripes ? "stripes" : x.pattern,
+    tail: l.tail ? Math.max(x.tail, l.tail) : x.tail,
+    fins: l.fins && water ? Math.max(x.fins, l.fins) : x.fins,
+    diet: l.diet ?? x.diet,
+    mass: x.mass * l.massBy,
+  };
+}
+
+export function foundersOf(
+  g: HomeWorld,
+  digest: string,
+  saga: number,
+  gen: number,
+  cell?: CellCarried | null,
+): LineBody[] {
+  const legacy = cell ? cellLegacy(cell) : null;
   const tree = treeOfLife(g),
     lw = lifeWorld(g),
     bodies = tree.rungs.find((r) => r.id === "bodies")?.at ?? 600,
@@ -310,10 +335,40 @@ export function foundersOf(g: HomeWorld, digest: string, saga: number, gen: numb
     }
     made ??= told(wayWord(way), g0, way, env, lw, null, g);
     if (!made) continue;
+    // (What its cells carry, where the world's physics pass on it; else the body as it was.)
+    const shaped = legacy
+      ? told(wayWord(way), withCells(made.genome, legacy, inWater(way)), way, env, lw, null, g)
+      : null;
+    if (shaped) made = shaped;
     seen.add(kind);
     seen.add(way);
-    out.push({ ...made, node: n.id, reasons: [`as ${n.name} were: ${n.what}`, ...made.reasons] });
+    const leans = legacy?.leans.includes(way) ?? false;
+    out.push({
+      ...made,
+      node: n.id,
+      reasons: [
+        ...(shaped && legacy
+          ? [
+              `from its cells: ${legacy.words.filter((w) => !/^it (ate|fed|hunted)/.test(w)).join("; ") || "nothing it grew"}`,
+            ]
+          : []),
+        ...(leans
+          ? [
+              `✨ the way its cells lived: ${legacy!.words.find((w) => /^it (ate|fed|hunted)/.test(w))}`,
+            ]
+          : []),
+        `as ${n.name} were: ${n.what}`,
+        ...made.reasons,
+      ],
+    });
   }
+  // (Those that live as its cells did first.)
+  if (legacy)
+    out.sort((a, b) => {
+      const ia = legacy.leans.indexOf(a.way),
+        ib = legacy.leans.indexOf(b.way);
+      return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib);
+    });
   return out;
 }
 
@@ -751,6 +806,8 @@ export function neighboursOf(
 
 type Asked = {
   cell: string | null;
+  /** A line's cells, as its first bodies are shaped by them (line.founders). */
+  cells?: CellCarried | null;
   bodies: { my: number; way: Way }[];
   node: number | null;
   ref?: string;
@@ -783,7 +840,7 @@ export function ask(type: string, world: World, args: unknown): unknown {
     case "line.facts":
       return lineFactsOf(fine(), a.ref ?? null);
     case "line.founders":
-      return foundersOf(fine(), a.digest, a.saga, a.gen);
+      return foundersOf(fine(), a.digest, a.saga, a.gen, a.cells ?? null);
     case "line.young":
       return youngOf(fine(), a.genome, a.way, a.my, a.digest, a.saga, a.gen, a.deeds);
     case "line.bred":
