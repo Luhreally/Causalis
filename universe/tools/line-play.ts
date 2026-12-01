@@ -659,6 +659,7 @@ for (const view of [
     return false;
   };
   let ruled = 0,
+    turns = 0,
     ageWait = 0;
   /** A year of the realm ruled: its council's word (the first that can be done), then an age let pass on it, timed. */
   const ruleTick = async () => {
@@ -702,6 +703,23 @@ for (const view of [
       `${secs().toFixed(0)} s: RULE ${ruled}: ${went ? String(went).trim() : "nothing pressed"}, ${took.toFixed(1)} s waited (all ${ageWait.toFixed(0)} s); ${await shownText()}; ages ${JSON.stringify(ages.at(-1) ?? null)}`,
     );
     await shot(`play-${String(++cards).padStart(2, "0")}-rule-${ruled}`);
+    // (An age stopped at a turn among the realms about: answered on their page, a word that suits the people's way (✨)
+    // where one can be given, else the first that can.)
+    if (/A turn among the realms/.test(await shownText())) {
+      turns++;
+      say(`${secs().toFixed(0)} s: TURN ${turns}: ${(await shownText()).slice(0, 400)}`);
+      if (await tapText(".line-card button", /The realms about yours/)) {
+        await page.waitForTimeout(2500);
+        const said =
+          (await tapText(".line-page .line-others button:not([disabled])", /Ally/)) ??
+          (await tapText(".line-page .line-others button:not([disabled])", /✨/)) ??
+          (await tapText(".line-page .line-others button:not([disabled])"));
+        await page.waitForTimeout(1500);
+        say(
+          `${secs().toFixed(0)} s: TURN answered: ${said ? String(said).trim() : "no word could be given"}; told: ${await k<string>(`document.querySelector(".line-said, .line-told")?.textContent ?? ""`)}; aim: ${await k<string>(`[...document.querySelectorAll(".line-page .line-fact-label")].find((e) => /Your aim/.test(e.textContent ?? ""))?.nextElementSibling?.textContent ?? "not shown"`)}`,
+        );
+      } else say(`${secs().toFixed(0)} s: NOT the realms' page reached from the turn`);
+    }
     if (!(await closeTop())) say(`${secs().toFixed(0)} s: NOT closed by a tap after the age`);
   };
   /** A step of the band led: by night sleep; by day the hunters after a beast looked at, the seed, walked on and back. */
