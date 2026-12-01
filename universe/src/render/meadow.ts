@@ -14,6 +14,7 @@ import {
   buildBody,
   cellMiddle,
   coatOf,
+  meadowCellAt,
   lifeTint,
   posed,
   seasonGround,
@@ -44,7 +45,9 @@ function drawnUp(s: MeadowState, b: MeadowState["beasts"][number]): number {
 type Kind = MeadowState["kinds"][number];
 type Beast = MeadowState["beasts"][number];
 /** How grown a beast is drawn (the young smaller, grown as they age). */
-const grownOf = (k: Kind, b: Beast) => 0.55 + 0.45 * Math.min(1, b.age / Math.max(1, k.grown));
+const YOUNG_GROWN = 0.55;
+const grownOf = (k: Kind, b: Beast) =>
+  YOUNG_GROWN + (1 - YOUNG_GROWN) * Math.min(1, b.age / Math.max(1, k.grown));
 /** How high a beast is drawn as it holds itself now (units): a flier up as it goes, its wings beating; a swimmer at the pool's top. */
 const upOf = (k: Kind, b: Beast, gait: number) =>
   k.flies && gait > 0 ? FLIER_UP * M + 0.08 * Math.sin(b.phase * 6) : k.feed === "swim" ? 0.01 : 0;
@@ -147,14 +150,33 @@ export function sightOf(
   };
 }
 
-/** How tall a cell's grass is drawn (units), as long as it stands (0 … 1): what lies on it lies on this. */
-export function grassDrawn(g: number): number {
-  return 0.008 + 0.05 * g;
+/**
+ * How tall a cell's grass is drawn (units), as long as it stands (0 … 1), under the tallest its meadow lets it stand (`cap`):
+ * what lies on it lies on this.
+ */
+export function grassDrawn(g: number, cap = GRASS_MOST): number {
+  return cap * (0.14 + 0.86 * g);
+}
+/** The tallest grass is drawn (units: some 58 cm), where no beast of its meadow is too small to be seen over it. */
+const GRASS_MOST = 0.058;
+/**
+ * How much of the least beast's height, as it stands young, the grass may reach (2026-12-01, asked: "some of the creatures
+ * mesh into the grass"): grass drawn as a solid sward 58 cm tall buried a crawler of grams, a slitherer and a hare's young
+ * whole, their feet on the ground and nothing of them above it. The sward of a meadow of such small beasts is drawn shorter.
+ */
+const GRASS_OF_LEAST = 0.25;
+/** The grass's height each meadow scene draws (by its root), for what is laid on its grass by others (render/band.ts). */
+const CAPS = new WeakMap<pc.Entity, number>();
+/** The tallest grass is drawn in the meadow under `root` (GRASS_MOST where none is drawn). */
+export function grassCapOf(root: pc.Entity | null | undefined): number {
+  return (root && CAPS.get(root)) ?? GRASS_MOST;
 }
 /** How often the grass and woods are drawn again (ms): they change slowly. */
 const GROWTH_EVERY = 250;
 /** A beast between the eye and the one walked in: how clear it is drawn as it clears (its opacity at each step), and over how long it clears (s). */
 const GHOSTS = [0.7, 0.45, 0.25] as const;
+/** How much of a beast's height under the grass is too much: it reads as sunk in it (the look tools' dolly). */
+const GRASS_BURIED = 0.3;
 const FADE = 0.25;
 
 /** The pool's water. */
@@ -299,8 +321,27 @@ export class MeadowScene {
    */
   private readonly clear = new Map<number, number>();
   private clearAt = 0;
+  /** The tallest grass is drawn now (units), eased toward what the least beast of the meadow lets it be. */
+  private grassCap = GRASS_MOST;
+  private grassFresh = true;
+  /**
+   * The tallest the grass may be drawn for the beasts of this meadow: GRASS_OF_LEAST of the least one's height as a young
+   * one stands (its back over its feet; a flier on the ground counts, a swimmer in the pool does not).
+   */
+  private grassWant(s: MeadowState): number {
+    let least = Infinity;
+    for (const k of s.kinds) {
+      const d = this.drawn.get(k.ref);
+      if (!d || k.feed === "swim") continue;
+      least = Math.min(least, (bellyOf(d.body) + d.body.height) * d.body.k * YOUNG_GROWN);
+    }
+    return least === Infinity ? GRASS_MOST : Math.min(GRASS_MOST, GRASS_OF_LEAST * least);
+  }
   /** This frame: the beasts of the meadow, and those drawn (solid or seen through), for the look tools. */
-  shown = { beasts: 0, drawn: 0, through: 0 };
+  shown = { beasts: 0, drawn: 0, through: 0, inView: 0, gone: 0, buried: 0, buriedTall: 0, cap: 0 };
+  /** (The look tools' reading of what the eye sees: a beast's middle in the world, and its offset from the eye.) */
+  private readonly seenAt = new pc.Vec3();
+  private readonly seenOff = new pc.Vec3();
 
   constructor(stage: Stage) {
     this.stage = stage;
@@ -381,6 +422,7 @@ export class MeadowScene {
     this.drawn.clear();
     this.look = "";
     this.grownAt = 0;
+    this.grassFresh = true;
   }
 
   /** The meadow as it stands, its beasts each where it is. */
@@ -438,13 +480,33 @@ export class MeadowScene {
         colors: [coat.coat, coat.dark, coat.horn],
       });
     }
+    if (this.grassFresh && this.drawn.size) this.grow(s);
     for (const d of this.drawn.values()) {
       for (const t of d.tones) t.n = 0;
       for (const g of d.ghosts ?? []) for (const t of g) t.n = 0;
     }
     const dt = Math.min(0.1, Math.max(0, (now - (this.clearAt || now)) / 1000));
     this.clearAt = now;
-    this.shown = { beasts: s.beasts.length, drawn: 0, through: 0 };
+    this.shown = {
+      beasts: s.beasts.length,
+      drawn: 0,
+      through: 0,
+      inView: 0,
+      gone: 0,
+      buried: 0,
+      buriedTall: 0,
+      cap: this.grassCap,
+    };
+    // (What the eye sees, for the look tools' dolly: a beast whose middle stands in the eye's sight, and of those any
+    // with none of its parts drawn, or wholly nearer the eye than its near plane, so that nothing of it is seen.)
+    const cam = this.stage.camera,
+      lens = cam.camera,
+      world = this.root.getWorldTransform(),
+      scale = world.getScale().x,
+      eyeW = cam.getPosition(),
+      fwd = cam.forward,
+      tanY = lens ? Math.tan((lens.fov * Math.PI) / 360) : 1,
+      aspect = lens ? lens.aspectRatio || 1 : 1;
     let lit: { x: number; z: number; r: number } | null = null;
     // (The one walked in always seen: a beast between the eye and it, or about the eye, not drawn —
     // Phase 61.)
@@ -490,10 +552,12 @@ export class MeadowScene {
       const n = posed(d.body, pose, this.parts),
         c = Math.cos(b.heading),
         sn = Math.sin(b.heading);
+      let placed = 0;
       for (let q = 0; q < n; q++) {
         const p = this.parts[q]!,
           t = tones[d.at[p.tone * SHAPES + p.shape]!];
         if (!t || t.n >= t.batch.capacity) continue;
+        placed++;
         const o = t.n++ * FLOATS,
           a = t.data;
         a[o] = b.x * M + (p.x * c + p.z * sn) * grow;
@@ -504,6 +568,29 @@ export class MeadowScene {
         a[o + 5] = p.sz * grow;
         a[o + 6] = b.heading + p.yaw;
         a[o + 7] = p.pitch;
+      }
+      if (lens && b !== me) {
+        const r = (d.body.length * 0.5 + d.body.head) * d.body.k * grow * scale;
+        world.transformPoint(this.seenAt.set(b.x * M, up, b.z * M), this.seenAt);
+        this.seenOff.sub2(this.seenAt, eyeW);
+        const depth = this.seenOff.dot(fwd),
+          along = this.seenOff.length();
+        if (depth > -r) {
+          const across = Math.sqrt(Math.max(0, along * along - depth * depth)),
+            reach = Math.max(depth, 0) * tanY * Math.max(1, aspect) + r;
+          if (across < reach) {
+            this.shown.inView++;
+            if (!placed || along + r < lens.nearClip) this.shown.gone++;
+            // (Hidden in the grass: more than a quarter of its height under the sward of the cell it stands in.)
+            const tall = (bellyOf(d.body) + d.body.height) * d.body.k * grow,
+              inPool = !!s.pond && Math.hypot(b.x - s.pond.x, b.z - s.pond.z) < s.pond.r - 1,
+              sward = inPool ? 0 : grassDrawn(s.grass[meadowCellAt(b.x, b.z)] ?? 0, this.grassCap);
+            if (tall > 0 && (sward - up) / tall > GRASS_BURIED) this.shown.buried++;
+            // (And as the sward stood before, all meadows' at its tallest: the look tools' measure of what was sunk then.)
+            const was = inPool ? 0 : grassDrawn(s.grass[meadowCellAt(b.x, b.z)] ?? 0);
+            if (tall > 0 && (was - up) / tall > GRASS_BURIED) this.shown.buriedTall++;
+          }
+        }
       }
       if (b.id === s.chosen && s.hand?.id !== b.id)
         lit = { x: b.x * M, z: b.z * M, r: (k.length * M) / 2 + 0.08 };
@@ -583,7 +670,13 @@ export class MeadowScene {
 
   /** The grass as it stands, cell by cell, in four bands from eaten down to lush; the woods in leaf or bare. */
   private grow(s: MeadowState): void {
+    const want = this.grassWant(s);
+    // (A new meadow's at once, once its beasts are drawn; after, eased, so that no sward jumps as a beast comes or goes.)
+    this.grassCap = this.grassFresh ? want : this.grassCap + (want - this.grassCap) * 0.35;
+    if (this.drawn.size) this.grassFresh = false;
+    CAPS.set(this.root, this.grassCap);
     const { size } = MEADOW_CELLS,
+      cap = this.grassCap,
       bands: number[][] = [[], [], [], []];
     for (let i = 0; i < s.grass.length; i++) {
       const g = s.grass[i]!;
@@ -597,7 +690,7 @@ export class MeadowScene {
       this.grass[k]!.set(list.length, (j, out) => {
         const i = list[j]!,
           m = cellMiddle(i),
-          h = grassDrawn(s.grass[i]!);
+          h = grassDrawn(s.grass[i]!, cap);
         out[0] = m.x * M;
         out[1] = h / 2;
         out[2] = m.z * M;
