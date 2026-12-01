@@ -493,7 +493,16 @@ export function voyageReach(
       stars[had] = { ...stars[had]!, years, upkeep: Math.min(w.upkeep, stars[had]!.upkeep) };
   }
   stars.sort((a, b) => a.years - b.years || (a.star.ref < b.star.ref ? -1 : 1));
-  return { wants, stars: stars.slice(0, most) };
+  // (Those still free first, the held after as room is left (2026-12-01): late in a crowded world the nearest were all
+  // held by others' colonies, and the list of the nearest only had no star a ship could be sent to.)
+  const free = stars.filter((x) => !x.taken),
+    held = stars.filter((x) => x.taken);
+  return {
+    wants,
+    stars: [...free.slice(0, most), ...held.slice(0, Math.max(0, most - free.length))].sort(
+      (a, b) => a.years - b.years || (a.star.ref < b.star.ref ? -1 : 1),
+    ),
+  };
 }
 
 /** The year's voyages: ships that arrive, and ships that sail. */

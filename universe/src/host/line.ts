@@ -60,7 +60,7 @@ import {
   type CellCarried,
   type CellLegacy,
 } from "../rules/index.ts";
-import { homePlanet, populationContext, provinceCapacity } from "../sim/index.ts";
+import { homePlanet, politiesOf, populationContext, provinceCapacity } from "../sim/index.ts";
 import { peopleFigure } from "./folk.ts";
 import { landCamps } from "./land.ts";
 import { landsOf, starsOf, storyOf, voyageOf, type LineRises } from "./line-story.ts";
@@ -788,6 +788,19 @@ export function risesOf(world: World, text: string): LineRises {
  * already: the world's own rule for the next way of life a land may be taught (sim/population/world.ts, act.inspire).
  * Null: no people camp anywhere now.
  */
+/**
+ * The land a line's story is read from (2026-12-01): its own land, or where the realm it rose to (`realm`) lost that land
+ * and lives on, its realm's seat. Before, a realm that lost the line's land to another left its line with no realm and
+ * its way to a ship at nothing, though its realm went on with thirty lands; the line follows its people's realm now.
+ */
+function followed(world: World, cell: unknown, realm: unknown): unknown {
+  if (typeof realm !== "string" || typeof cell !== "number") return cell;
+  const ps = politiesOf(world),
+    p = ps.get(realm as Parameters<typeof ps.get>[0]);
+  if (!p || p.ended !== null || ps.of(cell)?.ref === p.ref) return cell;
+  return p.seat;
+}
+
 export function bandOf(
   world: World,
   /** A camp's page ("camp:<land>:<id>") the band was asked for from: that camp, while it stands. */
@@ -851,6 +864,8 @@ type Asked = {
   cells?: CellCarried | null;
   /** How a chosen young one is shaped by its line's sparks (line.shape). */
   shape?: LineShape;
+  /** The realm a line rose to, followed to its seat once it has lost the line's own land (line.story, .stars, .lands). */
+  realm?: string | null;
   bodies: { my: number; way: Way }[];
   node: number | null;
   ref?: string;
@@ -901,11 +916,11 @@ export function ask(type: string, world: World, args: unknown): unknown {
     case "line.neighbours":
       return neighboursOf(world, Number(a.cell), a.id);
     case "line.story":
-      return storyOf(world, a.cell);
+      return storyOf(world, followed(world, a.cell, a.realm));
     case "line.stars":
-      return starsOf(world, a.cell);
+      return starsOf(world, followed(world, a.cell, a.realm));
     case "line.lands":
-      return landsOf(world, a.cell);
+      return landsOf(world, followed(world, a.cell, a.realm));
     case "line.voyage":
       return voyageOf(world, args);
     case "line.makeSo":

@@ -428,6 +428,8 @@ for (const view of [
     othersTried = false,
     // (At the stars: when its way to a ship was last read, and whether its stars' page was read for what each lack waits on.)
     wayAt = -1e9,
+    // (When its first ship sailed, by the play tool's clock: -1, none yet.)
+    shipAt = -1,
     waySeen = false,
     mealWatch = false,
     homeRests = 0,
@@ -1462,6 +1464,42 @@ for (const view of [
       wayAt = secs();
       const way = (await state()) as unknown as { starsWay: number | null };
       say(`${secs().toFixed(0)} s: WAY to a ship ${way.starsWay ?? "not read yet"} of 100`);
+      // (Its way made: a star chosen for its next ship on its stars' page, as the goal asks, and the years let pass
+      // until it sails; when it did, told.)
+      if (way.starsWay === 100 && shipAt < 0) {
+        await hold([]);
+        if (await toStory("Its stars")) {
+          await page.waitForTimeout(700);
+          const asked = await tapText(".line-page .line-link", /Send our next ship here/);
+          await page.waitForTimeout(1200);
+          const ran = await tapText(".line-page button:not([disabled])", /until it sails/);
+          say(
+            `${secs().toFixed(0)} s: ASK ${asked ? "a star chosen" : "NO star to choose"}${ran ? "; the years let pass until it sails" : ""}`,
+          );
+          if (!asked) {
+            await shot(`stars-no-ask-${Math.round(secs())}`);
+            say(
+              `${secs().toFixed(0)} s: STARS PAGE (no ask): ${(await k<string>(`document.querySelector(".line-page")?.textContent ?? ""`)).replace(/\s+/g, " ").slice(0, 1500)}`,
+            );
+          }
+          for (let i = 0; ran && i < 600; i++) {
+            await page.waitForTimeout(500);
+            if (!/passes…|Years pass…|under way…/i.test(await shownText())) break;
+          }
+          await toStory("Its stars");
+          await page.waitForTimeout(800);
+          const text = await shownText();
+          if (/Under way|Come down/.test(text)) {
+            shipAt = secs();
+            await shot(`stars-ship-${Math.round(secs())}`);
+            say(
+              `${secs().toFixed(0)} s: SHIP sails, ${(shipAt - standingAt).toFixed(0)} s into its stars: ${text.slice(0, 300)}`,
+            );
+          }
+          await closeTop();
+        }
+        continue;
+      }
       if (!waySeen && !s.layer) {
         waySeen = true;
         await hold([]);
