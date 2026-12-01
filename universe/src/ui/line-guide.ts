@@ -188,10 +188,12 @@ export class LineGuide {
   }
 
   /** The welcome, the first time (skippable): what this mode is, and how to leave it. `begin` once it is passed. */
-  welcome(begin: () => void): HTMLElement {
+  welcome(begin: () => void, later?: () => void): HTMLElement {
     const card = el("div", "line-card line-welcome"),
       go = el("button", "line-card-go", "Begin"),
       skip = el("button", "line-card-other", "Skip the guide"),
+      // (Begun at a later stage, the god's hand carrying the line there: the guide's lessons kept, as Begin keeps them.)
+      at = el("button", "line-card-other line-welcome-at", "⏩ Begin at a stage"),
       help = el("button", "line-help", "?");
     help.setAttribute("aria-label", "More about this mode");
     help.onclick = () => this.onHelp("help:mode");
@@ -208,8 +210,14 @@ export class LineGuide {
     };
     go.onclick = () => done(true);
     skip.onclick = () => done(false);
+    at.onclick = () => {
+      this.kept.welcomed = true;
+      this.keep();
+      this.draw();
+      later?.();
+    };
     const row = el("div", "line-card-row");
-    row.append(skip, go);
+    row.append(...(later ? [at] : []), skip, go);
     card.append(
       head,
       el(

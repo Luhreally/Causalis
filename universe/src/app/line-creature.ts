@@ -1097,6 +1097,12 @@ export class LineCreature {
     return 1 - this.hunter.grip / GRIP;
   }
 
+  /** The one held fed full (the god's hand moving the line on: one that has lived well to come so far). */
+  fill(): void {
+    const held = this.meadow ? meadowHeld(this.meadow) : null;
+    if (held) held.b.energy = 1;
+  }
+
   /** The hand gone on into another of the line's own kind about it (false: none is left there). */
   kin(): boolean {
     const m = this.meadow;
