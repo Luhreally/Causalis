@@ -1362,6 +1362,7 @@ function planetUniverse(name: string, prior: Prior): Universe {
             dead: s.dead,
             homes: s.homes,
             event: s.event,
+            cell: s.cell,
             // (Its way on the globe from the land it left to the land it fell on, each at its point of the globe's grid. Until
             // 2026-11-30 the lands' own numbers were taken for points: on the final pop-fix, 10d336ac, first light's rockets of
             // 450 from land 1679 to 3523 were drawn between two unrelated points, and gate 75 found none where they fell.)

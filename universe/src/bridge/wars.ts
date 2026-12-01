@@ -153,6 +153,8 @@ export type WarRaid = {
   readonly dead: number;
   readonly homes: number;
   readonly event: string;
+  /** The land it fell on (its own number, not a spot of the globe). */
+  readonly cell: number;
   /** Rockets (W3): where they left from and where they fell (spots of the globe). */
   readonly rocket?: { readonly from: number; readonly to: number };
   /** The greatest fire (W5). */

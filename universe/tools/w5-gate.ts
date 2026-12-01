@@ -572,7 +572,7 @@ async function watch(f: Forged, tag: string): Promise<void> {
         year: number;
         dead: number;
         homes: number;
-        rocket?: { to: number };
+        cell: number;
       }[];
     }[];
   }>("wars.map").catch(() => null);
@@ -790,13 +790,13 @@ async function watch(f: Forged, tag: string): Promise<void> {
   await k(`globalThis.causalis.closePage?.()`);
   // The dark years: run the turns; harvests by the same code, the weather says so, the panel shows it.
   const sky = await ask<{ dark?: { soot: number; cold: number }; year: number }>("land.sky", {
-    cell: strike.rocket?.to ?? 0,
+    cell: strike.cell,
   });
   say(`${tag}: the sky now ${JSON.stringify(sky.dark)}`);
   check((sky.dark?.soot ?? 0) > 0, `${tag}: no soot in the sky`);
   const shadow2 = await ask<{ cold: number; falls: number }>("fire.shadow");
   check(shadow2.falls >= 1, `${tag}: the panel does not know it fell`);
-  await k(`globalThis.causalis.goTo("cell:0:${strike.rocket?.to ?? 0}")`);
+  await k(`globalThis.causalis.goTo("cell:0:${strike.cell}")`);
   await settle(2500);
   await shot(`${tag}-12-land-dark`);
   // On the land's map it lies burned from the moment it is told, the clock held or not: the land has no film of it.
@@ -822,9 +822,7 @@ async function watch(f: Forged, tag: string): Promise<void> {
   await settle(1000);
   const later = await ask<{ cold: number; near: number }>("fire.shadow");
   say(`${tag}: two years on: ${JSON.stringify(later)}`);
-  const landPage = JSON.stringify(
-    await ask<unknown>("page", { ref: `cell:0:${strike.rocket?.to ?? 0}` }),
-  );
+  const landPage = JSON.stringify(await ask<unknown>("page", { ref: `cell:0:${strike.cell}` }));
   check(/greatest fire fell here/.test(landPage), `${tag}: the land's page does not tell it`);
   await k(`globalThis.causalis.zoomThrough?.("out")`);
   await settle(2500);
@@ -835,7 +833,18 @@ async function watch(f: Forged, tag: string): Promise<void> {
 const STRIPED_MOST = 0.1;
 /** Of the ground far off under the film's horizon (clear of the cloud's stem and the buttons), how much differs sharply from the pixel over it. */
 async function striped(p: typeof page): Promise<number> {
+  // (The places' names laid over the screen hidden while it is taken: a name's box is no stripe of the ground. On first light's
+  // Kraelaemmere, CI 2026-11-30, a near town's name stood in the strip looked at, a third of the 11.7% read.)
+  const named = (shown: boolean) =>
+    p.evaluate(
+      (v) => {
+        for (const e of document.querySelectorAll<HTMLElement>(".labels")) e.style.visibility = v;
+      },
+      shown ? "" : "hidden",
+    );
+  await named(false);
   const data = (await p.screenshot()).toString("base64");
+  await named(true);
   return p.evaluate(async (d) => {
     const bitmap = await createImageBitmap(
         await (await fetch(`data:image/png;base64,${d}`)).blob(),
