@@ -17,6 +17,7 @@ import {
   worth,
   type Cell,
   type DropState,
+  type Mote,
 } from "./drop.ts";
 import {
   DIGEST,
@@ -147,6 +148,69 @@ export function clearAbout(s: DropState, x: number, y: number, ways: readonly st
   }
 }
 
+/**
+ * The cells that eat specks, no more of them than the drop's water feeds (asked 2026-11-29: a player's cell lost half the
+ * specks it swam for to a crowd of some eighty on the vent). A drop is made as the god game's pages show it, its specks
+ * whole; with a cell held, every speck is a crumb (`supply`), and the drop's water brings a sixth of the food it did. Its
+ * eaters as they stood were several times what that feeds: they stripped the vent bare while they starved down to it, a
+ * minute and more. Here they come to it at once, the hungriest first (those the water would have starved first): as many
+ * as what wells up and what the water brings a second pays each its keep a second, and no more. Its others, the
+ * light-eaters and the hunters, live on what is not specks.
+ */
+export function fedOnly(s: DropState): number {
+  const inflow = s.food * (SUPPLY + 6) * MOTE * CRUMB,
+    eaters = s.cells.filter((c) => c.way === "eater" && !c.marked);
+  if (!eaters.length) return 0;
+  // (Each one's keep a second: its living, and its speed at its own pace, as the drop's step spends it. The best fed are
+  // kept while what the water brings pays all their keeps; the first always.)
+  const keep = (c: Cell) => (UPKEEP.eater + 0.002) * worth(c.size) * (s.paces[c.kind] ?? 1),
+    order = [...eaters].sort(
+      (a, b) => b.energy / worth(b.size) - a.energy / worth(a.size) || a.id - b.id,
+    ),
+    gone = new Set<number>();
+  let paid = 0;
+  for (const c of order) {
+    if (gone.size || (paid > 0 && paid + keep(c) > inflow + 1e-9)) gone.add(c.id);
+    else paid += keep(c);
+  }
+  if (!gone.size) return 0;
+  s.cells = s.cells.filter((c) => !gone.has(c.id));
+  return gone.size;
+}
+
+/** How far about it an eater of the open water finds its food (µm): its patch, as its sensing goes. */
+const PATCH = 20;
+/**
+ * The food of a patch shared out among those on it (asked 2026-11-29: "rivals bounded by what the water feeds, the local
+ * food shared out"). An eater of the drop begins to divide when it has gathered twice its worth; with a cell held, it does
+ * so only where its patch feeds one more mouth than eats there now, the one held counted among them. The supply's patch is
+ * its own disk, fed by what wells up there and the water's share; an eater elsewhere has the 20 µm about it, fed by the
+ * water's share. A crowd no longer breeds onto the one rich patch beyond what it feeds: the one held has a place there.
+ */
+function shareOut(s: DropState, held: Cell): void {
+  const sup = supplyOf(s),
+    water = (s.food * 6 * MOTE * CRUMB) / (FIELD_W * FIELD_H),
+    welling = s.food * SUPPLY * MOTE * CRUMB;
+  for (const c of s.cells) {
+    // (Only those that began to divide this step: dividing set to its whole span.)
+    if (c.way !== "eater" || c.dividing < 0.6 - 1e-9) continue;
+    const keep = (UPKEEP.eater + 0.002) * worth(c.size) * (s.paces[c.kind] ?? 1),
+      onSupply = Math.hypot(gap(c.x, sup.x, FIELD_W), gapY(s, c.y, sup.y)) < sup.r,
+      cx = onSupply ? sup.x : c.x,
+      cy = onSupply ? sup.y : c.y,
+      r = onSupply ? sup.r : PATCH,
+      fed = (onSupply ? welling : 0) + water * Math.PI * r * r;
+    let mouths = 0;
+    for (const o of [...s.cells, held])
+      if (
+        (o.way === "eater" || o === held) &&
+        Math.hypot(gap(o.x, cx, FIELD_W), gapY(s, o.y, cy)) < r
+      )
+        mouths++;
+    if ((mouths + 1) * keep > fed) c.dividing = 0;
+  }
+}
+
 export function holdDrop(
   s: DropState,
   t: Traits,
@@ -163,6 +227,7 @@ export function holdDrop(
     c = born(s, kind, null, start.x, start.y);
   // (At the supply's edge the rivals are few: those of the open water that crowd it are elsewhere in the drop.)
   if (!at) clearAbout(s, start.x, start.y, ["eater", "hunter"]);
+  fedOnly(s);
   c.size = t.size;
   c.speed = speed;
   // (As a daughter newly divided: half of the twice its worth its mother gathered.)
@@ -249,6 +314,41 @@ export function foodOf(s: DropState, c: Cell): { d: number; dx: number; dy: numb
   return best;
 }
 
+/** How far an eater of the drop senses a speck (µm: view/drop.ts, its grid's reach). */
+const SENSE = 10;
+/**
+ * Whether an eater that senses a speck will reach it before the cell held does, going at `speed` (µm a second): what a
+ * player watching the crowd sees, made plain (asked 2026-11-29: "the food gets eaten by everything else too fast").
+ */
+function takenFirst(s: DropState, c: Cell, speed: number, m: Mote, d: number): boolean {
+  const mine = d / Math.max(0.1, speed);
+  for (const o of s.cells) {
+    if (o.way !== "eater" || o.id === c.id || o.dividing > 0) continue;
+    const dx = gap(o.x, m.x, FIELD_W);
+    if (dx > SENSE || dx < -SENSE) continue;
+    const e = Math.hypot(dx, gap(o.y, m.y, FIELD_H));
+    if (e < SENSE && e / Math.max(0.1, o.speed) < mine) return true;
+  }
+  return false;
+}
+/** The nearest speck the cell held can reach before any eater that senses it (else the nearest): What now?'s food. */
+export function freeFoodOf(
+  s: DropState,
+  c: Cell,
+  speed: number,
+): { d: number; dx: number; dy: number } | null {
+  const near: { d: number; dx: number; dy: number; m: Mote }[] = [];
+  for (const m of s.motes) {
+    const dx = gap(c.x, m.x, FIELD_W),
+      dy = gap(c.y, m.y, FIELD_H),
+      d = Math.hypot(dx, dy);
+    if (d < 60) near.push({ d, dx, dy, m });
+  }
+  near.sort((a, b) => a.d - b.d);
+  const free = near.find((x) => !takenFirst(s, c, speed, x.m, x.d)) ?? near[0];
+  return free ? { d: free.d, dx: free.dx, dy: free.dy } : null;
+}
+
 /** The supply's specks for a step: welling up about it, as the drop's own food sets. */
 function supply(s: DropState): void {
   // (Every speck of the drop about a held cell is as small as what wells up: a sixth of a small cell's worth, to its
@@ -285,6 +385,7 @@ export function stepHeld(s: DropState, h: DropHand): void {
   // (The rest of the drop goes on by its own step, the one held set aside while it does: nothing of it moves by itself.)
   s.cells.splice(at, 1);
   stepDrop(s);
+  shareOut(s, c);
   supply(s);
   const dt = STEP * s.pace,
     kp = s.paces[c.kind] ?? 1,
@@ -543,7 +644,16 @@ export function aboutHeld(s: DropState, h: DropHand): DropState {
   return {
     ...s,
     cells: s.cells.map((o) => ({ ...o, x: x(o.x), y: y(o.y) })),
-    motes: s.motes.map((m) => ({ ...m, x: x(m.x), y: y(m.y) })),
+    // (Each speck near that an eater will reach first marked, to be drawn dim: the rest are the cell's to take.)
+    motes: s.motes.map((m) => {
+      const d = Math.hypot(gap(cx, m.x, FIELD_W), gap(cy, m.y, FIELD_H));
+      return {
+        ...m,
+        x: x(m.x),
+        y: y(m.y),
+        taken: d < 60 && takenFirst(s, c, h.speed, m, d),
+      };
+    }),
     grain: s.grain ? { ...s.grain, x: x(s.grain.x), y: y(s.grain.y) } : null,
   };
 }

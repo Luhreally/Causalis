@@ -8,6 +8,8 @@
 import { el } from "./why.ts";
 
 const STICK_R = 52;
+/** How far past the stick's rim a thumb drags to run (of its radius). */
+const RUN_PAST = 1.6;
 const AHEAD: Readonly<Record<string, readonly [number, number]>> = {
   KeyW: [0, -1],
   ArrowUp: [0, -1],
@@ -50,6 +52,14 @@ export class LineHud {
   private readonly clockFill = el("span", "line-clock-fill");
   private readonly clockWords = el("span", "line-clock-words");
   private readonly chips = el("span", "line-chips");
+  /** On a phone, the latest told words in the bar's own line a while (the checklist and the told line folded into it). */
+  private readonly clockTold = el("span", "line-clock-told");
+  private toldTimer = 0;
+  /** On a phone, the bar's fold: its checklist and the told line opened under it, or folded into its one line. */
+  readonly fold = el("button", "line-fold", "▾");
+  private readonly clockRow = el("div", "line-clock-row");
+  /** A goal of the step that is a place to go: an arrow at the drop's edge, pointing the way. */
+  private readonly towardEl = el("div", "line-toward");
   private chipsSaid = "";
   readonly strip = el("div", "line-strip");
   private readonly stripWords = el("span", "line-strip-words");
@@ -75,6 +85,13 @@ export class LineHud {
   /** Whatever opens over the drop: a page, the daughters, a card, the guide's list. */
   readonly layer = el("div", "line-layer");
   private push = { x: 0, y: 0 };
+  /**
+   * Whether the hand runs: the thumb dragged well past the stick's rim (RUN_PAST of its radius), or Shift held with the
+   * keys. A beast walks to get about and runs to chase or flee, at three times the food (view/meadow.ts): a stick that
+   * ran at any full push, and keys that always did, starved the bodies played (2026-11-29).
+   */
+  private dash = false;
+  private shift = false;
   private held: { id: number; x0: number; y0: number } | null = null;
   private readonly keys = new Set<string>();
   private pressed: number[] = [];
@@ -97,6 +114,7 @@ export class LineHud {
     const at = e.target as HTMLElement | null;
     if (at && (at.tagName === "INPUT" || at.tagName === "TEXTAREA")) return;
     const down = e.type === "keydown";
+    this.shift = e.shiftKey;
     if (AHEAD[e.code]) {
       e.preventDefault();
       if (down) this.keys.add(e.code);
@@ -114,6 +132,7 @@ export class LineHud {
   };
   private readonly blur = () => {
     this.keys.clear();
+    this.shift = false;
     this.release();
   };
 
@@ -133,7 +152,18 @@ export class LineHud {
     this.bar.append(who, right);
     this.clock.title = "Your line's way on: what it must do to earn its next step";
     this.chips.hidden = true;
-    this.clock.append(this.clockFill, this.clockWords, this.chips);
+    this.clock.append(this.clockFill, this.clockWords, this.clockTold, this.chips);
+    this.fold.title = "Open the checklist and what was last told";
+    this.fold.setAttribute("aria-label", "Open the checklist and what was last told");
+    this.fold.setAttribute("aria-expanded", "false");
+    this.fold.onclick = () => {
+      const open = !this.top.classList.contains("open");
+      this.top.classList.toggle("open", open);
+      put(this.fold, open ? "▴" : "▾");
+      this.fold.setAttribute("aria-expanded", String(open));
+    };
+    this.clockRow.append(this.clock, this.fold);
+    this.towardEl.hidden = true;
     this.full.append(this.fullFill);
     this.grip.append(this.gripFill);
     this.grip.hidden = true;
@@ -142,7 +172,7 @@ export class LineHud {
     this.strip.append(stripLine, this.stripHelp);
     this.coach.hidden = true;
     this.element.append(this.flash);
-    this.top.append(this.bar, this.clock, this.strip, this.told, this.coach);
+    this.top.append(this.bar, this.clockRow, this.strip, this.told, this.coach);
     for (let slot = 0; slot < 4; slot++) {
       const b = el("button", `line-act line-act-${slot}`);
       b.append(el("span", "line-act-icon"), el("span", "line-act-label"));
@@ -163,7 +193,7 @@ export class LineHud {
     this.nowSaid.hidden = true;
     this.foot.append(this.zone, this.now, this.nowSaid, this.actsBox, this.base);
     this.layer.hidden = true;
-    this.element.append(this.top, this.foot, this.layer);
+    this.element.append(this.top, this.towardEl, this.foot, this.layer);
     this.wake.onclick = () => this.onWake();
     this.help.onclick = () => this.onHelp();
     this.name.onclick = () => this.onName();
@@ -188,6 +218,8 @@ export class LineHud {
         l = Math.hypot(dx, dy),
         k = l > STICK_R ? STICK_R / l : 1;
       this.push = { x: (dx * k) / STICK_R, y: (dy * k) / STICK_R };
+      this.dash = l > STICK_R * RUN_PAST;
+      this.knob.classList.toggle("run", this.dash);
       this.knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
     };
     const up = (e: PointerEvent) => {
@@ -232,6 +264,8 @@ export class LineHud {
   private release(): void {
     this.held = null;
     this.push = { x: 0, y: 0 };
+    this.dash = false;
+    this.knob.classList.remove("run");
     this.base.hidden = true;
   }
 
@@ -250,6 +284,7 @@ export class LineHud {
     this.blur();
     this.pressed = [];
     this.layerOpen(null);
+    this.toward(null);
   }
 
   /** How far the eye is stood off, by the wheel (1: as it was set). */
@@ -258,16 +293,19 @@ export class LineHud {
   }
 
   /** The stick's push now (x to the right, y down the screen, each -1 … 1): the thumb's, else the keys'. */
-  stick(): { x: number; y: number } {
-    let { x, y } = this.push;
-    if (!x && !y)
+  stick(): { x: number; y: number; run: boolean } {
+    let { x, y } = this.push,
+      run = this.dash;
+    if (!x && !y) {
       for (const k of this.keys) {
         const a = AHEAD[k]!;
         x += a[0];
         y += a[1];
       }
+      run = this.shift && this.keys.size > 0;
+    }
     const l = Math.hypot(x, y);
-    return l > 1 ? { x: x / l, y: y / l } : { x, y };
+    return l > 1 ? { x: x / l, y: y / l, run } : { x, y, run };
   }
 
   /** The acts pressed since last asked (their places), the first first. */
@@ -310,6 +348,7 @@ export class LineHud {
   ): void {
     this.far = false;
     if (!top) return;
+    this.toward(null);
     this.head(top.name, top.when, top.through, top.words);
     this.goals(top.goals ?? []);
     this.cell(top.strip, top.full);
@@ -321,7 +360,8 @@ export class LineHud {
   /** The top's words: the cell's name, when it is, the clock's way (0 … 1) to the first bodies and its words. */
   head(name: string, when: string, through: number, clockWords: string): void {
     if (this.far) return;
-    put(this.name, `🧬 ${name} ›`);
+    // (Its › kept with its last word: a name wrapped on a phone does not leave it alone on a line.)
+    put(this.name, `🧬 ${name} ›`);
     put(this.when, when);
     const w = `${Math.round(Math.max(0, Math.min(1, through)) * 1000) / 10}%`;
     if (this.clockFill.style.width !== w) this.clockFill.style.width = w;
@@ -380,6 +420,31 @@ export class LineHud {
   say(words: string, good = true): void {
     put(this.told, words);
     this.told.classList.toggle("bad", !good);
+    // (On a phone, folded: told in the bar's own line for five seconds, then its goal again.)
+    put(this.clockTold, words);
+    this.clockTold.classList.toggle("bad", !good);
+    this.clock.classList.toggle("telling", !!words);
+    clearTimeout(this.toldTimer);
+    if (words)
+      this.toldTimer = window.setTimeout(() => this.clock.classList.remove("telling"), 5000);
+  }
+
+  /**
+   * The arrow at the drop's edge toward a goal that is a place to go (null: none): at its top edge for a place above, its
+   * foot for one below, its words beside it.
+   */
+  toward(t: { words: string; dx: number; dy: number } | null): void {
+    this.towardEl.hidden = !t;
+    if (!t) return;
+    // (At the screen's edge it points across: the top or the foot, or a side where it lies more across than up.)
+    const across = Math.abs(t.dx) > Math.abs(t.dy) * 1.2,
+      side = across ? (t.dx > 0 ? "right" : "left") : t.dy < 0 ? "up" : "down",
+      arrows = ["➡", "↘", "⬇", "↙", "⬅", "↖", "⬆", "↗"],
+      glyph = arrows[(Math.round(Math.atan2(t.dy, t.dx) / (Math.PI / 4)) + 8) % 8]!;
+    this.towardEl.classList.toggle("down", side === "down");
+    this.towardEl.classList.toggle("left", side === "left");
+    this.towardEl.classList.toggle("right", side === "right");
+    put(this.towardEl, side === "right" ? `${t.words} ${glyph}` : `${glyph} ${t.words}`);
   }
 
   /** What What now? said (null: put away). */

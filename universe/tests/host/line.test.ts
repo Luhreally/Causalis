@@ -195,3 +195,55 @@ test("the cell held can live: steered simply toward the nearest food it divides 
     }
   }
 });
+
+test("a line led by its deeds on land grows larger and takes to flesh or leaves within a session's generations", () => {
+  // (Asked 2026-11-30: a player can grow past a crawler of grams. A body fed well bears larger young; one that ate at
+  // kills, young with a gut for flesh; one that reached up into bushes, young with a longer neck that browse.)
+  const [n, g] = worlds[0]!,
+    burrower = foundersOf(g, n, 1, 1).find((f) => f.way === "burrower")!,
+    start = {
+      ...burrower,
+      way: "land crawler" as const,
+      genome: { ...burrower.genome, diet: "leaves" as const },
+    },
+    play = (deed: "flesh" | "reach", why: RegExp) => {
+      let line = start;
+      const path: { way: string; diet: string; mass: number; neck: number }[] = [];
+      for (let gen = 0; gen < 12; gen++) {
+        const young = youngOf(g, line.genome, line.way, 300 - gen * 10, n, 5, 1000 + gen, {
+          fed: 0.7,
+          flesh: deed === "flesh" ? 8 : 0,
+          reach: deed === "reach" ? 8 : 0,
+        });
+        for (const y of young.filter((y) =>
+          /mother (fed well|ate at kills|reached up)/.test(y.reasons[0] ?? ""),
+        ))
+          assert.ok(!/sea|burrow|drift/.test(y.way), `${n}: a led young stays ashore (${y.way})`);
+        line = (young.find((y) => why.test(y.reasons[0] ?? "")) ??
+          young.find((y) => /grew larger/.test(y.reasons[0] ?? "")) ??
+          young[0]!) as typeof line;
+        path.push({
+          way: line.way,
+          diet: line.genome.diet,
+          mass: line.genome.mass,
+          neck: line.genome.neck,
+        });
+      }
+      return path;
+    };
+  const meat = play("flesh", /take flesh/),
+    leaves = play("reach", /reached up/);
+  assert.equal(meat[0]!.diet, "flesh", "a flesh gut the first generation after it ate at kills");
+  assert.ok(
+    meat.some((p) => p.way === "small hunter"),
+    `a small hunter within 12 generations (${meat.map((p) => `${p.way} ${p.mass}`).join(", ")})`,
+  );
+  assert.ok(
+    leaves[1]!.neck >= 0.5 && leaves[1]!.diet === "leaves",
+    "a neck long enough to browse within two generations",
+  );
+  assert.ok(
+    leaves.at(-1)!.mass > start.genome.mass * 50,
+    `grown from grams (${leaves.at(-1)!.mass} kg)`,
+  );
+});

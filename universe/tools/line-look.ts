@@ -45,7 +45,16 @@ const server = await preview({
   browser = await chromium.launch({
     args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11"],
   });
-const READ = hudRead([], 1),
+const READ = hudRead(
+    [
+      {
+        a: ".line-flash",
+        b: "*",
+        why: "the hurt's red at the screen's edges, the whole screen's, taking no touch: the scene's own, like the fade between scales",
+      },
+    ],
+    1,
+  ),
   /** The keys back to the line and into a colony's town, among its page's actions (whether there to press). */
   BACK_KEY =
     "[...document.querySelectorAll('.page-panel button')].some((b) => /Back to your line/.test(b.textContent ?? '') && b.offsetParent)",
@@ -579,6 +588,39 @@ for (const view of [
   check(s1.guide.done.includes("steer"), "the lesson to steer ticked itself off");
   await look("03-steered", "after steering");
 
+  // —— The drop's share of the screen (asked 2026-11-29: "the cell plays in at least 70% of the screen at 430×932"): from
+  // the foot of the top's column (its bar, its goal's line and its strip; the guide's lesson, a card one may hide, left
+  // out) to the top of the acts and What now?. On a phone the checklist and the told line fold into the goal's line, and
+  // its ▾ opens them.
+  const playShare = () =>
+    k<number>(`(() => { const bottom = (s) => Math.max(0, ...[...document.querySelectorAll(s)].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().bottom));
+      const top = bottom(".line-bar, .line-clock-row, .line-strip, .line-top.open .line-told");
+      const foot = Math.min(innerHeight, ...[...document.querySelectorAll(".line-acts .line-act, .line-now")].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect().top));
+      return (foot - top) / innerHeight; })()`);
+  const share = await playShare();
+  say(`the drop's share of the screen: ${Math.round(share * 100)}%`);
+  if (phone) {
+    check(
+      share >= 0.7,
+      `the cell plays in at least 70% of the screen (${Math.round(share * 100)}%)`,
+    );
+    check(
+      await k<boolean>(`!document.querySelector(".line-chips")?.offsetParent`),
+      "the checklist folded into the goal's line",
+    );
+    await press(".line-fold", "▾ the goal's fold");
+    check(
+      await k<boolean>(`!!document.querySelector(".line-chips")?.offsetParent`),
+      "▾ opens the checklist",
+    );
+    await look("03a-unfolded", "the checklist unfolded");
+    await press(".line-fold", "▴ the goal's fold");
+    check(
+      await k<boolean>(`!document.querySelector(".line-chips")?.offsetParent`),
+      "▴ folds it again",
+    );
+  }
+
   // —— Danger: a hunter beside it grips it (the ring of beads, the red edge); taken, the line goes on by itself.
   if (await k<boolean>("globalThis.causalis.lineMode.threaten()")) {
     await page.waitForTimeout(350);
@@ -708,6 +750,16 @@ for (const view of [
     `a body founded and lived: ${b0.body?.name}, ${b0.body?.mass} kg (picker drawn in ${b0.pickMs.toFixed(1)} ms, its world in ${b0.turnMs.toFixed(1)} ms)`,
   );
   if (phone) check(b0.pickMs <= 4, `the picker drawn in ≤ 4 ms (${b0.pickMs.toFixed(2)})`);
+  // (Its first body's welcome: what it eats and how.)
+  if ((await state()).layer) {
+    const words = await k<string>(`document.querySelector(".line-card")?.textContent ?? ""`);
+    check(
+      /You eat/.test(words),
+      `the body's welcome says what it eats: “${words.replace(/\s+/g, " ").slice(0, 140)}”`,
+    );
+    await look("12b-welcome", "the body's welcome");
+    await pressText(".line-card-go", /Go/, "the welcome's Go");
+  } else check(false, "the body's welcome shown on its first entry");
   await page.keyboard.down("KeyW");
   await page.waitForTimeout(1500);
   await page.keyboard.up("KeyW");
@@ -717,6 +769,60 @@ for (const view of [
     `the beast went where it was steered (${b0.beast?.x.toFixed(1)},${b0.beast?.z.toFixed(1)} → ${b1.beast?.x.toFixed(1)},${b1.beast?.z.toFixed(1)})`,
   );
   await look("13-body", "the body lived");
+  // —— What it eats, told (asked 2026-11-29: "idk what to eat"): its food marked or drifting about it, What now? saying it.
+  {
+    const f = await k<{ spots: number; diet: { what: string } | null } | null>(
+      "globalThis.causalis.lineMode.beastFood()",
+    );
+    check(
+      !!f?.diet && (f.spots > 0 || f.diet.what.startsWith("plankton")),
+      `its food told and shown: it eats ${f?.diet?.what}; ${f?.spots} spots marked`,
+    );
+    await press(".line-now", "💡 What now? (its food)");
+    const said = await k<string>(`document.querySelector(".line-now-said")?.textContent ?? ""`);
+    check(
+      /You eat|Eat:/.test(said),
+      `What now? says what it eats and how: “${said.slice(0, 160)}”`,
+    );
+  }
+  // —— A dolly toward the nearest creature and on past it (asked 2026-11-29: "when i get close to creature they like
+  // disappear then reappear"): every frame, every beast of the meadow drawn (solid, or seen through where it stands
+  // between the eye and the one walked in), none gone for a frame.
+  {
+    type Eyes = { yaw: number; near: { dx: number; dz: number; d: number } | null };
+    type Shown = { beasts: number; drawn: number; through: number };
+    const frames = page.evaluate(
+      `new Promise((res) => { const out = []; const t0 = performance.now(); const tick = () => { const s = globalThis.causalis.lineMode.beastShown(); if (s) out.push(s); if (performance.now() - t0 < 5000) requestAnimationFrame(tick); else res(out); }; requestAnimationFrame(tick); })`,
+    ) as Promise<Shown[]>;
+    const held = new Set<string>(),
+      keysTo = async (want: string[]) => {
+        for (const c of [...held])
+          if (!want.includes(c)) (await page.keyboard.up(c), held.delete(c));
+        for (const c of want) if (!held.has(c)) (await page.keyboard.down(c), held.add(c));
+      };
+    let closest = Infinity;
+    for (let i = 0; i < 22; i++) {
+      const e = await k<Eyes | null>("globalThis.causalis.lineMode.beastEyes()");
+      if (e?.near) {
+        closest = Math.min(closest, e.near.d);
+        const r = Math.atan2(e.near.dx, e.near.dz) - e.yaw,
+          want = ["KeyW"];
+        // (Toward it until upon it, then straight on past it.)
+        if (e.near.d > 1.5 && -Math.sin(r) > 0.3) want.push("KeyD");
+        if (e.near.d > 1.5 && -Math.sin(r) < -0.3) want.push("KeyA");
+        await keysTo(want);
+      }
+      if (i === 6 || i === 12 || i === 18) await shot(`13d-dolly-${i}`);
+      await page.waitForTimeout(200);
+    }
+    await keysTo([]);
+    const fr = await frames,
+      gone = fr.filter((x) => x.drawn < x.beasts);
+    check(
+      fr.length > 30 && gone.length === 0,
+      `the dolly: ${fr.length} frames, came within ${closest.toFixed(1)} m of another; no creature gone for a frame (${gone.length} frames short; ${fr.filter((x) => x.through > 0).length} frames with one seen through)`,
+    );
+  }
   // —— The shallows seen from within; what hunts it; a bite.
   type Under = { over: number; eye: number; pool: boolean } | null;
   const u = (await state()) as unknown as {

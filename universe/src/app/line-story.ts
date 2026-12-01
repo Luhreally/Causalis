@@ -78,7 +78,7 @@ export function storyPage(
   /** A button asking the realm's next ship to sail for a star (null: the ask taken back). */
   send: (text: string, realm: string, star: string | null) => HTMLElement,
   /** A button of the realm's year (C1): one of its council's choices by its place, or the year let pass. */
-  rule: (text: string, choice: number | "pass", can: boolean) => HTMLElement,
+  rule: (text: string, choice: number | "pass" | "age", can: boolean) => HTMLElement,
   /** Its stars played: the map, the star picked on it, and the years let pass until a ship sails or comes down. */
   space: {
     readonly map: (st: LineStars) => HTMLElement;
@@ -263,6 +263,16 @@ export function storyPage(
         parts.push(box);
       });
       parts.push(rule("⏭ Let a year pass", "pass", true));
+      // (An age: the years go on to meet the realm, once its word is given, until the world comes into its next age or the
+      // realm comes nearer the stars. Each age earned by a word.)
+      parts.push(
+        para(
+          s.year.said
+            ? "Or let an age pass: the years go on until your world comes into its next age, or your realm nearer its stars."
+            : "Give this year's word, and an age may pass on it: the years go on until your world comes into its next age.",
+        ),
+        rule("⏩ On to its next age", "age", !!s.year.said),
+      );
       return page("its year", parts);
     }
     case "story:stars": {

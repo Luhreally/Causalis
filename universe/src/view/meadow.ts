@@ -66,6 +66,16 @@ const KINDS_OF: Readonly<Record<Feed, number>> = {
   swim: 1,
 };
 const MOST = 130;
+/**
+ * The pool's span (m) its food's rates are given for: a swimmer's meal takes so much of the food of a pool this wide, and
+ * the pool grows back so much of it. A wider water (the shallows of a sea's age, app/line-creature.ts) is fed in
+ * proportion to its area, so that a meal takes the less of it by its area: the same mouths thin a sea far less than a pond.
+ */
+const POND_R = 13;
+/** What a swimmer's meal takes of a pool's food, a second (its share of that pool's: 1 for a pool of POND_R). */
+function pondTake(p: { r: number }): number {
+  return 0.0015 * (POND_R / p.r) ** 2;
+}
 
 /** What an act of the god's hand does, and for how long (seconds of the meadow's time). */
 export type MeadowAct = "green" | "parch" | "hunters" | "hunted";
@@ -374,7 +384,7 @@ export function newMeadow(
       history: [],
     };
   // The pool, at one side.
-  s.pond = { x: MEADOW_W * 0.28, z: -MEADOW_H * 0.18, r: 13, food: 1 };
+  s.pond = { x: MEADOW_W * 0.28, z: -MEADOW_H * 0.18, r: POND_R, food: 1 };
   // (Before life came ashore the land is bare: it greens in the age the first beasts walk it.)
   for (let i = 0; i < s.grass.length; i++) {
     const m = cellMiddle(i);
@@ -617,7 +627,7 @@ export function stepMeadow(s: MeadowState): void {
         pace = k.walk * 0.6;
         if (p.food > 0.15 && b.energy < 0.98) {
           b.energy += 0.03 * p.food * dt;
-          p.food -= 0.0015 * dt;
+          p.food -= pondTake(p) * dt;
         }
       }
     } else if (k.feed === "hunt" || k.feed === "small") {
@@ -629,8 +639,10 @@ export function stepMeadow(s: MeadowState): void {
       } else if (b.energy < 0.75) {
         let q = b.target >= 0 ? byId.get(b.target) : undefined;
         if (q && b.chase > (s.shelter > 0 ? 4 : k.feed === "small" ? 5 : 8)) {
-          // Given up: it rests before it hunts again.
-          b.full = 3;
+          // Given up: it rests before it hunts again. After the beast under the hand, twice as long as it ran, as the
+          // shallows' hunter does (one that rested three seconds ran the held beast down again and again till it starved,
+          // 2026-11-30); after the land's own, three seconds as ever, so that the land's hunters fare as they always did.
+          b.full = s.hand && q.id === s.hand.id ? 2 * b.chase : 3;
           b.chase = 0;
           b.target = -1;
           q = undefined;
@@ -852,8 +864,15 @@ export function stepMeadow(s: MeadowState): void {
     }
     b.phase += dt * (0.6 + pace / Math.max(0.5, k.length * 0.45));
     // Spent as it goes: more running, less standing; the great spend slowly.
-    const spend =
-      0.01 * Math.pow(k.size / 100, -0.06) * (pace > k.walk * 1.5 ? 3 : pace > 0 ? 1.5 : 1);
+    // (What going costs: for the beast under the hand, by the ground covered: its resting spend, and as much again for
+    // every two walking paces' worth of ground a second, so a walk costs half again its rest, as it always has, and a
+    // bolt at three walking paces two and a half, not three. The land's own spend by time as they always have, so the
+    // land fares as it did.)
+    const rest = 0.01 * Math.pow(k.size / 100, -0.06),
+      spend =
+        s.hand && b.id === s.hand.id
+          ? rest * (1 + (0.5 * pace) / k.walk)
+          : rest * (pace > k.walk * 1.5 ? 3 : pace > 0 ? 1.5 : 1);
     b.energy -= spend * dt;
     // Young, when well fed and grown, where its kind has room.
     if (
@@ -1216,12 +1235,20 @@ function handStep(
       food.carcass.meat -= 0.03 * dt;
       b.doing = "eating";
     } else {
-      b.energy = Math.min(1, b.energy + 0.03 * s.pond!.food * dt);
-      s.pond!.food = Math.max(0, s.pond!.food - 0.0015 * dt);
+      // (Stopped to feed, it works the water through it the harder: twice what it takes in swimming on.)
+      b.energy = Math.min(1, b.energy + 2 * 0.03 * s.pond!.food * dt);
+      s.pond!.food = Math.max(0, s.pond!.food - 2 * pondTake(s.pond!) * dt);
       b.doing = "swimming";
     }
     h.ate += dt;
-  } else
+  } else {
+    // (A swimmer takes in what drifts in the water as it swims, as the meadow's own swimmers do, unasked; 🫧 Feed is
+    // it stopping to take in the more.)
+    const p = s.pond;
+    if (k.feed === "swim" && p && p.food > 0.15 && b.energy < 0.98) {
+      b.energy = Math.min(1, b.energy + 0.03 * p.food * dt);
+      p.food = Math.max(0, p.food - pondTake(p) * dt);
+    }
     b.doing =
       k.feed === "swim"
         ? "swimming"
@@ -1232,7 +1259,66 @@ function handStep(
           : pace > 0.05
             ? "walking"
             : "resting";
+  }
   return { want, pace };
+}
+
+/**
+ * Where the food of the beast held lies about it (m), nearest first (asked 2026-11-29: "idk what to eat"), by its mouth:
+ * the grass green enough to be worth the walk (a grazer's, a seed-eater's, a great beast's), the leafy bushes (a
+ * browser's, a great beast's), the kills (a hunter's, a carrion-eater's), and what a hunter could spring on (`prey`).
+ * None for a swimmer: its food is the water's, all about it. Pure.
+ */
+export function heldFood(m: MeadowState): { x: number; z: number; prey: boolean; d: number }[] {
+  const held = meadowHeld(m);
+  if (!held) return [];
+  const { b, k } = held,
+    out: { x: number; z: number; prey: boolean; d: number }[] = [],
+    add = (x: number, z: number, prey = false) =>
+      out.push({ x, z, prey, d: Math.hypot(x - b.x, z - b.z) });
+  const feed = k.feed;
+  if (feed === "graze" || feed === "peck" || feed === "great") {
+    const cols = Math.round(MEADOW_W / 5),
+      cells: { x: number; z: number; v: number }[] = [];
+    for (let i = 0; i < m.grass.length; i++) {
+      const g = m.grass[i]!;
+      if (g < 0.3) continue;
+      const x = -MEADOW_W / 2 + ((i % cols) + 0.5) * 5,
+        z = -MEADOW_H / 2 + (Math.floor(i / cols) + 0.5) * 5,
+        d = Math.hypot(x - b.x, z - b.z);
+      cells.push({ x, z, v: g * 30 - d });
+    }
+    for (const c of cells.sort((a, c) => c.v - a.v).slice(0, 6)) add(c.x, c.z);
+  }
+  if (feed === "browse" || feed === "great")
+    for (const sh of m.shrubs) if (sh.leaf > 0.15) add(sh.x, sh.z);
+  if (feed === "hunt" || feed === "small" || feed === "scavenge")
+    for (const c of m.carcasses) if (c.meat > 0.02) add(c.x, c.z);
+  if (feed === "hunt" || feed === "small")
+    for (const o of m.beasts)
+      if (o !== b && o.doing !== "coming" && prey(k, m.kinds[o.kind]!)) add(o.x, o.z, true);
+  return out.sort((a, c) => a.d - c.d);
+}
+
+/**
+ * One grown of a kind walking in from beyond the meadow's edge nearest (x, z): the meadow is a window on a wider land,
+ * where its kind lives on. For a held beast whose kind has none grown left in the window (Live a Line: a line of few, its
+ * kin dead of age, could never court again). Returns the one come.
+ */
+export function kinWalkIn(s: MeadowState, kind: number, x: number, z: number): Beast {
+  const hw = MEADOW_W / 2 + 1.5,
+    hh = MEADOW_H / 2 + 1.5,
+    toSide = hw - Math.abs(x) < hh - Math.abs(z),
+    b = born(
+      s,
+      kind,
+      null,
+      toSide ? Math.sign(x || 1) * hw : Math.max(-hw, Math.min(hw, x)),
+      toSide ? Math.max(-hh, Math.min(hh, z)) : Math.sign(z || 1) * hh,
+      true,
+    );
+  s.beasts.push(b);
+  return b;
 }
 
 /** The god's hand taken into a beast of the meadow (Phase 61; null: none such to be had): it and its line followed. */

@@ -90,7 +90,15 @@ export type Cell = {
 };
 
 /** A speck of food; `worth` where it is less than a whole one's (a crumb a held cell's supply wells up: view/drop-held.ts). */
-export type Mote = { x: number; y: number; vx: number; vy: number; worth?: number };
+export type Mote = {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  worth?: number;
+  /** Drawn only (a held cell's view, view/drop-held.ts aboutHeld): an eater that senses it reaches it before the cell held. */
+  taken?: boolean;
+};
 
 export type DropState = {
   readonly kinds: readonly DropKind[];
@@ -660,6 +668,8 @@ export type RoundDrop = {
   readonly nuclei: readonly CellPart[];
   /** What floats in the water. */
   readonly motes: readonly CellPart[];
+  /** Of what floats, what an eater that senses it will reach before the cell held (drawn dim: a held cell's view only). */
+  readonly taken: readonly CellPart[];
   /** A ring about each cell followed, the one tapped the brightest. */
   readonly marks: readonly CellPart[];
   /** The mineral grain on the floor the rock-eaters live on (none where the drop has none). */
@@ -687,6 +697,7 @@ export function roundDrop(s: DropState, chosen: number | null = null): RoundDrop
   const kinds: CellPart[][] = s.kinds.map(() => []),
     nuclei: CellPart[] = [],
     motes: CellPart[] = [],
+    taken: CellPart[] = [],
     marks: CellPart[] = [],
     grain: CellPart[] = [],
     t = s.t;
@@ -716,7 +727,9 @@ export function roundDrop(s: DropState, chosen: number | null = null): RoundDrop
   for (const m of s.motes) {
     // (Before or behind as it lies, smoothly: a mote drifting does not leap to and fro.)
     const z = Math.sin(m.x * 0.37 + m.y * 0.11) * Math.cos(m.y * 0.29) * DEPTH * 0.45;
-    motes.push(part((m.x - FIELD_W / 2) * K, (FIELD_H / 2 - m.y) * K, z, 0.05, 0.05, 0.05));
+    (m.taken ? taken : motes).push(
+      part((m.x - FIELD_W / 2) * K, (FIELD_H / 2 - m.y) * K, z, 0.05, 0.05, 0.05),
+    );
   }
   for (const c of s.cells) {
     const at = roundOf(c),
@@ -821,5 +834,5 @@ export function roundDrop(s: DropState, chosen: number | null = null): RoundDrop
       marks.push(part(at.x, at.y, at.z, r, r, r));
     }
   }
-  return { kinds, nuclei, motes, marks, grain };
+  return { kinds, nuclei, motes, taken, marks, grain };
 }

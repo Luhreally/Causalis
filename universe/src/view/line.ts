@@ -731,7 +731,9 @@ export type LessonId =
   | "ask"
   | "ride"
   | "land"
-  | "settle";
+  | "settle"
+  | "village"
+  | "realm";
 
 /** The stage a lesson is of: the guide shows the next of the stage the line is in. */
 export type LessonStage = "cell" | "body" | "band" | "stars";
@@ -853,8 +855,24 @@ export const LESSONS: readonly {
     stage: "band",
     title: "Teach your land to sow",
     words:
-      "The bar at the top lists what a band that settles has done: a kill brought home, a child born, the seed come up. Once all are ticked, press 🌱 Sow: your land sows, and its first village comes in its turn.",
+      "The bar at the top lists what a band that settles has done: a kill brought home, a child born, the seed come up. Once all are ticked, press 🌱 Sow: your land sows.",
     show: ".line-act-3",
+  },
+  {
+    id: "village",
+    stage: "band",
+    title: "Settle your band",
+    words:
+      "Walk your band to its grain and camp there. 🏠 Raise three homes by it, a day's work each, and 🌾 Reap the grain once it ripens. Then 🏘️ Settle: the years go on to meet your band, and its land's first village is founded.",
+    show: ".line-act-1",
+  },
+  {
+    id: "realm",
+    stage: "band",
+    title: "Lead its rise",
+    words:
+      "Its village founded: bring home kills, keep it growing, and 🏛️ raise its leaders' hall. Then 👑 Rise: the years go on to meet it, until a realm holds its land, and its years are yours to rule.",
+    show: ".line-act-1",
   },
   {
     id: "story",
@@ -921,6 +939,11 @@ export type CellNow = {
   readonly rungs: readonly LineRung[];
   readonly basking: boolean;
   readonly light: number;
+  /**
+   * A goal of the step that is a place to go, not yet met (the lit water above, from a vent below), and how far that way
+   * it is (µm across the screen and down it; null: none open, or already there).
+   */
+  readonly toward?: { readonly words: string; readonly dx: number; readonly dy: number } | null;
 };
 
 const side = (dx: number, dy: number) =>
@@ -941,6 +964,9 @@ export function whatNow(n: CellNow): string {
   const w = worth(n.t.size);
   if (n.energy >= 2 * w) return "You are full: press Divide.";
   if (!n.moved) return "Drag on the left half of the screen to swim (or W A S D).";
+  // (A place the step asks for, when the cell is not starving: the arrow at the drop's edge points the way.)
+  if (n.toward && n.energy >= 0.6 * w)
+    return `${n.toward.words}: ${Math.round(Math.hypot(n.toward.dx, n.toward.dy))} µm ${side(n.toward.dx, n.toward.dy)}, where the arrow points. It counts toward your next step${n.food ? ", and there is food on the way" : ""}.`;
   if (n.t.light && !n.basking && n.light > 0.3)
     return "You can live by light here: press Bask and hold still near the surface.";
   const g = n.gates;

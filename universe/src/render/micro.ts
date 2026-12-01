@@ -23,6 +23,8 @@ export class MicroScene {
   private readonly kinds: { batch: InstancedBatch; color: Rgb }[] = [];
   private readonly motes: InstancedBatch;
   private readonly marks: InstancedBatch;
+  /** Specks an eater will reach before the cell held: drawn dim, so the eye sees which are its to take. */
+  private readonly taken: InstancedBatch;
   /** The mineral grain the rock-eaters live on (B2), and its colour. */
   private readonly grain: InstancedBatch;
   private grainColor: Rgb = [0.42, 0.36, 0.3];
@@ -54,6 +56,14 @@ export class MicroScene {
       MOST,
       this.root,
       flatMaterial([0.78, 0.9, 0.92], 0.5),
+    );
+    this.taken = new InstancedBatch(
+      stage,
+      ball,
+      [0.36, 0.42, 0.46],
+      MOST,
+      this.root,
+      flatMaterial([0.36, 0.42, 0.46], 0.22),
     );
     this.marks = new InstancedBatch(
       stage,
@@ -104,6 +114,7 @@ export class MicroScene {
     place(this.bits, d.bits.slice(0, MOST));
     for (const k of this.kinds) place(k.batch, []);
     place(this.motes, []);
+    place(this.taken, []);
     place(this.marks, []);
     place(this.grain, []);
     this.water.enabled = false;
@@ -143,6 +154,7 @@ export class MicroScene {
     for (let i = d.kinds.length; i < this.kinds.length; i++) place(this.kinds[i]!.batch, []);
     place(this.nuclei, d.nuclei.slice(0, MOST));
     place(this.motes, d.motes.slice(0, MOST));
+    place(this.taken, (d.taken ?? []).slice(0, MOST));
     place(this.marks, d.marks.slice(0, 64));
     this.water.enabled = true;
   }

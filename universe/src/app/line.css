@@ -454,6 +454,10 @@ body.lining > *:not(#app) {
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #c9f4ff, #3a87d8);
 }
+/* Dragged far past the rim: it runs (and spends its food three times as fast). */
+.line-knob.run {
+  background: radial-gradient(circle at 35% 30%, #ffe2b8, #e07a2c);
+}
 
 /* —— What opens over the drop, under the top's column —— */
 .line-layer {
@@ -495,6 +499,33 @@ body.lining > *:not(#app) {
 .line-card p,
 .line-para {
   margin: 0 0 8px;
+}
+/* An age passing (2026-11-30): its figures, and its chronicle's newest headlines, kept to a few lines each. */
+.line-age-figures {
+  font-size: 13px;
+  color: #ffe9a8;
+}
+.line-age-map {
+  display: block;
+  width: 100%;
+  height: 120px;
+  margin: 0 0 8px;
+  border-radius: 8px;
+  background: rgba(6, 14, 34, 0.7);
+}
+.line-age-told {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: 12px;
+  color: #c9dbff;
+}
+.line-age-told li {
+  margin: 0 0 4px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 .line-para.small,
 .line-card-small {
@@ -826,4 +857,170 @@ body.line-far .line-hud::before {
   fill: none;
   stroke: #ffd36a;
   stroke-width: 1.5;
+}
+
+/* —— The goal bar's row: the bar, and on a phone its fold —— */
+.line-clock-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.line-hud .line-clock-row .line-clock {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.line-clock-told {
+  display: none;
+}
+.line-hud .line-fold {
+  display: none;
+}
+
+/* —— A goal that is a place to go: an arrow at the drop's edge, toward it —— */
+.line-toward {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--line-top, 160px) + 10px);
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border: 1px solid #9ee7ff;
+  border-radius: 999px;
+  background: rgba(8, 18, 44, 0.72);
+  color: #e8f7ff;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+  animation: line-toward 1.4s ease-in-out infinite;
+}
+.line-toward.down {
+  top: auto;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+}
+.line-toward.left,
+.line-toward.right {
+  top: 50%;
+  max-width: 46%;
+  white-space: normal;
+  animation-name: line-toward-side;
+}
+.line-toward.left {
+  left: 10px;
+  transform: translateY(-50%);
+}
+.line-toward.right {
+  left: auto;
+  right: 10px;
+  transform: translateY(-50%);
+  text-align: right;
+}
+@keyframes line-toward-side {
+  50% {
+    transform: translateY(calc(-50% - 3px));
+  }
+}
+.modal .line-toward {
+  display: none;
+}
+@keyframes line-toward {
+  50% {
+    transform: translate(-50%, -4px);
+  }
+}
+.line-toward.down {
+  animation-name: line-toward-down;
+}
+@keyframes line-toward-down {
+  50% {
+    transform: translate(-50%, 4px);
+  }
+}
+
+/* —— A phone: the cell plays in most of the screen. The name on one line; the goal checklist and the told line folded
+   into the bar's one line (▾ opens them); the strip low; the four acts in one row. —— */
+@media (max-width: 599px) {
+  /* (Never clipped: the name, the goal's line and what was told wrap to a second line, a size smaller.) */
+  .line-hud .line-name {
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  .line-guide-word {
+    display: none;
+  }
+  .line-hud .line-bar-keys button {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .line-hud .line-fold {
+    display: block;
+    flex: 0 0 44px;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 18px;
+    pointer-events: auto;
+  }
+  /* (What was told takes the goal's place only while it is told: hidden else, as everywhere.) */
+  .line-clock-words,
+  .line-top:not(.open) .line-clock.telling .line-clock-told {
+    min-height: 42px;
+    padding: 5px 10px;
+    display: flex;
+    align-items: center;
+    line-height: 1.25;
+  }
+  .line-top:not(.open) .line-chips,
+  .line-top:not(.open) .line-told {
+    display: none;
+  }
+  .line-top:not(.open) .line-clock.telling .line-clock-words {
+    display: none;
+  }
+  .line-top:not(.open) .line-clock.telling .line-clock-told {
+    position: relative;
+    display: flex;
+    font-size: 12px;
+    color: #ffe9a0;
+    text-shadow: 0 1px 2px #000;
+  }
+  .line-top:not(.open) .line-clock.telling .line-clock-told.bad {
+    color: #ffd2a8;
+  }
+  .line-strip {
+    padding: 0 0 0 10px;
+  }
+  .line-strip-words {
+    font-size: 12px;
+  }
+  .line-acts {
+    grid-template-columns: repeat(4, 56px);
+    gap: 8px;
+  }
+  .line-hud .line-act {
+    width: 56px;
+    height: 56px;
+  }
+  .line-act-icon {
+    font-size: 19px;
+  }
+  .line-act-label {
+    font-size: 10px;
+  }
+  .line-hud .line-now {
+    padding-left: 10px;
+    padding-right: 10px;
+    font-size: 14px;
+  }
+  .line-now-said {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 78px);
+    max-width: calc(100% - 24px);
+  }
+  .line-stick-hint {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 80px);
+  }
 }

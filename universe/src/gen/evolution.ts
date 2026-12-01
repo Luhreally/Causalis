@@ -139,6 +139,11 @@ const WAYS: Readonly<Record<Way, WayOf>> = {
   "land crawler": { sea: false, size: [0.005, 2], diet: "leaves", level: 2 },
 };
 
+/** What a way of life eats: a lineage that takes up a way comes to eat its food (as the tree's own lines do). */
+export function wayDiet(way: Way): Eats {
+  return WAYS[way].diet;
+}
+
 /** Whether a way of life is lived in the water. */
 export function inWater(way: string): boolean {
   return way in WAYS ? WAYS[way as Way].sea : false;

@@ -69,6 +69,14 @@ export class LineGuide {
     return this.kept.hidden;
   }
 
+  /** Whether a stage is entered for the first time (then remembered): its welcome shown once, the guide hidden or not. */
+  once(id: string): boolean {
+    if (this.kept.seen.includes(id)) return false;
+    this.kept.seen.push(id);
+    this.keep();
+    return true;
+  }
+
   /** Whether a new thing (`id`) is met for the first time (then remembered as met): its guide line said once. */
   first(id: string): boolean {
     if (this.kept.hidden || this.kept.seen.includes(id)) return false;
@@ -112,7 +120,16 @@ export class LineGuide {
   draw(): void {
     const n = this.kept.done.length,
       all = LESSONS.length;
-    this.button.textContent = n >= all ? "📘 Guide ✓" : `📘 Guide ${n}/${all}`;
+    // (Its word in a span of its own: a phone shows the book and the count alone, for the name's room.)
+    this.button.replaceChildren(
+      "📘 ",
+      el("span", "line-guide-word", "Guide "),
+      n >= all ? "✓" : `${n}/${all}`,
+    );
+    this.button.setAttribute(
+      "aria-label",
+      n >= all ? "The guide: all done" : `The guide: ${n} of ${all} done`,
+    );
     this.button.setAttribute("aria-label", `The guide: ${n} of ${all} done`);
     const next = this.next;
     if (this.kept.hidden || (!next && !this.ticked)) {

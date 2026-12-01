@@ -153,6 +153,9 @@ export function grassDrawn(g: number): number {
 }
 /** How often the grass and woods are drawn again (ms): they change slowly. */
 const GROWTH_EVERY = 250;
+/** A beast between the eye and the one walked in: how clear it is drawn as it clears (its opacity at each step), and over how long it clears (s). */
+const GHOSTS = [0.7, 0.45, 0.25] as const;
+const FADE = 0.25;
 
 /** The pool's water. */
 const POOL: Rgb = [0.22, 0.46, 0.66];
@@ -248,9 +251,17 @@ export function groundOfLook(kind: string): { dirt: Rgb; grass: Rgb } {
 }
 
 /** A lineage of the meadow as drawn: its body, its three tones' batches and their instances. */
+type Tone = { batch: InstancedBatch; data: Float32Array; n: number };
 type Drawn = {
   readonly body: Built;
-  readonly tones: { batch: InstancedBatch; data: Float32Array; n: number }[];
+  readonly tones: Tone[];
+  /**
+   * The same tones see-through, at each of GHOSTS's clearness (made the first time one of the lineage is): a beast between
+   * the eye and the one walked in, drawn through, never gone.
+   */
+  ghosts: Tone[][] | null;
+  /** Its colours, for its see-through tones. */
+  readonly colors: readonly Rgb[];
   /** Each tone and shape's place among its batches (tone × SHAPES + shape; -1: none). */
   readonly at: Int8Array;
 };
@@ -281,6 +292,15 @@ export class MeadowScene {
   private readonly inverse = new pc.Mat4();
   private readonly eyeAt = new pc.Vec3();
   private hidden = 0;
+  /**
+   * How see-through each beast is drawn (0: solid … 1: as clear as it goes), eased toward where it stands: one comes
+   * between the eye and the one walked in, it clears over a quarter second, and comes back as smoothly (asked 2026-11-29:
+   * "when i get close to creature they like disappear then reappear"; the owner's rule: smooth, nothing pops).
+   */
+  private readonly clear = new Map<number, number>();
+  private clearAt = 0;
+  /** This frame: the beasts of the meadow, and those drawn (solid or seen through), for the look tools. */
+  shown = { beasts: 0, drawn: 0, through: 0 };
 
   constructor(stage: Stage) {
     this.stage = stage;
@@ -323,6 +343,31 @@ export class MeadowScene {
     this.root.enabled = on;
   }
 
+  /** A lineage's see-through tones, made the first time one of it is seen through (as many as its solid ones). */
+  private ghostsOf(d: Drawn): Tone[][] {
+    if (d.ghosts) return d.ghosts;
+    d.ghosts = GHOSTS.map((opacity) =>
+      d.tones.map((t, i) => {
+        // (Each solid tone's colour: its place among the tones is tone × shape, as at[] says.)
+        const at = d.at.indexOf(i),
+          color = d.colors[Math.floor(at / SHAPES)] ?? d.colors[0]!;
+        return {
+          batch: new InstancedBatch(
+            this.stage,
+            beastMeshes(this.stage, this.box)[at % SHAPES]!,
+            color,
+            t.batch.capacity,
+            this.root,
+            flatMaterial(color, opacity),
+          ),
+          data: new Float32Array(t.data.length),
+          n: 0,
+        };
+      }),
+    );
+    return d.ghosts;
+  }
+
   /** Built at `detail` (0 … 3). */
   setDetail(detail: number): void {
     this.detail = detail;
@@ -330,7 +375,9 @@ export class MeadowScene {
 
   /** A new meadow: its lineages drawn afresh. */
   reset(): void {
-    for (const d of this.drawn.values()) for (const t of d.tones) t.batch.destroy();
+    for (const d of this.drawn.values())
+      for (const t of [...d.tones, ...(d.ghosts ?? []).flat()]) t.batch.destroy();
+    this.clear.clear();
     this.drawn.clear();
     this.look = "";
     this.grownAt = 0;
@@ -350,7 +397,7 @@ export class MeadowScene {
       const refs = new Set(s.kinds.map((k) => k.ref));
       for (const [ref, d] of this.drawn)
         if (!refs.has(ref)) {
-          for (const t of d.tones) t.batch.destroy();
+          for (const t of [...d.tones, ...(d.ghosts ?? []).flat()]) t.batch.destroy();
           this.drawn.delete(ref);
         }
     }
@@ -383,9 +430,21 @@ export class MeadowScene {
           });
         }
       });
-      this.drawn.set(k.ref, { body, tones, at });
+      this.drawn.set(k.ref, {
+        body,
+        tones,
+        at,
+        ghosts: null,
+        colors: [coat.coat, coat.dark, coat.horn],
+      });
     }
-    for (const d of this.drawn.values()) for (const t of d.tones) t.n = 0;
+    for (const d of this.drawn.values()) {
+      for (const t of d.tones) t.n = 0;
+      for (const g of d.ghosts ?? []) for (const t of g) t.n = 0;
+    }
+    const dt = Math.min(0.1, Math.max(0, (now - (this.clearAt || now)) / 1000));
+    this.clearAt = now;
+    this.shown = { beasts: s.beasts.length, drawn: 0, through: 0 };
     let lit: { x: number; z: number; r: number } | null = null;
     // (The one walked in always seen: a beast between the eye and it, or about the eye, not drawn —
     // Phase 61.)
@@ -416,16 +475,24 @@ export class MeadowScene {
       const pose = beastPose(s, b),
         grow = grownOf(k, b),
         up = upOf(k, b, pose.gait);
-      if (sight && b !== me && sight(b.x * M, b.z * M, b.heading, up, d.body, grow)) {
-        this.hidden++;
-        continue;
-      }
+      // (Between the eye and the one walked in: cleared, eased toward it, as it is eased back once out of the way.)
+      const block = !!sight && b !== me && sight(b.x * M, b.z * M, b.heading, up, d.body, grow),
+        was = this.clear.get(b.id) ?? 0,
+        clear = block ? Math.min(1, was + dt / FADE) : Math.max(0, was - dt / FADE);
+      if (clear > 0) this.clear.set(b.id, clear);
+      else this.clear.delete(b.id);
+      if (block) this.hidden++;
+      const level =
+          clear <= 0 ? -1 : Math.min(GHOSTS.length - 1, Math.floor(clear * GHOSTS.length)),
+        tones = level < 0 ? d.tones : this.ghostsOf(d)[level]!;
+      this.shown.drawn++;
+      if (level >= 0) this.shown.through++;
       const n = posed(d.body, pose, this.parts),
         c = Math.cos(b.heading),
         sn = Math.sin(b.heading);
       for (let q = 0; q < n; q++) {
         const p = this.parts[q]!,
-          t = d.tones[d.at[p.tone * SHAPES + p.shape]!];
+          t = tones[d.at[p.tone * SHAPES + p.shape]!];
         if (!t || t.n >= t.batch.capacity) continue;
         const o = t.n++ * FLOATS,
           a = t.data;
@@ -441,8 +508,11 @@ export class MeadowScene {
       if (b.id === s.chosen && s.hand?.id !== b.id)
         lit = { x: b.x * M, z: b.z * M, r: (k.length * M) / 2 + 0.08 };
     }
+    if (this.clear.size > s.beasts.length * 2)
+      for (const id of [...this.clear.keys()])
+        if (!s.beasts.some((b) => b.id === id)) this.clear.delete(id);
     for (const d of this.drawn.values())
-      for (const t of d.tones) {
+      for (const t of [...d.tones, ...(d.ghosts ?? []).flat()]) {
         const a = t.data;
         t.batch.set(t.n, (i, out) => {
           const o = i * FLOATS;

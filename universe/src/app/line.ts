@@ -12,11 +12,11 @@
 import "./line.css";
 import type { GenesisPlan, HostClient, PageModel } from "../bridge/index.ts";
 import { MicroScene, type OrbitRig, type Stage } from "../render/index.ts";
-import { LineCreature, type LineBody } from "./line-creature.ts";
+import { LineCreature, eatsWords, type LineBody } from "./line-creature.ts";
 import { LineBand } from "./line-band.ts";
 import { STORY, storyPage, type StoryOf } from "./line-story.ts";
-import type { LineRises, LineStars, LineStory } from "../host/line-story.ts";
-import type { CampNear } from "../bridge/index.ts";
+import type { LineLands, LineRises, LineStars, LineStory } from "../host/line-story.ts";
+import type { CampNear, WorldStage } from "../bridge/index.ts";
 import { DepthLayer, type Beyond } from "../render/line-depth.ts";
 import { CellJuice } from "../render/line-juice.ts";
 import { LineSound } from "./line-sound.ts";
@@ -49,6 +49,7 @@ import {
   clearAbout,
   divideHeld,
   foodOf,
+  freeFoodOf,
   heldCell,
   holdDrop,
   preyOf,
@@ -58,9 +59,12 @@ import {
   threatOf,
   type DropHand,
 } from "../view/drop-held.ts";
+import { takeable } from "../view/band-led.ts";
 import {
   allMet,
   bandGoals,
+  settleGoals,
+  riseGoals,
   bodyChapters,
   bodyDare,
   bodyGoals,
@@ -289,6 +293,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     /** The band's size when last drawn, its news last told, whether its land has been taught to sow. */
     bandSeen = 0,
     taught = false,
+    /** Its land's first village, founded once the band settled by its grain ("": not yet). */
+    settled = "",
+    /** The realm that came to hold its land once its people rose ("": not yet); the band's born when its village came. */
+    risen = "",
+    bornAtVillage = 0,
     /** What came of the band's land in the world, as last asked (S7). */
     storyWorld: LineStory | null = null,
     /** The realm holding the band's land at the stars, as last asked (S8). */
@@ -314,6 +323,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     bodyChased = false,
     /** Seconds the body has lived this generation without a hunter about it (one is sent where its goal is to escape). */
     calmFor = 0;
+  /** A meal's seconds of eating (view/meadow.ts EATS: what one press of eat eats). */
+  const MEAL_S = 4;
+  /** How each body's life under the hand ended, and when on the mode's clock (for the play tools). */
+  const bodyDeaths: string[] = [];
   const noises = new LineSound(d.sound);
   /** How everything stood as the mode was entered, to be put back as it was on waking. */
   let was: {
@@ -433,7 +446,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (c && hap.id === "swarm") driftIn("swarm", c, n);
     if (hap.words)
       hud.say(`${hap.words}. Dare: ${dare.words}`, hap.id !== "lean" && hap.id !== "hunter");
-    else if (n > 0) hud.say(`Generation ${n + 1}'s dare: ${dare.words}`);
+    // (Every generation's dare told, the first's too: folded on a phone, its chip alone would say only its count.)
+    else hud.say(`🎲 Generation ${n + 1}'s dare: ${dare.words}`);
   };
   /** Lives come in from the water beyond, some way off, as lives drift in: a hunter that could take it, or small cells. */
   const driftIn = (what: "hunter" | "swarm", c: { x: number; y: number }, n: number) => {
@@ -469,7 +483,18 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     count(g.tally, "eat", ate);
     count(gen?.tally, "eat", ate);
     if (drop.habitat !== "soil" && c.y < FIELD_H / 3) count(g.tally, "lit", ate);
-    if (drop.habitat !== "soil" && c.y < FIELD_H / 4) g.tally.rise = 1;
+    if (drop.habitat !== "soil" && c.y < FIELD_H / 4 && !g.tally.rise) {
+      g.tally.rise = 1;
+      // (Come up into the lit water as the step asked: what drifts down from the light there is a meal's worth, as a dare
+      // met is, so the climb pays for itself and never fights eating.)
+      if (g.goals.some((x) => x.id === "rise")) {
+        const cell = heldCell(drop, hand);
+        if (cell) cell.energy += 0.35 * worth(traits.size);
+        noises.play("grow");
+        hud.pop();
+        hud.say("🌤️ Into the lit water: what drifts down from the light here is a meal's worth");
+      }
+    }
     if (hand.dart > 0 && gen && gen.dare.id === "clean" && !gen.met && !gen.missed) {
       gen.missed = true;
       hud.say("Dare missed: you darted. A new one comes with your next generation", false);
@@ -1074,6 +1099,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     bandLand = land;
     leading = true;
     taught = false;
+    settled = "";
+    risen = "";
     bandSeen = band.band!.people.length;
     // (Its way on: what a band that settles has done, before its land may be taught to sow.)
     if (saga)
@@ -1122,7 +1149,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         const r = band.act(press),
           g = saga?.goal?.stage === "band" ? saga.goal : null,
           left = g ? g.goals.filter((x) => x.id !== "sprout" && !met(x, g.tally)) : [];
-        if (r === "sow" && left.length)
+        if (r === "settle") void settle();
+        else if (r === "rise" && left.length)
+          hud.say(`Before its leaders rule: ${andWords(left.map((x) => bare(x.words)))}`, false);
+        else if (r === "rise") void rise();
+        else if (r === "sow" && left.length)
           hud.say(`Before your land can sow: ${andWords(left.map((x) => bare(x.words)))}`, false);
         else if (r === "sow") sowCard();
         else {
@@ -1177,32 +1208,59 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       };
     // (Its goals: a kill brought home is counted as it is told; a child, the seed and its coming up are read off the band.)
     const g = saga?.goal?.stage === "band" ? saga.goal : null;
-    if (g) {
+    if (g && g.step === 0) {
       g.tally.born = l.born;
       g.tally.seed = l.seed.length ? 1 : 0;
       g.tally.sprout = l.sprouted ? 1 : 0;
+    } else if (g && g.step === 2) {
+      // (Rising: kills counted as told; children born since its village; its hall.)
+      g.tally.grew = l.born - bornAtVillage;
+      g.tally.hall = l.hallBuilt() >= 1 ? 1 : 0;
+    } else if (g) {
+      // (Settling: camped by its grain once, its homes raised, its harvest reaped.)
+      g.tally.camp = Math.max(g.tally.camp ?? 0, l.settledAt(b) ? 1 : 0);
+      g.tally.homes = l.homesDone().done;
+      g.tally.reap = l.field?.reaped ? 1 : 0;
     }
-    const ready = !g || allMet(g.goals, g.tally);
+    const ready = !g || allMet(g.goals, g.tally),
+      settling = (!!g && g.step === 1 && !settled) || (!!g && g.step === 2 && !risen);
     hud.head(
       `The ${band.info.people} · your band`,
       band.info.land,
-      taught ? 1 : g ? goalsThrough(g.goals, g.tally) * 0.95 : 0,
-      taught
-        ? storyWorld?.village
-          ? `Its first village has come: ${storyWorld.village.name}. 📜 See your line's story`
-          : "Your land sows: its first village comes in its turn"
-        : g && !ready
-          ? goalLine("Sowing", g)
-          : l.sprouted
-            ? "✨ Earned: 🌱 Sow, and teach your land to sow"
-            : "Your band forages on",
+      settling
+        ? goalsThrough(g.goals, g.tally) * 0.95
+        : taught
+          ? 1
+          : g
+            ? goalsThrough(g.goals, g.tally) * 0.95
+            : 0,
+      settling
+        ? g.step === 2
+          ? ready
+            ? "✨ Earned: 👑 Rise, and its leaders rule the lands about"
+            : goalLine("Its realm", g)
+          : ready
+            ? "✨ Earned: 🏘️ Settle, and its first village is founded"
+            : goalLine("Their first village", g)
+        : taught
+          ? risen
+            ? `${risen}: 📜 rule its years from your line's story`
+            : settled
+              ? `Its first village: ${settled}. 📜 See your line's story`
+              : "Your land sows: 🏠 settle your band by its grain"
+          : g && !ready
+            ? goalLine("Sowing", g)
+            : l.sprouted
+              ? "✨ Earned: 🌱 Sow, and teach your land to sow"
+              : "Your band forages on",
     );
-    hud.goals(g && !taught ? chipsOf(g.goals, g.tally) : []);
+    hud.goals(g && (!taught || settling) ? chipsOf(g.goals, g.tally) : []);
+    hud.toward(null);
     hud.cell(st.words, st.full);
     // (Sow only once its goals are met: before, it says what is left.)
     const offers = band.offers(),
       left = g ? g.goals.filter((x) => !met(x, g.tally)) : [];
-    if (offers[3] && left.length && offers[3].label === "Sow")
+    if (offers[3] && left.length && (offers[3].label === "Sow" || offers[3].label === "Rise"))
       offers[3] = {
         ...offers[3],
         can: false,
@@ -1239,10 +1297,15 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     const ok = (r as { ok?: boolean }).ok !== false;
     taught = ok;
     if (ok) guide.did("sow");
-    const keys = [
-      key("Stay with the band", () => layer(null), true),
-      key("📜 Your line's story", () => void openStory("story:village")),
-    ];
+    const keys = ok
+      ? [
+          key("🏠 Settle them by their grain", () => startSettling(), true),
+          key("📜 Your line's story", () => void openStory("story:village")),
+        ]
+      : [
+          key("Stay with the band", () => layer(null), true),
+          key("📜 Your line's story", () => void openStory("story:village")),
+        ];
     if (!ok) {
       layer(
         card(
@@ -1268,10 +1331,169 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ["Your line", `the people of ${band?.info?.land ?? "your land"}, who sow`],
         ],
         [
-          `The people of ${band?.info?.land ?? "your land"} sow now. In their own time they settle, and when its turn comes, their first village is founded: wake and watch for it.`,
+          `The people of ${band?.info?.land ?? "your land"} sow now. Settle your band by its grain: walk it there, raise its homes and reap its first harvest. Then the years go on to meet it, and its first village is founded.`,
           "Your world as it was before is kept in your saves.",
         ],
         keys,
+        "help:band",
+      ),
+    );
+  };
+
+  /** Settling (2026-11-30): the band taught to sow is led to its grain, raises its homes and reaps its first harvest. */
+  /** How many years the world is let run, at most, to meet a band settled (one in the worlds measured), or risen (17). */
+  const SETTLE_YEARS = 40,
+    RISE_YEARS = 80;
+  const startSettling = () => {
+    layer(null);
+    if (!band?.led || !saga) return;
+    band.led.settling = true;
+    saga.goal = { stage: "band", step: 1, goals: settleGoals(), tally: {}, gen: null };
+    hud.say("Walk your band to its grain: look at its stalks, then 🚶 Walk on", true);
+  };
+  /**
+   * Settled for good: the years go on to meet the band, a year at a time, until its land's first village is founded (the
+   * world's own rule for where and when, sim/population/systems.ts settleYear; its name in its land's tongue). Nothing of
+   * the world is done by it but the years passing, as ☀️ Wake would pass them.
+   */
+  const settle = async () => {
+    if (!band?.info || !bandLand || running || settled) return;
+    running = true;
+    const args = storyArgs(),
+      progress = card("Years pass…", ["Your people settle by their grain."], [], "help:band"),
+      words = progress.querySelector("p")!;
+    layer(progress);
+    let years = 0,
+      w: LineStory | null = null;
+    try {
+      while (years < SETTLE_YEARS) {
+        await passOne();
+        years++;
+        w = await d.client.query<LineStory | null>({ type: "line.story", args });
+        words.textContent = `The year ${w?.year ?? yearNow()}: ${years} ${years === 1 ? "year" : "years"} passed. Your people settle by their grain.`;
+        if (w?.village) break;
+      }
+    } finally {
+      running = false;
+    }
+    storyWorld = w ?? storyWorld;
+    const v = w?.village;
+    if (!v) {
+      layer(
+        card(
+          "Not founded yet",
+          [
+            `${years} years on, ${band.info.land.replace(/^The /, "the ")} has no village yet: ${w && w.waiting > 1 ? `${w.waiting.toLocaleString("en")} lands that sow wait for their first` : "its people have not built one"}. Settle again to let more years pass.`,
+          ],
+          [key("Stay with the band", () => layer(null), true)],
+          "help:band",
+        ),
+      );
+      return;
+    }
+    settled = v.name;
+    guide.did("village");
+    noises.play("rise");
+    void keepSaga();
+    layer(
+      payoff(
+        `${v.name}: their first village`,
+        null,
+        [
+          ["Founded", `the year ${v.founded}, ${years} ${years === 1 ? "year" : "years"} on`],
+          ["Its people", v.people.toLocaleString("en")],
+          ["Homes your band raised", `${band.led?.homesDone().done ?? 0}`],
+          ["Its land", band.info.land],
+        ],
+        [
+          `Your band settled by its grain, and its people after it: they call their village ${v.name}, in their own tongue.`,
+          "Its market town and its realm come of its land: 📜 your line's story follows them.",
+        ],
+        [
+          key("👑 Lead its rise", () => startRising(), true),
+          key("📜 Your line's story", () => void openStory("story:village")),
+        ],
+        "help:band",
+      ),
+    );
+  };
+  /** Its village founded (2026-11-30): its people rise to rule the lands about, its leaders' hall raised by the band. */
+  const startRising = () => {
+    layer(null);
+    if (!band?.led || !saga) return;
+    band.led.settling = false;
+    band.led.rising = true;
+    bornAtVillage = band.led.born;
+    saga.goal = { stage: "band", step: 2, goals: riseGoals(), tally: {}, gen: null };
+    hud.say("Lead its rise: hunt, keep it growing, and raise its leaders' hall (🏛️ Hall)", true);
+  };
+  /**
+   * Risen: the years go on to meet it, a year at a time, until a realm holds its land (the world's own rule: a market
+   * town's leaders come to rule the lands about, sim/polity/polity.ts; or a realm beside it takes the land in). Its year
+   * is then the player's to rule (story:year). Nothing of the world is done but the years passing.
+   */
+  const rise = async () => {
+    if (!band?.info || !bandLand || running || risen) return;
+    running = true;
+    const args = storyArgs(),
+      progress = card(
+        "Years pass…",
+        ["Its leaders come to rule the lands about."],
+        [],
+        "help:band",
+      ),
+      words = progress.querySelector("p")!;
+    layer(progress);
+    let years = 0,
+      w: LineStory | null = null;
+    try {
+      while (years < RISE_YEARS) {
+        await passOne();
+        years++;
+        w = await d.client.query<LineStory | null>({ type: "line.story", args });
+        words.textContent = `The year ${w?.year ?? yearNow()}: ${years} ${years === 1 ? "year" : "years"} passed. ${w?.town ? `${w.town.name} is its market town; its` : "Its"} leaders come to rule the lands about.`;
+        if (w?.realm) break;
+      }
+    } finally {
+      running = false;
+    }
+    storyWorld = w ?? storyWorld;
+    const realm = w?.realm;
+    if (!realm) {
+      layer(
+        card(
+          "No realm yet",
+          [
+            `${years} years on, no realm holds ${band.info.land.replace(/^The /, "the ")}: ${w?.town ? `its market town, ${w.town.name}, rules no lands about yet` : "it has no market town yet to rule from"}. Rise again to let more years pass.`,
+          ],
+          [key("Stay with the band", () => layer(null), true)],
+          "help:band",
+        ),
+      );
+      return;
+    }
+    risen = realm.name;
+    guide.did("realm");
+    noises.play("rise");
+    void keepSaga();
+    layer(
+      payoff(
+        realm.name.replace(/^./, (c) => c.toUpperCase()),
+        null,
+        [
+          ["Risen", `the year ${realm.founded}, ${years} ${years === 1 ? "year" : "years"} on`],
+          ["Ruled by", realm.ruler],
+          ["Its lands", `${realm.lands}`],
+          ["Its seat", w?.town?.name ?? w?.village?.name ?? band.info.land],
+        ],
+        [
+          `Your band's village grew into a people with a seat of rule: ${realm.name} holds its land.`,
+          "Its years are yours to rule now: give its council's word, a year at a time.",
+        ],
+        [
+          key("👑 Rule its year", () => void openStory("story:year"), true),
+          key("Stay with the band", () => layer(null)),
+        ],
         "help:band",
       ),
     );
@@ -1300,7 +1522,20 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       },
     };
   };
-  const yearNow = () => Math.floor((d.client.status?.t ?? 0) / YEAR);
+  /**
+   * The world's time as last known: the host's status, or where the last year let pass came to, whichever is later. The
+   * status is told only now and then: a year let pass from it again and again asked the same year each time, and nothing
+   * passed (an age of "300 years" was a year, 2026-11-30).
+   */
+  let passedTo = 0;
+  const timeNow = () => Math.max(d.client.status?.t ?? 0, passedTo);
+  /** A year let pass, from where the world stands: its time after. */
+  const passOne = async (): Promise<number> => {
+    const r = await d.client.advance(timeNow() + YEAR);
+    passedTo = Math.max(passedTo, r.t);
+    return r.t;
+  };
+  const yearNow = () => Math.floor(timeNow() / YEAR);
   /** The story opened at a page, what came of the band's land asked of the world first. */
   const openStory = async (at: string = STORY[0]) => {
     guide.did("story");
@@ -1433,7 +1668,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       years = 0;
     try {
       while (years < most && !stopRun && !met) {
-        await d.client.advance((d.client.status?.t ?? 0) + YEAR);
+        await passOne();
         years++;
         const st = await d.client.query<LineStars | null>({ type: "line.stars", args });
         if (!st?.realm) break;
@@ -1637,8 +1872,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
 
   let ruling = false;
-  const ruleKey = (text: string, choice: number | "pass", can: boolean) => {
-    const b = el("button", choice === "pass" ? "line-link line-link-go" : "line-link", text);
+  const ruleKey = (text: string, choice: number | "pass" | "age", can: boolean) => {
+    const b = el(
+      "button",
+      choice === "pass" || choice === "age" ? "line-link line-link-go" : "line-link",
+      text,
+    );
     // (Drawn anew as the page is read again, mid-word too: held only by the guard below, never drawn held.)
     b.disabled = !can;
     b.onclick = async () => {
@@ -1651,7 +1890,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         )
         .forEach((x) => (x.disabled = true));
       try {
-        await (choice === "pass" ? passYear() : decide(choice));
+        await (choice === "pass" ? passYear() : choice === "age" ? passAge() : decide(choice));
       } finally {
         ruling = false;
       }
@@ -1699,12 +1938,182 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     void keepSaga();
     await openStory("story:year");
   };
+  /**
+   * An age let pass on the realm's word (2026-11-30): the years go on, a year at a time, until the world comes into its
+   * next age (its stage chip, host/inspect/stage.ts), or the realm lacks less to sail for the stars, or it has a ship;
+   * at most AGE_YEARS, or until Stop. Nothing of the world is done but the years passing. Its year's word counts as ruled.
+   */
+  const passAge = async () => {
+    const was = storyCouncil;
+    if (!saga || !was || !saga.realm?.said) return;
+    await keepBeforeRule();
+    const args = storyArgs(),
+      stage0 = await d.client.query<WorldStage>({ type: "world.stage" }).catch(() => null),
+      stars0 = await d.client.query<LineStars | null>({ type: "line.stars", args }),
+      wants0 = stars0?.wants.length ?? 99,
+      ships0 = stars0?.ships.length ?? 0;
+    let stop = false,
+      years = 0,
+      stage = stage0,
+      st = stars0;
+    const progress = card(
+        "An age passes…",
+        [`${was.name} lives its years.`],
+        [key("Stop", () => (stop = true), true)],
+        "help:year",
+      ),
+      line = progress.querySelector("p")!,
+      // (What the years hold, as they pass: its people and lands, the world's age, and its chronicle's headlines, the
+      // newest first, so the player watches its story and not a bar. Asked 2026-11-30: an age is a minute and more.)
+      figures = el("p", "line-age-figures", ""),
+      told = el("ul", "line-age-told"),
+      // (Its lands and those about them, each its realm's colour: seen change hands as the years pass.)
+      map = el("canvas", "line-age-map") as HTMLCanvasElement,
+      realmRef = stars0?.realm?.ref ?? storyWorld?.realm?.ref ?? null;
+    map.setAttribute("aria-label", "Your realm's lands and those about them");
+    line.after(figures, map, told);
+    layer(progress);
+    let toldTo = yearNow();
+    const tell = async () => {
+      const [w, list, lands] = await Promise.all([
+        d.client.query<LineStory | null>({ type: "line.story", args }).catch(() => null),
+        realmRef
+          ? d.client
+              .query<{ years: { year: number; headline: string }[] }>({
+                type: "told.list",
+                args: { subject: realmRef, most: 6 },
+              })
+              .catch(() => null)
+          : null,
+        d.client.query<LineLands | null>({ type: "line.lands", args }).catch(() => null),
+      ]);
+      if (lands) drawLands(map, lands);
+      figures.textContent = `${stage?.icon ?? ""} The age of ${stage?.name ?? "its world"} · ${(w?.people ?? 0).toLocaleString("en")} people${w?.realm ? ` · ${w.realm.lands} ${w.realm.lands === 1 ? "land" : "lands"}` : ""}${st?.wants.length ? ` · for the stars it lacks ${st.wants.length}` : ""}`;
+      const fresh = (list?.years ?? []).filter((y) => y.year > toldTo && !/^—/.test(y.headline));
+      if (fresh.length) toldTo = Math.max(...fresh.map((y) => y.year));
+      for (const y of fresh.sort((a, b) => a.year - b.year)) {
+        const li = el("li", "", `${y.year}: ${y.headline}`);
+        told.prepend(li);
+      }
+      while (told.children.length > AGE_TOLD) told.lastElementChild!.remove();
+    };
+    await tell();
+    const t0 = performance.now();
+    while (years < AGE_YEARS && !stop) {
+      await passOne().catch(() => undefined);
+      years++;
+      line.textContent = `The year ${yearNow()}: ${years} ${years === 1 ? "year" : "years"} passed. ${was.name} lives its years.`;
+      // (Read every few years, and the last: its age, and what it lacks for the stars.)
+      if (years % AGE_EVERY && years < AGE_YEARS) continue;
+      [stage, st] = await Promise.all([
+        d.client.query<WorldStage>({ type: "world.stage" }).catch(() => stage),
+        d.client.query<LineStars | null>({ type: "line.stars", args }),
+      ]);
+      if (!st?.realm) break;
+      await tell();
+      if (
+        (stage && stage0 && stage.id !== stage0.id) ||
+        st.wants.length < wants0 ||
+        st.ships.length > ships0
+      )
+        break;
+    }
+    const secs = (performance.now() - t0) / 1000;
+    storyStars = st ?? storyStars;
+    const ruled = (saga.ruled ??= { words: 0, kinds: [], years: 0 }),
+      before = realmMet();
+    ruled.years++;
+    saga.realm = { ...saga.realm!, said: null, last: [] };
+    void keepSaga();
+    await openStory("story:year");
+    const now = storyCouncil,
+      newAge = !!stage && !!stage0 && stage.id !== stage0.id;
+    noises.play(newAge ? "rise" : "pop");
+    layer(
+      payoff(
+        newAge
+          ? `${stage!.icon} The age of ${stage!.name}`
+          : stop
+            ? `Stopped, ${years} years on`
+            : `${years} years on`,
+        null,
+        [
+          ["The year", `${yearNow()}, ${years} ${years === 1 ? "year" : "years"} on`],
+          ["Its people", (now?.tally.people ?? was.tally.people).toLocaleString("en")],
+          ["Its lands", `${now?.tally.lands ?? was.tally.lands}`],
+          [
+            "For the stars it lacks",
+            st?.wants.length ? st.wants.join("; ") : "nothing: its ships may sail",
+          ],
+        ],
+        [
+          newAge
+            ? `Your world came into the age of ${stage!.name} in the year ${yearNow()}.`
+            : st && st.wants.length < wants0
+              ? `${was.name} came nearer the stars: it lacks ${st.wants.length} of ${wants0} things it lacked.`
+              : `${was.name} lived ${years} years.`,
+          ...(!before && realmMet()
+            ? [
+                "Its stars are open to you: its ships sail when it lacks nothing, and you choose where.",
+              ]
+            : []),
+        ],
+        [
+          key("Its council", () => void openStory("story:year"), true),
+          key("🌌 Its stars", () => void openStory("story:stars")),
+        ],
+        "help:year",
+      ),
+    );
+    ageLog.push({ years, secs, age: stage?.name ?? "", wants: st?.wants.length ?? -1 });
+  };
+  /** The lands about the line's drawn small, each its realm's colour (none's: slate), its realm's ringed. */
+  const drawLands = (c: HTMLCanvasElement, l: LineLands) => {
+    const w = c.clientWidth || 300,
+      h = c.clientHeight || 120,
+      k = Math.min(2, window.devicePixelRatio || 1);
+    if (c.width !== Math.round(w * k)) c.width = Math.round(w * k);
+    if (c.height !== Math.round(h * k)) c.height = Math.round(h * k);
+    const g = c.getContext("2d");
+    if (!g) return;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const [lon0, lat0] = l.at,
+      squeeze = Math.cos(lat0),
+      wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)),
+      pts = l.lands.map(([lon, lat, rgb, ours]) => ({
+        x: wrap(lon - lon0) * squeeze,
+        y: -(lat - lat0),
+        rgb,
+        ours,
+      })),
+      span = Math.max(1e-6, ...pts.map((p) => Math.max(Math.abs(p.x) / w, Math.abs(p.y) / h))),
+      s = 0.46 / span,
+      r = Math.max(2, Math.min(9, Math.sqrt((w * h) / Math.max(1, pts.length)) * 0.42));
+    for (const p of pts) {
+      g.beginPath();
+      g.arc(w / 2 + p.x * s, h / 2 + p.y * s, r, 0, Math.PI * 2);
+      g.fillStyle = p.rgb === null ? "#33435e" : `#${p.rgb.toString(16).padStart(6, "0")}`;
+      g.fill();
+      if (p.ours) {
+        g.lineWidth = 1.5;
+        g.strokeStyle = "#fff6d0";
+        g.stroke();
+      }
+    }
+  };
+  /** The years an age may run at most, read every so many years; the ages let pass, for the play tools. */
+  const AGE_YEARS = 300,
+    AGE_EVERY = 5,
+    /** Headlines of its chronicle kept in view as an age passes. */
+    AGE_TOLD = 5,
+    ageLog: { years: number; secs: number; age: string; wants: number }[] = [];
   const passYear = async () => {
     const was = storyCouncil;
     if (!saga || !was) return;
     await keepBeforeRule();
     layer(card("A year passes…", [`${was.name} lives its year.`], [], "help:year"));
-    await d.client.advance((d.client.status?.t ?? 0) + YEAR).catch(() => undefined);
+    await passOne().catch(() => undefined);
     await openStory("story:year");
     const now = storyCouncil;
     if (!now) return;
@@ -1858,7 +2267,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     killsSeen = st.killed;
     callsSeen = st.called;
     for (const t of [g.tally, gen?.tally]) {
-      count(t, "meals", meals);
+      // (A meal: what one press of eat eats, its 4 s at the grass, the leaf, the kill or the water; the hand counts the seconds.)
+      count(t, "meals", meals / MEAL_S);
       count(t, "kill", kills);
       count(t, "call", calls);
     }
@@ -1928,7 +2338,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         el(
           "span",
           "line-daughter-nums",
-          `${massText(b.genome.mass)} · eats ${b.body.eats} · ${b.better === null ? `suits its way ${fitWords(b.fit)}` : fitter ? "fitter than its mother" : b.better < 0 ? "less fit than its mother" : "as fit as its mother"}`,
+          `${massText(b.genome.mass)} · eats ${eatsWords(b.way, b.genome.diet, b.body.eats, b.genome.neck)} · ${b.better === null ? `suits its way ${fitWords(b.fit)}` : fitter ? "fitter than its mother" : b.better < 0 ? "less fit than its mother" : "as fit as its mother"}`,
         ),
         ...b.reasons.slice(0, 4).map((r) => el("span", "line-daughter-why", r)),
       );
@@ -2013,6 +2423,24 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       if (saga.goal?.stage !== "body") saga.goal = bodyGoalState(chapterAt(chaptersNow(), my), sea);
       saga.goal.gen = null;
       bodyGen(sea);
+      // (Its first body, and each that eats anew: what it eats and how, before anything else (asked 2026-11-29: "idk what
+      // to eat").)
+      const diet = beast.diet();
+      if (diet && guide.once(`body-food:${diet.what}`))
+        layer(
+          card(
+            `You are a ${b.name}`,
+            [
+              `You eat ${diet.what}.`,
+              `How: ${diet.how}${diet.key ? ` (${diet.key}, at the right)` : ""}.`,
+              diet.what.startsWith("plankton")
+                ? "The pale specks in the water are it. The bar under your name fills as you are fed: full, find one of your kind and 💞 Court. It swims as you push the stick; drag far past its ring to dash, at three times the food."
+                : "Soft lights mark it about you; where none is in sight, the arrow at the screen's edge points to the nearest, and 💡 What now? says how far. The bar under your name fills as you eat: full, find one of your kind and 💞 Court. It walks as you push the stick; drag far past its ring to run, at three times the food.",
+            ],
+            [key("Go", () => layer(null))],
+            "help:body",
+          ),
+        );
     }
     if (why)
       layer(
@@ -2045,6 +2473,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         digest: saga.digest,
         saga: sagaId,
         gen: 1000 + (saga.bodies?.length ?? 0),
+        // (What its mother did with her life: her young are offered the ways it opens.)
+        deeds: beast?.lineDeeds(),
       },
     });
     offered = list;
@@ -2163,6 +2593,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!saga) return;
     ended = true;
     saga.deaths++;
+    bodyDeaths.push(
+      `${how.how}${how.by ? ` by ${how.by}` : ""} (${saga.body?.name ?? "?"}, ${myWords(my)})`,
+    );
     void keepSaga();
     noises.play("hurt");
     // (Not an end: a moment, and the line goes on in another of its kind about it, or in its kind come anew.)
@@ -2229,11 +2662,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         : 1,
       ch && g
         ? allMet(g.goals, g.tally)
-          ? `✨ ${ch.name}: earned. Choose your young to go on into it`
+          ? `✨ ${ch.name}: earned. Have young (💞 Court) and choose one to go on into it`
           : goalLine(ch.name, g)
         : "Your world's own day",
     );
     hud.goals(g && ch ? chipsOf(g.goals, g.tally, g.gen) : []);
+    hud.toward(bodyToward());
     // (Its meter toward young: full when it may court, as the meadow's own rule has it (fed and grown); it pops then.)
     const offers = beast.offers(),
       court = offers.find((o) => /court/i.test(o.label)),
@@ -2275,6 +2709,69 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     }
     hud.hintWords(moved ? "" : "Drag here to move");
   };
+  /**
+   * Toward its food where none is on the screen: the nearest the lights mark, by the screen's edge it lies past, with how
+   * far (asked 2026-11-29: "idk what to eat"). None while it is fed, eating, or its food is the water about it.
+   */
+  /**
+   * The screen's band the HUD leaves clear (px), from the foot of the top's column (its bar, clock, strip, told line and
+   * lesson) to the top of the acts and What now?: a food light under a panel is not on the screen for the player, and the
+   * arrow points to it. Read again at most twice a second (no layout read a frame).
+   */
+  let clearAt = -1,
+    clearWas = { top: 0, foot: 0 };
+  const clearBand = (): { top: number; foot: number } => {
+    const now = performance.now();
+    if (now - clearAt < 500 && clearWas.foot > 0) return clearWas;
+    clearAt = now;
+    const shown = (s: string) =>
+      [...document.querySelectorAll<HTMLElement>(s)]
+        .filter((e) => e.offsetParent && !e.hidden)
+        .map((e) => e.getBoundingClientRect());
+    clearWas = {
+      top: Math.max(0, ...shown(".line-top > *").map((r) => r.bottom)),
+      foot: Math.min(
+        window.innerHeight,
+        ...shown(".line-acts .line-act, .line-now").map((r) => r.top),
+      ),
+    };
+    return clearWas;
+  };
+  const bodyToward = (): { words: string; dx: number; dy: number } | null => {
+    if (!beast || hud.modal || ended) return null;
+    const st = beast.strip(),
+      w = window.innerWidth,
+      h = window.innerHeight,
+      p = beast.foodPointer(w, h, clearBand());
+    // (Fed enough to court and none of its kind near to hear it: toward the nearest of its kind instead.)
+    const court = beast.offers().find((o) => /Court/.test(o.label));
+    if (st && court && !court.can && /None of its kind/.test(court.words)) {
+      const k = beast.kinPointer(w, h, clearBand());
+      if (k && !k.on)
+        return { words: `Kin ${Math.round(k.d)} m`, dx: k.sx - w / 2, dy: k.sy - h / 2 };
+      if (k) return null;
+    }
+    // (None where it stands on food already: its eat key lit.)
+    const here = beast.offers().find((o) => /Eat|Graze|Browse|Peck|Feed/.test(o.label))?.can;
+    if (!st || !p || p.on || here || st.fed >= 0.9 || /grazing|browsing|eating/.test(st.words))
+      return null;
+    return {
+      words: `${p.prey ? "Prey" : "Food"} ${Math.round(p.d)} m`,
+      dx: p.sx - w / 2,
+      dy: p.sy - h / 2,
+    };
+  };
+  /** Where its nearest food is from it, in words: how far, and on the screen or where the arrow points. */
+  const foodWords = (): string => {
+    const diet = beast?.diet(),
+      p = beast?.foodPointer(window.innerWidth, window.innerHeight, clearBand());
+    if (!diet) return "";
+    if (diet.what.startsWith("plankton"))
+      return `You eat ${diet.what}: ${diet.how}${diet.key ? ` (${diet.key})` : ""}.`;
+    if (!p)
+      return `You eat ${diet.what}, and none is in sight: go out and look (the meadow is wide).`;
+    return `You eat ${diet.what}. The nearest ${p.prey ? "prey" : "food"} is ${Math.round(p.d)} m away, ${p.on ? "marked by a soft light on the screen" : "where the arrow at the screen's edge points"}: ${diet.how}${diet.key ? ` (${diet.key})` : ""}.${/^(grass|seeds)/.test(diet.what) ? " A kill or a bush's low leaves, lit too, feed you as well: eat at them, and your young may take to them." : ""}`;
+  };
   const bodyNow = (): string => {
     const st = beast?.strip(),
       offers = beast?.offers() ?? [];
@@ -2284,11 +2781,17 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (st.fed < 0.7)
       return eat?.can
         ? `Eat: press ${eat.icon} ${eat.label}. You need to be well fed to have young.`
-        : `${eat?.words ?? "Find food"}. You need to be well fed to have young.`;
-    if (court)
+        : `${foodWords() || eat?.words || "Find food"} You need to be well fed to have young.`;
+    if (court) {
+      const kin = /None of its kind/.test(court.words)
+        ? beast?.kinPointer(window.innerWidth, window.innerHeight, clearBand())
+        : null;
       return court.can
         ? `You are well fed: press ${court.icon} ${court.label} to have young, and choose which one your line goes on in.`
-        : `${court.words}.`;
+        : kin
+          ? `${court.words}. The nearest of your kind is ${Math.round(kin.d)} m away, ${kin.on ? "on the screen" : "where the arrow at the screen's edge points"}: go to it, then 💞 Court.`
+          : `${court.words}.`;
+    }
     return "Keep fed and keep clear of hunters; when you can, have young.";
   };
 
@@ -2523,7 +3026,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           })(),
           fact(
             "Body",
-            `${b.body.legs ? `${b.body.legs} pairs of legs` : "no legs"}, ${b.body.fins ? `${b.body.fins} pairs of fins` : "no fins"}, ${b.body.covering} skin, eats ${b.body.eats}`,
+            `${b.body.legs ? `${b.body.legs} pairs of legs` : "no legs"}, ${b.body.fins ? `${b.body.fins} pairs of fins` : "no fins"}, ${b.body.covering} skin, eats ${eatsWords(b.way, b.genome.diet, b.body.eats, b.genome.neck)}`,
           ),
           ...b.reasons.map((r) => para(r, "line-para small")),
           fact(
@@ -2823,6 +3326,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           : "✨ Your world's first bodies: earned",
     );
     hud.goals(g && st ? chipsOf(g.goals, g.tally, g.gen) : []);
+    hud.toward(choosing ? null : towardNow());
     if (c) {
       const w = worth(traits.size);
       // (The meter: from empty as a daughter newly divided, with its worth, to full at twice it.)
@@ -2880,13 +3384,31 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       energy: c?.energy ?? 0,
       t: traits!,
       choosing: !!choosing,
-      food: c && drop ? foodOf(drop, c) : null,
+      food: c && drop && hand ? freeFoodOf(drop, c, hand.speed) : null,
       threat: c && drop ? threatOf(drop, c) : null,
       gates: gatesNow(),
       my,
       rungs,
       basking: !!hand?.bask,
       light: c && drop ? lightAt(drop, c.y) : 0,
+      toward: towardNow(),
+    };
+  };
+  /**
+   * The step's goal that is a place to go and not yet met, from where the cell is: up into the lit water (its line, a
+   * quarter of the way down the drop for "rise", a third for "lit": cellCount's). Null: none, or already there.
+   */
+  const towardNow = (): { words: string; dx: number; dy: number } | null => {
+    const g = saga?.goal,
+      c = drop && hand ? heldCell(drop, hand) : null;
+    if (!g || g.stage !== "cell" || !c || !drop || drop.habitat === "soil") return null;
+    const open = (id: string) => g.goals.some((x) => x.id === id && !met(x, g.tally));
+    const line = open("rise") ? FIELD_H / 4 : open("lit") ? FIELD_H / 3 : null;
+    if (line === null || c.y < line) return null;
+    return {
+      words: open("rise") ? "Swim up into the lit water" : "Feed up in the lit water",
+      dx: 0,
+      dy: line - 2 - c.y,
     };
   };
 
@@ -3066,11 +3588,27 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       g = goalNow();
     hud.nowWords(
       leading
-        ? (g?.words ?? "Keep your band fed; walk on to fresh ground; sow where the grain comes up.")
+        ? (g?.words ??
+            (taught
+              ? settled
+                ? `Its first village is ${settled}. Open 📜 your line's story (tap your band's name) to follow its land on: its town, its realm, its stars.`
+                : "Your land sows now: walk your band to its grain, 🏠 raise its homes, 🌾 reap its first harvest, then 🏘️ settle."
+              : "Keep your band fed; walk on to fresh ground; sow where the grain comes up."))
         : living
-          ? g && g.id !== "young" && g.id !== "meals"
-            ? `${g.words}${(beast?.strip()?.fed ?? 1) < 0.3 ? " But eat first: you are hungry." : ""}`
-            : bodyNow()
+          ? // (Courting: kept still while the mate comes and they court; not yet fed under the hand: its food first.)
+            beast?.courting === "coming" || beast?.courting === "courting"
+            ? "Keep still: one of your kind is coming to you to court. Once you have courted, you make a nest, and your young come out of it."
+            : (beast?.strip()?.ate ?? 1) < 0.5
+              ? foodWords()
+              : g && g.id !== "young" && g.id !== "meals"
+                ? `${g.words}${(beast?.strip()?.fed ?? 1) < 0.3 ? ` But eat first: you are hungry. ${foodWords()}` : ""}`
+                : g?.id === "meals" &&
+                    !(
+                      beast?.offers().find((o) => /Eat|Graze|Browse|Peck|Feed/.test(o.label))
+                        ?.can ?? false
+                    )
+                  ? `${g.words}. ${foodWords()}`
+                  : bodyNow()
           : urgent || !g
             ? whatNow(n!)
             : g.words,
@@ -3378,6 +3916,52 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         if (c && traits) c.energy = 2.05 * worth(traits.size);
       },
       pick: (i: number) => pick(i),
+      /**
+       * What the cell held sees of its food (a play tool's eyes, tools/line-play.ts): the nearest speck, the drop's specks
+       * and the cells that eat them, and a hunter near.
+       */
+      food: () => {
+        const c = drop && hand ? heldCell(drop, hand) : null;
+        if (!drop || !c) return null;
+        return {
+          near: foodOf(drop, c),
+          free: freeFoodOf(drop, c, hand!.speed),
+          x: c.x,
+          y: c.y,
+          motes: drop.motes.length,
+          eaters: drop.cells.filter((x) => x.way === "eater" && x.id !== c.id).length,
+          threat: threatOf(drop, c),
+          prey: (() => {
+            const p = traits?.nucleus ? preyOf(drop, c) : null;
+            return p ? { dx: gap(c.x, p.x, FIELD_W), dy: gap(c.y, p.y, FIELD_H) } : null;
+          })(),
+          light: lightAt(drop, c.y),
+        };
+      },
+      /** What the beast held sees about it (a play tool's eyes, tools/line-play.ts). */
+      beastEyes: () => beast?.eyes() ?? null,
+      /** Its food as the screen shows it: the nearest marked (where on the screen, whether on it), and the spots marked. */
+      beastFood: () =>
+        beast
+          ? {
+              pointer: beast.foodPointer(window.innerWidth, window.innerHeight, clearBand()),
+              spots: beast.foodSpots().length,
+              diet: beast.diet(),
+            }
+          : null,
+      /** This frame's beasts and those drawn (solid or seen through): none may go missing (the dolly's check). */
+      beastShown: () => (beast ? { ...beast.scene.shown } : null),
+      /** The young borne under the hand in all (the play tool's clock to young). */
+      beastYoung: () => beast?.borne ?? 0,
+      /** Its side meals' nearest (a kill, a bush) and its deeds so far (the play tool's seeking of a way for its young). */
+      beastSide: () =>
+        beast ? { ...beast.sideSpots(), at: beast.sideAt(), deeds: beast.lineDeeds() } : null,
+      /** How each body's life under the hand ended, in order (a play tool's count of its deaths). */
+      deaths: () => [...bodyDeaths],
+      /** Whether a speck lies within `r` µm of a point of the drop. */
+      speckAt: (x: number, y: number, r: number) =>
+        drop?.motes.some((m) => Math.hypot(gap(x, m.x, FIELD_W), gap(y, m.y, FIELD_H)) < r) ??
+        false,
       /** A hunter of the drop set beside the cell held (a look tool's shortcut to danger). */
       threaten: () => {
         const c = drop && hand ? heldCell(drop, hand) : null,
@@ -3395,6 +3979,21 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       nest: () => beast?.nestNow ?? null,
       /** Past the cells: the founders offered, a body founded, young had (a look tool's shortcut past the courting). */
       founders: () => openFounders(),
+      /**
+       * The body lived now remade as one of another way, its food and weight (a play tool's shortcut to a way no line
+       * reaches in an hour's play, a hunter ashore: each way's food shown and eaten checked by playing it).
+       */
+      bodyAs: (way: string, diet: string, mass: number) => {
+        if (!saga?.body || !beast) return false;
+        saga.body = {
+          ...saga.body,
+          name: way,
+          way: way as LineBody["way"],
+          genome: { ...saga.body.genome, diet: diet as LineBody["genome"]["diet"], mass },
+        };
+        startBody();
+        return true;
+      },
       found: (i: number) => found(i),
       young: () => openYoung(),
       goOnIn: (i: number) => goOnIn(i),
@@ -3459,8 +4058,26 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               grain: l.grain,
               look: { ...band!.look },
               quarry: band!.quarry(),
+              // (The beasts the hunters could take, nearest the camp first: a play tool's eyes.)
+              takeable: band!.meadow
+                ? band!.meadow.beasts
+                    .filter((q) => takeable(band!.meadow!, q))
+                    .map((q) => ({ x: q.x, z: q.z, d: Math.hypot(q.x - b.camp.x, q.z - b.camp.z) }))
+                    .sort((a, c) => a.d - c.d)
+                    .slice(0, 6)
+                : [],
               offers: band!.offers(),
               taught,
+              // (Settling: by its grain or not, its homes, days to its harvest, reaped, its village once founded.)
+              settling: l.settling,
+              settledAt: l.settledAt(b),
+              homes: l.homesDone(),
+              ripeIn: l.ripeIn(b),
+              reaped: !!l.field?.reaped,
+              village: settled || null,
+              rising: l.rising,
+              hall: l.hallBuilt(),
+              realm: risen || null,
               stepMs: band!.stepMs,
               land: bandLand,
             }
@@ -3483,6 +4100,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       storyWorld: () => storyWorld,
       storyCouncil: () => storyCouncil,
       storyStars: () => storyStars,
+      ages: () => ageLog.slice(),
     };
   return flow;
 }
@@ -3660,6 +4278,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     [
       "Past its cells, your line lives as a body: grown from its instructions as every body of your world is, and made of what your world's physics allow. A frame of its own pressure, a shell or bones bears only so much weight under its world's pull (far more in the water); breathing through its skin, gills or lungs feeds only so large a body at its world's oxygen.",
       "Steer it with the stick; its buttons are what its way of life can do: eat, bolt, court, call, spring on prey. Each is greyed out until it can, and says why.",
+      "It walks as you push the stick. Drag your thumb far past the stick's ring (or hold Shift with the keys) and it runs: as fast as it can go, at three times the food walking costs. Run to chase or flee, and walk to get about.",
       "Eat until you are well fed, then court one of your kind near you: young are born, and you choose which your line goes on in.",
     ],
   ],
@@ -3676,7 +4295,8 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     [
       "A band of your world's people lives its own day, as every band seen near does: out gathering and hunting by day, home by dusk, asleep by night, its crafts by the fire. You lead it: the stick moves where you look (the ring on the ground).",
       "🏹 Hunt sends the hunters after the beast nearest where you look, if they could take it. 🚶 Walk on packs up the camp and walks the band to the ground you look at. 🌾 Seed sends the gatherers to the grass for its seed instead of the woods.",
-      "A band fed well three days running has a child; one starved three days running loses its weakest. Seed eaten by a fire is dropped there: where a wild grain grows, a camp come back to after some days has it growing thick. That is how sowing came to people. Once your band has seen it, and has brought home a kill and had a child (the bar at the top), 🌱 Sow teaches your land to sow, and its people settle in their own time.",
+      "A band fed well three days running has a child; one starved three days running loses its weakest. Seed eaten by a fire is dropped there: where a wild grain grows, a camp come back to after some days has it growing thick. That is how sowing came to people. Once your band has seen it, and has brought home a kill and had a child (the bar at the top), 🌱 Sow teaches your land to sow.",
+      "Then settle your band: walk it to its grain and camp there, 🏠 Raise three homes by it (each a day's work by daylight), and 🌾 Reap its grain once it ripens, three days after it is sown. 🏘️ Settle then lets the years go on to meet your band, a year at a time, until its land's first village is founded: where and when is the world's own rule, and its people name it in their own tongue.",
     ],
   ],
   "help:story": [

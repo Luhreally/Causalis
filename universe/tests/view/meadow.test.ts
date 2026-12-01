@@ -235,3 +235,46 @@ test("a long watch: the hunters bear young only where game is plenty, the pool k
   );
   assert.ok(mostCats <= 8, `hunters ${mostCats} at most`);
 });
+
+test("the food of the beast held lies where its mouth finds it, nearest first; a swimmer's is the water about it", async () => {
+  const { heldFood, holdMeadow, meadowHeld } = await import("../../src/view/index.ts");
+  const m = newMeadow(PLAN, 2, "food");
+  const of = (niche: string) => {
+    const k = m.kinds.findIndex((x) => x.niche === niche),
+      b = m.beasts.find((x) => x.kind === k && x.doing !== "coming")!;
+    m.hand = null;
+    holdMeadow(m, b.id);
+    return { b, spots: heldFood(m) };
+  };
+  // (A grazer: the grass green enough to be worth the walk, nearest first.)
+  const ox = of("grazer");
+  assert.ok(ox.spots.length > 0, "grass marked for the grazer");
+  assert.ok(ox.spots.every((s) => !s.prey));
+  assert.ok(
+    ox.spots.every((s, i) => i === 0 || s.d >= ox.spots[i - 1]!.d),
+    "nearest first",
+  );
+  const cols = Math.round(140 / 5);
+  for (const s of ox.spots) {
+    const i = Math.floor((s.z + 45) / 5) * cols + Math.floor((s.x + 70) / 5);
+    assert.ok(m.grass[i]! >= 0.3, `the cell marked is green (${m.grass[i]})`);
+  }
+  // (A hunter: what it could spring on, and any kill.)
+  const cat = of("hunter");
+  assert.ok(
+    cat.spots.some((s) => s.prey),
+    `its prey marked for the hunter (${m.beasts.map((x) => `${m.kinds[x.kind]!.name}@${Math.round(Math.hypot(x.x - cat.b.x, x.z - cat.b.z))}`).join(" ")})`,
+  );
+  for (const s of cat.spots.filter((x) => x.prey)) {
+    const q = m.beasts.find((x) => Math.abs(x.x - s.x) < 1e-9 && Math.abs(x.z - s.z) < 1e-9)!;
+    assert.notEqual(
+      m.kinds[q.kind]!.feed,
+      "hunt",
+      "it does not mark its own kind of hunter as prey",
+    );
+  }
+  // (A swimmer: none marked; its food is the water.)
+  const carp = of("swimmer");
+  assert.equal(carp.spots.length, 0);
+  assert.equal(meadowHeld(m)!.k.feed, "swim");
+});
