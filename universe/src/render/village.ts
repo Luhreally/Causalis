@@ -2791,10 +2791,13 @@ export class VillageScene {
     this.carryWater(Infinity);
   }
 
-  /** Once its water is drawn (carried a few milliseconds a frame: update). */
-  waterReady(): Promise<void> {
+  /**
+   * Once its water is drawn (carried a few milliseconds a frame: update), or once it is no longer `wanted`: its water is
+   * carried only by the frames the town is drawn in, and a wait on it after the eye had gone elsewhere never ended.
+   */
+  waterReady(wanted: () => boolean = () => true): Promise<void> {
     return new Promise((done) => {
-      const wait = () => (this.water ? requestAnimationFrame(wait) : done());
+      const wait = () => (this.water && wanted() ? requestAnimationFrame(wait) : done());
       wait();
     });
   }

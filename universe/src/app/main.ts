@@ -1582,6 +1582,7 @@ type Exposed = {
     pushing: number;
     hushedFor: number;
     flying: boolean;
+    enabled: boolean;
   };
   /** A town asked (H1), for the look tools. */
   asks?: { sheetOpen: () => boolean; show: (town: string) => void };
@@ -6713,6 +6714,7 @@ async function runPlanetPage(): Promise<void> {
     // (-1: unheeded until told, as through a zoom under way.)
     hushedFor: Number.isFinite(rig.hushedFor) ? Math.round(rig.hushedFor) : -1,
     flying: rig.flying,
+    enabled: rig.enabled,
   });
   exposed.scale = () => scale;
   /** The scale now (read through a call, so a check after an await is not narrowed by one before it). */
@@ -6996,7 +6998,13 @@ async function runPlanetPage(): Promise<void> {
     // (Its water drawn, and its shaders made, over the frames before it is shown, while it is not: its first frame makes
     // none. Seen already, its water drawn before stands till the new is.)
     if (hidden) {
-      await village.waterReady();
+      // (Only while the town is still the one gone to: its water is carried by the frames the town is drawn in, which stop
+      // when the eye leaves it, and the wait outlived the leaving. Gone to the field of the battle fought before it while
+      // it was still readying (its switcher is pressed through the swap's shade), the town's readying never ended, nor
+      // the zoom that came down into it: the wheel was hushed for good after. Gate 10, drawn in software, 2026-12-01.)
+      await village.waterReady(() => scale === "village" && asked === plansAsked);
+      if (asked !== plansAsked) return lastLoad;
+      if (scale !== "village") return;
       // (Its panel, filled, laid out out of sight a frame of its own: the frame it is shown does not.)
       await new Promise<void>((r) => setTimeout(r, 0));
       layOutUnseen(villagePanel.element);
@@ -7679,6 +7687,8 @@ async function runPlanetPage(): Promise<void> {
     village.mark(null);
     shown = 0;
     await loadPlan(ref);
+    // (Left while it was readying: the town's panel and its eye are not put up over the view gone to.)
+    if (scale !== "village") return;
     // (Its land about it, as its land view draws it, where that view has its land and it on it: render/farland.ts.)
     {
       const on = colonyRef(ref) ? null : region.land.townAt(ref);
