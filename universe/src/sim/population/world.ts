@@ -104,6 +104,7 @@ import { installOrderActs } from "../order/acts.ts";
 import { installReign } from "../order/reign.ts";
 import { installRoles } from "../court/roles.ts";
 import { installGodHand } from "../order/godhand.ts";
+import { installShipwork } from "../order/shipwork.ts";
 import { installHealth, installHealthActs } from "../health/health.ts";
 import { installSummon } from "../space/summon.ts";
 import { installFrontier } from "../frontier/install.ts";
@@ -532,6 +533,8 @@ export function makePopulationWorld(seed: Seed, options: PopulationWorldOptions 
   installGroupHand(world, () => populationContext(world));
   installRoles(world, () => populationContext(world));
   installGodHand(world, () => populationContext(world));
+  // (A ruler's words toward a ship, Live a Line's stars: none runs unless given.)
+  installShipwork(world, () => populationContext(world));
   installHealthActs(world, () => populationContext(world));
   installCreditActs(world, () => populationContext(world));
   installStrifeActs(world, () => populationContext(world));

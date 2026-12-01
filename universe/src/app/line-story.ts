@@ -121,6 +121,8 @@ export function storyPage(
     readonly run: (text: string) => HTMLElement;
     /** Aboard a ship under way (app/line-ride.ts). */
     readonly ride: (text: string, land: string) => HTMLElement;
+    /** Its ruler's word toward a ship given ("reign.ship", 2026-12-01). */
+    readonly verb: (v: LineStars["verbs"][number], can: boolean) => HTMLElement;
   },
 ): LinePage | null {
   const i = STORY.indexOf(ref as (typeof STORY)[number]);
@@ -364,14 +366,30 @@ export function storyPage(
             `${r.name} is ${Math.round((100 * st.path.done) / Math.max(1, st.path.of))}% of its way to a ship (${st.path.done} of ${st.path.of} steps: the crafts a ship comes of, its firsts in orbit, its machines)`,
           ),
         );
-        // (Each lack: what it waits on, and what its ruler may do about it now.)
-        for (const x of st.path.steps)
+        // (Each lack: what it waits on, and what its ruler may do about it now: each word toward a ship with who, what it
+        // costs and what it does, said before it is pressed.)
+        for (const x of st.path.steps) {
           parts.push(
             fact(
               `○ ${x.want.replace(/^./, (c) => c.toUpperCase())}`,
               `Waits on ${x.waits}. ${x.now}.`,
             ),
           );
+          for (const v of st.verbs.filter((y) => y.key === x.key)) {
+            const box = el(
+              "div",
+              v.why ? "line-council line-ship-word cannot" : "line-council line-ship-word",
+            );
+            box.append(
+              el("div", "line-council-what", `${v.icon} ${v.label}`),
+              el("div", "line-council-cost", `Costs: ${v.cost}`),
+              el("div", "line-council-cost", `Does: ${v.effect}`),
+              ...(v.why ? [el("div", "line-council-cost", `Not now: ${v.why}`)] : []),
+              space.verb(v, !v.why),
+            );
+            parts.push(box);
+          }
+        }
       }
       // (First, the stage's own key where there is a ship to wait for: the years let pass in the mode, until the
       // ship asked for sails, or until one under way comes down.)

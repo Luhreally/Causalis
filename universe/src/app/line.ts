@@ -1875,6 +1875,55 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       b.onclick = () => void boardShip(land);
       return b;
     },
+    verb: (v: LineStars["verbs"][number], can: boolean) => {
+      const b = el("button", "line-link", can ? "Do it" : "It cannot be done now");
+      b.disabled = !can;
+      b.onclick = () => void shipWord(v);
+      return b;
+    },
+  };
+  /**
+   * A ruler's word toward a ship (2026-12-01): the world's own "reign.ship", paid for as the page said; then the stars read
+   * again, its way to a ship (and the goal's bar) the further on.
+   */
+  const shipWord = async (v: LineStars["verbs"][number]) => {
+    const st = storyStars;
+    if (ruling || running || !st?.realm || !st.ruler || !saga) return;
+    ruling = true;
+    try {
+      await keepBeforeRule();
+      const before = st.path.done / Math.max(1, st.path.of),
+        r = await d.client
+          .command("reign.ship", { realm: st.realm.ref, ruler: st.ruler, ...v.args })
+          .catch((e: unknown) => ({ ok: false, error: String(e) }));
+      const ok = (r as { ok?: boolean }).ok !== false;
+      if (ok) {
+        noises.play("pop");
+        hud.pop();
+        guide.did("rule");
+        const ruled = (saga.ruled ??= { words: 0, kinds: [], years: 0 });
+        ruled.words++;
+        if (!ruled.kinds.includes("ship")) ruled.kinds.push("ship");
+        saga.realm = {
+          ...saga.realm!,
+          year: yearNow(),
+          said: v.label.replace(/^./, (c) => c.toLowerCase()),
+        };
+        void keepSaga();
+      }
+      await openStory("story:stars");
+      const now = storyStars?.path
+        ? storyStars.path.done / Math.max(1, storyStars.path.of)
+        : before;
+      hud.say(
+        ok
+          ? `Done: ${v.label.replace(/^./, (c) => c.toLowerCase())}. ${now > before ? `Its way to a ship: ${Math.round(100 * before)}% → ${Math.round(100 * now)}%.` : storyStars?.wants.length === 0 ? "It lacks nothing now." : ""}`
+          : `It was turned back: ${(r as { error?: string }).error ?? ""}`,
+        !ok,
+      );
+    } finally {
+      ruling = false;
+    }
   };
   let running = false,
     stopRun = false;

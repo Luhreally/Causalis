@@ -781,9 +781,44 @@ for (const view of [
   };
   let ruled = 0,
     turns = 0,
-    ageWait = 0;
+    ageWait = 0,
+    shipWords = 0;
   /** A year of the realm ruled: its council's word (the first that can be done), then an age let pass on it, timed. */
   const ruleTick = async () => {
+    // (At the stars, first its ruler's words toward a ship, on its stars' page: each that can be given, the topmost first,
+    // a few an age, each read back with what it did to its way.)
+    const at = ((await state()) as unknown as { standing: string | null }).standing;
+    if (at === "stars" && (await toStory("Its stars"))) {
+      await page.waitForTimeout(900);
+      for (let i = 0; i < 4; i++) {
+        const what = await k<string>(
+          `[...document.querySelectorAll(".line-page .line-ship-word:not(.cannot)")].find((b) => !b.querySelector("button")?.disabled)?.querySelector(".line-council-what")?.textContent ?? ""`,
+        );
+        if (!what) {
+          if (i === 0)
+            say(
+              `${secs().toFixed(0)} s: SHIPWORD none can be given: ${await k<string>(`[...document.querySelectorAll(".line-page .line-ship-word")].map((b) => b.textContent).join(" | ").slice(0, 600)`)}`,
+            );
+          break;
+        }
+        await tapText(".line-page .line-ship-word:not(.cannot) button:not([disabled])");
+        for (let j = 0; j < 20; j++) {
+          await page.waitForTimeout(300);
+          if (
+            /Done:|turned back/.test(
+              await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`),
+            )
+          )
+            break;
+        }
+        shipWords++;
+        say(
+          `${secs().toFixed(0)} s: SHIPWORD ${shipWords} ${what}; told: ${await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`)}; way ${((await state()) as unknown as { starsWay: number | null }).starsWay}`,
+        );
+        if (shipWords === 1) await shot(`stars-shipword-${Math.round(secs())}`);
+        await page.waitForTimeout(600);
+      }
+    }
     if (!(await toStory("Its year")))
       say(`${secs().toFixed(0)} s: NOT the year's page reached by taps`);
     await page.waitForTimeout(900);
