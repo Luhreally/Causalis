@@ -130,6 +130,9 @@ test("a led band's neighbours are the other camps of its land and the first of e
   assert.ok(near.length > 0 && near.length <= 4, `${near.length} neighbours`);
   assert.ok(!near.some((n) => n.cell === cell && n.id === own.id), "not its own camp");
   for (const n of near.filter((x) => x.cell === cell))
-    assert.ok(plan.camps.some((c) => c.id === n.id), `camp ${n.id} of its land`);
+    assert.ok(
+      plan.camps.some((c) => c.id === n.id),
+      `camp ${n.id} of its land`,
+    );
   assert.deepEqual(neighboursOf(world, cell, own.id), near, "the same asked again");
 });

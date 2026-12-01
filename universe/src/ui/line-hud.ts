@@ -236,7 +236,8 @@ export class LineHud {
     addEventListener(
       "wheel",
       (e) => {
-        if (this.element.hidden || (e.target as HTMLElement | null)?.closest?.(".line-layer")) return;
+        if (this.element.hidden || (e.target as HTMLElement | null)?.closest?.(".line-layer"))
+          return;
         e.preventDefault();
         this.pinch = Math.max(
           0.55,
@@ -274,7 +275,10 @@ export class LineHud {
         if (!this.fingers.has(e.pointerId)) return;
         this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (this.pinchFrom && this.fingers.size >= 2)
-          this.pinch = Math.max(0.55, Math.min(1.8, (this.pinchFrom.z * this.pinchFrom.d) / spread()));
+          this.pinch = Math.max(
+            0.55,
+            Math.min(1.8, (this.pinchFrom.z * this.pinchFrom.d) / spread()),
+          );
       },
       true,
     );

@@ -301,12 +301,17 @@ export function starsOf(world: World, at: unknown): LineStars | null {
         });
       }
       return out
-        .sort((a, b) => b.holds - a.holds || a.lacks.length - b.lacks.length || (a.ref < b.ref ? -1 : 1))
+        .sort(
+          (a, b) =>
+            b.holds - a.holds || a.lacks.length - b.lacks.length || (a.ref < b.ref ? -1 : 1),
+        )
         .slice(0, 6);
     },
     holderRefOf = (ref: string): string | null => {
       const held = (sites?.all() ?? []).find(([, s]) => s.star === ref)?.[1];
-      return held && held.realm !== realm.ref && politiesOf(world).get(held.realm) ? held.realm : null;
+      return held && held.realm !== realm.ref && politiesOf(world).get(held.realm)
+        ? held.realm
+        : null;
     },
     placeOf = (ref: string): readonly [number, number] => {
       const s = clusterOf(world).find((x) => x.ref === ref);
