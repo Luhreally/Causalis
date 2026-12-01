@@ -1359,6 +1359,8 @@ for (const view of [
     dollied.add(label);
     const zoomNow = async () =>
       (await k<{ zoom?: number }>("globalThis.causalis.lineMode.state()")).zoom ?? 1;
+    // (Stood off first where a look before left the eye as near as it goes: else there is no nearer to draw it.)
+    if ((await zoomNow()) < 0.6) await zoomBy(1);
     const z0 = await zoomNow();
     const frames = page.evaluate(
       `new Promise((res) => { const out = []; const t0 = performance.now(); const tick = () => { const s = globalThis.causalis.lineMode.shown?.(); if (s) out.push(s); if (performance.now() - t0 < 7000) requestAnimationFrame(tick); else res(out); }; requestAnimationFrame(tick); })`,
