@@ -216,6 +216,8 @@ type SagaData = {
     land: { cell: number; id: number; grain: boolean; sows: boolean };
     settled: string;
     risen: string;
+    /** Its realm's ref, the realm followed should it lose the line's land (absent on a line kept before). */
+    ref?: string;
   } | null;
   /** The bands about its band and what it did with them (2026-12-01): a feast or a raid. */
   neighbours?: { people: string; land: string; met: "feast" | "raid" }[];
@@ -955,9 +957,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
 
   // —— Aboard a ship of its realm (its stars played): Phase 73's ride over the voyage rule's crossing (app/line-ride.ts) ————
   /** The land the story is of, as the line's askings take it (none: the cradle's). */
-  const storyArgs = (): Record<string, number> => {
+  const storyArgs = (): Record<string, number | string> => {
     const cell = storyCell ?? saga?.tribe?.cell ?? bandLand?.cell;
-    return cell === undefined ? {} : { cell };
+    // (Its realm's, once risen: followed to its seat should it lose the line's own land, host/line.ts followed.)
+    const realm = risen ? saga?.led?.ref : undefined;
+    return cell === undefined ? {} : realm ? { cell, realm } : { cell };
   };
   let hiddenRoots: { root: { enabled: boolean }; was: boolean }[] = [];
   const ride = new ShipRide({
@@ -1700,7 +1704,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     risen = realm.name;
     guide.did("realm");
     noises.play("rise");
-    if (saga && bandLand) saga.led = { land: { ...bandLand }, settled, risen };
+    if (saga && bandLand) saga.led = { land: { ...bandLand }, settled, risen, ref: realm.ref };
     void keepSaga();
     layer(
       stepPayoff(
@@ -1774,7 +1778,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     guide.did("story");
     const cell = storyCell ?? saga?.tribe?.cell ?? bandLand?.cell;
     // (No band led: the story follows the world's people from their cradle, and says so.)
-    const args = cell === undefined ? {} : { cell };
+    const args = cell === undefined ? {} : { ...storyArgs(), cell };
     [storyWorld, storyStars] = await Promise.all([
       d.client.query<LineStory | null>({ type: "line.story", args }),
       d.client.query<LineStars | null>({ type: "line.stars", args }),
@@ -2173,7 +2177,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     const realm = w?.realm;
     if (realm) {
       risen = realm.name;
-      if (saga.led) saga.led = { ...saga.led, risen };
+      if (saga.led) saga.led = { ...saga.led, risen, ref: realm.ref };
       hud.say(
         `${realm.name.replace(/^./, (c) => c.toUpperCase())} holds your line's land now: its years are yours to rule`,
         true,
@@ -2294,8 +2298,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     };
     await tell();
     const t0 = performance.now();
+    let simMs = 0;
     while (years < AGE_YEARS && !stop) {
+      const y0 = performance.now();
       await passOne().catch(() => undefined);
+      simMs += performance.now() - y0;
       years++;
       line.textContent = `The year ${yearNow()}: ${years} ${years === 1 ? "year" : "years"} passed. ${was.name} lives its years.`;
       // (Read every few years, and the last: its age, and what it lacks for the stars.)
@@ -2410,7 +2417,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         "help:year",
       ),
     );
-    ageLog.push({ years, secs, age: stage?.name ?? "", wants: st?.wants.length ?? -1 });
+    ageLog.push({
+      years,
+      secs,
+      sim: simMs / 1000,
+      age: stage?.name ?? "",
+      wants: st?.wants.length ?? -1,
+    });
   };
   /** The lands about the line's drawn small, each its realm's colour (none's: slate), its realm's ringed. */
   const drawLands = (c: HTMLCanvasElement, l: LineLands) => {
@@ -2453,13 +2466,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     /**
      * The years an age runs before a turn among the realms stops it (2026-12-01): at ten, a world of many realms stopped
      * its ages every ten years for a war declared or a pact broken somewhere among them, and of a played run's 654 s at
-     * the stars 400 were its forty-one stops, its years 255 s. The turns of the years before are told when it stops; a
-     * realm won by its word stops it at once, as before.
+     * the stars 400 were its forty-one stops, its years 255 s (at fifty, its first measure, its way to a ship was still
+     * 14 min long). The turns of the years before are told when it stops; a realm won by its word stops it at once.
      */
-    TURN_AFTER = 50,
+    TURN_AFTER = 100,
     /** Headlines of its chronicle kept in view as an age passes. */
     AGE_TOLD = 5,
-    ageLog: { years: number; secs: number; age: string; wants: number }[] = [];
+    ageLog: { years: number; secs: number; sim: number; age: string; wants: number }[] = [];
   const passYear = async () => {
     const was = storyCouncil;
     if (!saga || !was) return;

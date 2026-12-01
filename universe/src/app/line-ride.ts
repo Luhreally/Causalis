@@ -35,7 +35,7 @@ export type RideDeps = {
   readonly key: (text: string, run: () => void, other?: boolean) => HTMLButtonElement;
   readonly noise: (n: "pop" | "grow" | "loss" | "rise") => void;
   /** The land the story is of (the args of the line's askings). */
-  readonly args: () => Record<string, number>;
+  readonly args: () => Record<string, number | string>;
   /** The mode's own scenes put away while it rides, and back. */
   readonly scenes: (on: boolean) => void;
   /** Come down: the ship's land. */
