@@ -194,6 +194,13 @@ export type MeadowHand = {
   killed: number;
   young: number;
   called: number;
+  /**
+   * Of its own kind that answered its call and keep with it (their ids; 2026-12-01, a body's pack): they walk after it,
+   * and a hunter singles out the one alone, not one of many eyes.
+   */
+  pack: number[];
+  /** The most of its pack with it at once, under this hand. */
+  packMost: number;
   ended: "" | "taken" | "starved" | "old";
   by: string | null;
 };
@@ -565,6 +572,11 @@ function turn(from: number, to: number, most: number): number {
   return from + Math.max(-most, Math.min(most, d));
 }
 
+/** The age a beast dies of its years (s): its kind's span, drawn from 0.9 to 1.3 of it by the beast's own id. */
+export function diesAt(k: MeadowKind, b: Beast): number {
+  return k.life * (0.9 + 0.4 * ((b.id * 0.618) % 1));
+}
+
 /** The meadow a step on: each beast eats, goes, flees or hunts, spends, bears young or dies; its growth comes back. */
 export function stepMeadow(s: MeadowState): void {
   const dt = MEADOW_STEP,
@@ -572,11 +584,6 @@ export function stepMeadow(s: MeadowState): void {
   s.t += dt;
   for (const key of ["lush", "dry", "bold", "shelter"] as const) s[key] = Math.max(0, s[key] - dt);
   // The grass and the woods come back.
-/** The age a beast dies of its years (s): its kind's span, drawn from 0.9 to 1.3 of it by the beast's own id. */
-export function diesAt(k: MeadowKind, b: Beast): number {
-  return k.life * (0.9 + 0.4 * ((b.id * 0.618) % 1));
-}
-
   const grow = 0.0012 * s.growth * (s.lush > 0 ? 3 : 1) * (s.dry > 0 ? 0.15 : 1);
   for (let i = 0; i < s.grass.length; i++) {
     const g = s.grass[i]!;
@@ -661,7 +668,11 @@ export function diesAt(k: MeadowKind, b: Beast): number {
             if (dead.has(o.id) || o.doing === "coming" || !prey(k, ok)) continue;
             const d = Math.hypot(o.x - b.x, o.z - b.z);
             if (d > sight) continue;
-            const score = d * (0.5 + o.energy) * (0.5 + 0.5 * Math.min(1, o.age / ok.grown));
+            const score =
+              d *
+              (0.5 + o.energy) *
+              (0.5 + 0.5 * Math.min(1, o.age / ok.grown)) *
+              (1 + 0.6 * packAbout(s, o, byId));
             if (score < best) {
               best = score;
               q = o;
@@ -839,6 +850,18 @@ export function diesAt(k: MeadowKind, b: Beast): number {
         want = Math.atan2(b.x - fire.x, b.z - fire.z);
         pace = Math.max(pace, k.walk);
         if (b.doing !== "fleeing" && b.doing !== "chasing") b.doing = "walking";
+      }
+    }
+    // (One of the hand's pack keeps near it, unless it flees or hunts.)
+    if (!hand && s.hand && !s.hand.ended && s.hand.pack.includes(b.id)) {
+      const lead = byId.get(s.hand.id);
+      if (lead && b.doing !== "fleeing" && b.doing !== "chasing") {
+        const d = Math.hypot(lead.x - b.x, lead.z - b.z);
+        if (d > PACK_KEEP + k.length) {
+          want = Math.atan2(lead.x - b.x, lead.z - b.z);
+          pace = Math.max(pace, Math.min(k.run, k.walk * (d > 15 ? 1.8 : 1.1)));
+          b.doing = "walking";
+        }
       }
     }
     // Go, kept to the meadow and out of the pool (a swimmer in it).
@@ -1097,6 +1120,25 @@ function courtNot(
   return mate ? null : "None of its kind near to court";
 }
 
+/** The most of its own a held beast keeps as its pack; how near they keep to it (m), and how far one strays and is lost. */
+const PACK_MOST = 4,
+  PACK_KEEP = 5,
+  PACK_LOST = 45;
+/** How near (m) its pack must be to count as many eyes about one. */
+const PACK_NEAR = 10;
+/** Of the hand's pack, those within PACK_NEAR of a beast (0 where it is none of the hand's or its pack's). */
+function packAbout(s: MeadowState, o: Beast, byId: ReadonlyMap<number, Beast>): number {
+  const h = s.hand;
+  if (!h || h.ended || !h.pack.length) return 0;
+  if (o.id !== h.id && !h.pack.includes(o.id)) return 0;
+  let n = 0;
+  for (const id of [h.id, ...h.pack]) {
+    const m = id === o.id ? undefined : byId.get(id);
+    if (m && Math.hypot(m.x - o.x, m.z - o.z) < PACK_NEAR) n++;
+  }
+  return n;
+}
+
 /** Of its own kind within its call (not it). */
 function ownNear(s: MeadowState, b: Beast): Beast[] {
   return s.beasts.filter(
@@ -1124,6 +1166,12 @@ function handStep(
 ): { want: number; pace: number } {
   h.bolt = Math.max(0, h.bolt - dt);
   h.eat = Math.max(0, h.eat - dt);
+  // (Its pack: those taken, dead or strayed far are lost to it.)
+  if (h.pack.length)
+    h.pack = h.pack.filter((id) => {
+      const m = s.beasts.find((x) => x.id === id);
+      return !!m && !dead.has(id) && Math.hypot(m.x - b.x, m.z - b.z) < PACK_LOST;
+    });
   const act = h.act,
     told = (words: string, good = true) => (h.told = { words, t: s.t, good });
   h.act = null;
@@ -1202,8 +1250,16 @@ function handStep(
         o.doing = "walking";
     }
     h.called += own.length;
+    const joined = own
+      .filter((o) => !h.pack.includes(o.id))
+      .sort((a, c) => Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z) || a.id - c.id)
+      .slice(0, Math.max(0, PACK_MOST - h.pack.length));
+    for (const o of joined) h.pack.push(o.id);
+    h.packMost = Math.max(h.packMost, h.pack.length);
     told(
-      own.length ? `It calls: ${own.length} of its own come` : "None of its kind near to hear it",
+      own.length
+        ? `It calls: ${own.length} of its own come${h.pack.length ? `, ${h.pack.length} keep with it` : ""}`
+        : "None of its kind near to hear it",
       own.length > 0,
     );
   }
@@ -1345,6 +1401,8 @@ export function holdMeadow(s: MeadowState, id: number): MeadowHand | null {
     killed: 0,
     young: 0,
     called: 0,
+    pack: [],
+    packMost: 0,
     ended: "",
     by: null,
   };

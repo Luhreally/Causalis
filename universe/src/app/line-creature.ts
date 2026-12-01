@@ -1172,13 +1172,14 @@ export class LineCreature {
     young: number;
     killed: number;
     called: number;
+    pack: number;
   } | null {
     const m = this.meadow,
       held = m ? meadowHeld(m) : null;
     if (!held) return null;
     return {
       // (The line's own weight: the meadow keeps its beasts no lighter than its own least.)
-      words: `${held.k.name} · ${sizeTier(this.mass).words}, ${this.mass >= 1 ? `${this.mass.toFixed(1)} kg` : this.mass >= 0.001 ? `${(this.mass * 1000).toFixed(this.mass < 0.01 ? 1 : 0)} g` : `${Math.round(this.mass * 1e6)} mg`} · ${held.b.doing}`,
+      words: `${held.k.name} · ${sizeTier(this.mass).words}, ${this.mass >= 1 ? `${this.mass.toFixed(1)} kg` : this.mass >= 0.001 ? `${(this.mass * 1000).toFixed(this.mass < 0.01 ? 1 : 0)} g` : `${Math.round(this.mass * 1e6)} mg`} · ${held.b.doing}${held.h.pack.length ? ` · 🐾 pack of ${held.h.pack.length + 1}` : ""}`,
       fed: held.b.energy,
       x: held.b.x,
       z: held.b.z,
@@ -1186,6 +1187,7 @@ export class LineCreature {
       young: held.h.young,
       killed: held.h.killed,
       called: held.h.called,
+      pack: held.h.pack.length,
     };
   }
 

@@ -722,6 +722,7 @@ export type LessonId =
   | "wake"
   | "move"
   | "young"
+  | "pack"
   | "now"
   | "hunt"
   | "seed"
@@ -826,7 +827,14 @@ export const LESSONS: readonly {
       "When the bar is full, court one of its kind with the key at the right. Choose among your young: your line goes on in the one you choose, an age later.",
     show: ".line-act-0",
   },
-
+  {
+    id: "pack",
+    stage: "body",
+    title: "Keep a pack",
+    words:
+      "Press 📣 Call: those of your kind that hear it come, and up to four keep with you as your pack, walking after you. A hunter singles out one alone, not one among many eyes. Your pack shows beside your name.",
+    show: ".line-strip",
+  },
   {
     id: "now",
     stage: "body",

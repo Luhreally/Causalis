@@ -2269,6 +2269,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     mealsSeen = st.ate;
     killsSeen = st.killed;
     callsSeen = st.called;
+    // (Its pack: the most of its own keeping with it at once.)
+    for (const t of [g.tally, gen?.tally])
+      if (t && st.pack > (t.pack ?? 0)) t.pack = st.pack;
+    if (st.pack > 0) guide.did("pack");
     for (const t of [g.tally, gen?.tally]) {
       // (A meal: what one press of eat eats, its 4 s at the grass, the leaf, the kill or the water; the hand counts the seconds.)
       count(t, "meals", meals / MEAL_S);
@@ -4551,6 +4555,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
       "Steer it with the stick; its buttons are what its way of life can do: eat, bolt, court, call, spring on prey. Each is greyed out until it can, and says why.",
       "It walks as you push the stick. Drag your thumb far past the stick's ring (or hold Shift with the keys) and it runs: as fast as it can go, at three times the food walking costs. Run to chase or flee, and walk to get about.",
       "Eat until you are well fed, then court one of your kind near you: young are born, and you choose which your line goes on in.",
+      "📣 Call your own and those that hear it come, and up to four keep with you as your pack: they walk after you. A hunter singles out one alone, not one among many eyes. One taken, or strayed far, is lost to the pack. Your pack shows beside your name.",
     ],
   ],
   "help:makeso": [
@@ -4616,7 +4621,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     "How a line goes on",
     [
       "Each stage of your line is a few steps, each step a few goals: the bar at the top shows the step being earned, its goals ticked as you meet them, and how much of the stage is done. Press it for this list again.",
-      "Goals are what a line of your world would have done to come so far: eat, explore new water or land, grow, grow a part, escape a hunter, take in smaller cells, mate, have young; as a band, a kill brought home, a child born, the seed come up; as a realm, its council's word given and its years ruled.",
+      "Goals are what a line of your world would have done to come so far: eat, explore new water or land, grow, grow a part, escape a hunter, take in smaller cells, mate, keep a pack of your own, have young; as a band, a kill brought home, a child born, the seed come up; as a realm, its council's word given and its years ruled.",
       "Meet them all and the step comes at once. Your world's deep past is made, not lived through: its clock goes on to the step's own date the moment it is earned, and never by time on the screen or by how many generations pass. A step your world's chemistry forbids is never one of yours.",
       "Each generation is its own: a dare (🎲, last on the bar) that feeds you when met, and something that befalls it: a bloom, a lean spell, clouds, a hunter come near, a swarm of small cells; as a body, a good season or a lean one, a hunter about. The draws are your world's and your choices': the same choices play the same.",
     ],
