@@ -1985,6 +1985,15 @@ for (const view of [
           // (The dolly on land: toward the nearest creature and past it, every frame read.)
           await dolly("body on land");
           await looksAt("body on land");
+          // (--looks: where no hunter came by on land in the play's own time, one of its meadow's brought near, its mark seen.)
+          if (looks && !looked.has("body hunter on land")) {
+            const set = await k<string>("globalThis.causalis.lineMode.huntNear?.() ?? 'no hook'");
+            say(`${secs().toFixed(0)} s: FORCE a hunter near it on land: ${set}`);
+            if (set === "set") {
+              await page.waitForTimeout(600);
+              await looksAt("body hunter on land");
+            }
+          }
           say(
             `ON LAND: lights marked ${landSpots}; arrow ${landArrow || "never seen"}; first meal ${(landBite - landAt).toFixed(1)} s`,
           );
