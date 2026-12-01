@@ -619,7 +619,13 @@ export function bandGoals(grain: boolean): Goal[] {
       words: "A child born (keep the band fed)",
       why: "A band long fed has children: a band that grows needs more than foraging gives.",
     },
-
+    {
+      id: "met",
+      icon: "🤝",
+      need: 1,
+      words: "Meet a neighbouring band: feast or raid",
+      why: "A band lives among others: friends share in lean days, foes are fed from. Tap this bar for the bands about yours.",
+    },
     ...(grain
       ? [
           {

@@ -35,6 +35,8 @@ export type StoryOf = {
   readonly council: Council | null;
   /** This year's word, if given; what last year came to, in words. */
   readonly year: { readonly said: string | null; readonly last: readonly string[] };
+  /** The bands about its band and what it did with them (absent: none met). */
+  readonly neighbours?: readonly { readonly people: string; readonly met: "feast" | "raid" }[];
   /** Where the god's hand moved the line on (absent: never): from which stage, to what. */
   readonly hand?: readonly { readonly from: string; readonly words: string }[];
 };
@@ -165,6 +167,14 @@ export function storyPage(
                 "Now",
                 `${s.band.size} in the band, ${s.band.born ? `${s.band.born} born under your hand` : "none born under your hand yet"}`,
               ),
+              ...(s.neighbours ?? []).map((n) =>
+                fact(
+                  n.met === "feast" ? "Feasted" : "Raided",
+                  n.met === "feast"
+                    ? `the ${n.people}, its friends after`
+                    : `the ${n.people}, its foes after`,
+                ),
+              ),
               fact(
                 "Sowing",
                 s.band.taught
@@ -274,8 +284,23 @@ export function storyPage(
       c.choices.forEach((ch, i) => {
         // (Each a block of its own: what it is, what it would cost or why not, and its key.)
         const box = el("div", ch.can ? "line-council" : "line-council cannot");
+        // (The way its people's band went with its neighbours, a feast or a raid, marks the council's like word.)
+        const feasts = (s.neighbours ?? []).filter((n) => n.met === "feast").length,
+          raids = (s.neighbours ?? []).filter((n) => n.met === "raid").length,
+          way = feasts > raids ? "court" : raids > feasts ? "fight" : null;
         box.append(
           el("div", "line-council-what", `${ch.icon} ${ch.label}`),
+          ...(way && ch.kind === way
+            ? [
+                el(
+                  "div",
+                  "line-council-way",
+                  way === "court"
+                    ? "✨ Your people's way: their band feasted its neighbours"
+                    : "✨ Your people's way: their band raided its neighbours",
+                ),
+              ]
+            : []),
           el("div", "line-council-cost", ch.words),
           rule(ch.can ? "Do it" : "It cannot be done now", i, ch.can && !s.year.said),
         );
@@ -324,7 +349,7 @@ export function storyPage(
           parts.push(
             fact(
               "Picked",
-              `${picked.words}: ${picked.years.toLocaleString()} years under way${picked.lands ? `; a ship comes down on ${picked.lands.words}` : ""}${picked.taken ? " · taken" : ""}`,
+              `${picked.words}: ${picked.years.toLocaleString()} years under way${picked.lands ? `; a ship comes down on ${picked.lands.words}` : ""}${picked.taken ? ` · held by ${picked.holder ?? "another"}` : ""}`,
             ),
             ...(picked.taken || st.asked?.ref === picked.ref
               ? []
@@ -361,7 +386,7 @@ export function storyPage(
           parts.push(
             fact(
               x.words,
-              `${x.years.toLocaleString()} years under way · ${x.upkeep} machines a settler a year to keep${x.lands ? ` · comes down on ${x.lands.words}` : ""}${x.taken ? " · taken" : ""}`,
+              `${x.years.toLocaleString()} years under way · ${x.upkeep} machines a settler a year to keep${x.lands ? ` · comes down on ${x.lands.words}` : ""}${x.taken ? ` · held by ${x.holder ?? "another"}` : ""}`,
             ),
             ...(x.taken || st.asked?.ref === x.ref
               ? []

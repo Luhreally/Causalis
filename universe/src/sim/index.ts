@@ -968,6 +968,7 @@ export { LateStore, lateOf, remakeKey, type Mirrors, type Remaking } from "./spa
 export {
   FILLED_EVENTS,
   comersBy,
+  farTaken,
   fillGround,
   landsOf,
   peopleOn,

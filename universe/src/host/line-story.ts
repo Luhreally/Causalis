@@ -18,6 +18,7 @@ import {
   populationContext,
   realmName,
   starSitesOf,
+  farTaken,
   starTaken,
   voyageReach,
 } from "../sim/index.ts";
@@ -190,6 +191,11 @@ export type LineStars = {
     readonly years: number;
     readonly upkeep: number;
     readonly taken: boolean;
+    /**
+     * Who holds it, taken (2026-12-01, the stars' others met): a realm by its name, or a colony sailed far from the world
+     * (one no realm keeps); null where none does.
+     */
+    readonly holder: string | null;
     /** Where it is on the map (light-years from home, in the disk's plane). */
     readonly at: readonly [number, number];
     /** The world a ship of the realm would come down on there. */
@@ -257,6 +263,16 @@ export function starsOf(world: World, at: unknown): LineStars | null {
     star = asked ? clusterOf(world).find((s) => s.ref === asked) : undefined,
     year = Math.floor(world.now / YEAR),
     sites = starSitesOf(world),
+    // (Who holds a star: the realm whose colony or ship has it, else a colony sailed far that no realm keeps.)
+    holderOf = (ref: string): string | null => {
+      const held = (sites?.all() ?? []).find(([, s]) => s.star === ref)?.[1];
+      if (held) {
+        if (held.realm === realm.ref) return "your realm";
+        const p = politiesOf(world).get(held.realm);
+        return p ? realmName(p) : "another realm";
+      }
+      return farTaken(world).includes(ref) ? "a colony sailed far from your world" : null;
+    },
     placeOf = (ref: string): readonly [number, number] => {
       const s = clusterOf(world).find((x) => x.ref === ref);
       return s ? [Math.round(s.x * 10) / 10, Math.round(s.y * 10) / 10] : [0, 0];
@@ -298,6 +314,7 @@ export function starsOf(world: World, at: unknown): LineStars | null {
       years: Math.round(r.years),
       upkeep: Math.round(r.upkeep * 10) / 10,
       taken: r.taken,
+      holder: holderOf(r.star.ref),
       at: [Math.round(r.star.x * 10) / 10, Math.round(r.star.y * 10) / 10] as const,
       lands: landingOf(ctx, r.star.ref),
     })),

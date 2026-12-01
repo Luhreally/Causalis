@@ -235,11 +235,11 @@ test("a line with a nucleus where light and cells together are both open is offe
 test("the band's goals before sowing, and the realm's before its stars", () => {
   assert.deepEqual(
     bandGoals(true).map((g) => g.id),
-    ["hunt", "born", "seed", "sprout"],
+    ["hunt", "born", "met", "seed", "sprout"],
   );
   assert.deepEqual(
     bandGoals(false).map((g) => g.id),
-    ["hunt", "born"],
+    ["hunt", "born", "met"],
     "no seed where no wild grain grows",
   );
   const r = realmGoals();

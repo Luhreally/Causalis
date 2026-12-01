@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { preview } from "vite";
 import { chromium, type Page } from "playwright";
+import { hudRead, type HudRead } from "./hud-read.ts";
 
 const argv = process.argv.slice(2),
   arg = (name: string) => {
@@ -33,6 +34,11 @@ const argv = process.argv.slice(2),
   // eater will reach first, as a player who does.)
   simple = argv.includes("--simple"),
   start = arg("--start") ?? "cell",
+  // (--skip: each stage played a minute, then the god's hand moves the line on, by its key on the goals' page; --at stage:
+  // a line begun at that stage by the entry's Begin at a stage.)
+  skip = argv.includes("--skip"),
+  skipEvery = Number(arg("--skip-every") ?? 60),
+  at = arg("--at"),
   ashore = argv.includes("--ashore"),
   // (--diet leaves|meat|grass: a young one that eats it preferred, where any is offered.)
   dietWant = argv.includes("--diet") ? argv[argv.indexOf("--diet") + 1] : null,
@@ -69,6 +75,7 @@ type St = {
     } | null;
   } | null;
 };
+type Touch = "touchStart" | "touchMove" | "touchEnd" | "touchCancel";
 type Act = { i: number; label: string; words: string; can: boolean };
 type Spot = { dx: number; dz: number; d: number };
 type Eyes = {
@@ -127,9 +134,11 @@ const server = await preview({
     preview: { port: 4448, strictPort: false },
   }),
   base = server.resolvedUrls!.local[0]!,
-  browser = await chromium.launch({
-    args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11"],
-  });
+  GPU = ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11"],
+  browser = await chromium.launch({ args: GPU }),
+  // (--profile dir: each view's browser kept in a folder of its own, so a line kept by one run is there for the next,
+  // which goes on with it as a player coming back does: Begin as a cell, and the kept line's card.)
+  profile = arg("--profile");
 let bad = 0;
 
 for (const view of [
@@ -146,7 +155,9 @@ for (const view of [
 ] as const) {
   if (only && only !== view.name) continue;
   console.log(`${view.name} (${view.options.viewport.width}x${view.options.viewport.height})`);
-  const context = await browser.newContext(view.options),
+  const context = profile
+      ? await chromium.launchPersistentContext(`${profile}-${view.name}`, { ...view.options, args: GPU })
+      : await browser.newContext(view.options),
     page: Page = await context.newPage(),
     errors: string[] = [];
   page.setDefaultTimeout(60000);
@@ -154,11 +165,31 @@ for (const view of [
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
+  let thumb: { x: number; y: number } | null = null;
   const phone = view.name === "phone",
-    k = <T>(code: string): Promise<T> => page.evaluate(code) as Promise<T>,
+    k =<T>(code: string): Promise<T> => page.evaluate(code) as Promise<T>,
     state = () => k<St>("globalThis.causalis.lineMode.state()"),
     food = () => k<Food>("globalThis.causalis.lineMode.food()"),
-    tap = (x: number, y: number) => (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)),
+    // (On a phone the thumb on the stick, by touches as a finger makes them: put down in the stick's zone, dragged as far as
+    // the want asks (past the ring to run), lifted when nothing is wanted or before another tap.)
+    cdp = phone ? await context.newCDPSession(page) : null,
+    touch = (type: Touch, pts: { x: number; y: number }[]) =>
+      cdp!.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: pts.map((p) => ({ x: p.x, y: p.y, id: 1, radiusX: 8, radiusY: 8, force: 1 })),
+      }),
+    lift = async () => {
+      if (thumb) {
+        thumb = null;
+        await touch("touchEnd", []);
+      }
+    },
+    tap = async (x: number, y: number) => {
+      if (phone) {
+        await lift();
+        await page.touchscreen.tap(x, y);
+      } else await page.mouse.click(x, y);
+    },
     shot = async (name: string) => {
       if (shots) await page.screenshot({ path: join(shots, `${view.name}-${name}.png`) });
     },
@@ -184,7 +215,7 @@ for (const view of [
     undefined,
     { timeout: 240000 },
   );
-  await k(`(() => { try { localStorage.removeItem("causalis-line-guide"); } catch {} })()`);
+  if (!profile) await k(`(() => { try { localStorage.removeItem("causalis-line-guide"); } catch {} })()`);
   await page.waitForTimeout(1500);
   if (!(await tapText('button[title="Begin as a cell"]'))) {
     await tapText(".bar-fold");
@@ -202,6 +233,49 @@ for (const view of [
     await k("globalThis.causalis.lineMode.close()");
     await k("globalThis.causalis.lineMode.ripen()");
     await page.waitForTimeout(600);
+  } else if (at) {
+    let t: string | null = null;
+    for (let i = 0; i < 40 && !t; i++) {
+      t = await tapText(".line-layer button", /Begin at a stage/);
+      if (!t) await page.waitForTimeout(250);
+    }
+    if (!t) say("NOT Begin at a stage to be had on entering");
+    await page.waitForTimeout(400);
+    await shot("at-00-picker");
+    {
+      const r = await k<HudRead>(hudRead([], 1)),
+        small = phone ? r.small.filter((x) => /line-/.test(x)) : [];
+      say(
+        `UI the stage picker: ${r.overlaps.length} overlaps (${r.overlaps.slice(0, 2).join("; ")}), ${r.covered.length} covered, ${small.length} under 44 px (${small.slice(0, 3).join("; ")})`,
+      );
+    }
+    const row = await tapText(`.line-start[data-start="${at}"]`);
+    const t0 = Date.now();
+    say(`(begun at a stage: ${row?.replace(/\s+/g, " ") ?? `NOT ${at} to be had`})`);
+    for (let i = 0; i < 1200; i++) {
+      const st = await k<{ standing: string | null } | null>("globalThis.causalis.lineMode.state()");
+      const busy = await k<boolean>(
+        `/carries your line on|Years pass|The god's hand…/.test(document.querySelector(".line-layer .line-card h3")?.textContent ?? "")`,
+      );
+      if (!busy && st?.standing && (st.standing === at || i > 20)) break;
+      await page.waitForTimeout(250);
+    }
+    const st = await k<{ standing: string | null; hand: unknown[] }>("globalThis.causalis.lineMode.state()");
+    say(
+      `AT ${at}: came to ${st.standing} in ${((Date.now() - t0) / 1000).toFixed(1)} s, by ${st.hand.length} moves of the hand; the card: ${(await k<string>(`document.querySelector(".line-layer")?.textContent ?? ""`)).replace(/\s+/g, " ").slice(0, 200)}`,
+    );
+    if (st.standing !== at) say(`DEFECT ${view.name} begun at ${at}: came to ${st.standing}`);
+    await shot(`at-01-${at}`);
+  } else if (start === "kept-band") {
+    // (A line kept by a run before (--profile): its card's Lead a band, as a player coming back takes it.)
+    let t: string | null = null;
+    for (let i = 0; i < 40 && !t; i++) {
+      t = await tapText(".line-layer button", /Lead a band/);
+      if (!t) await page.waitForTimeout(250);
+    }
+    say(t ? "(the kept line's card: Lead a band pressed)" : "NOT the kept line's Lead a band to be had");
+    for (let i = 0; i < 400 && !(await k<boolean>("!!globalThis.causalis.lineMode?.band()")); i++)
+      await page.waitForTimeout(100);
   } else if (start === "band") {
     say("(entered at a band, as a camp's Lead this band does: --start band)");
     await k("globalThis.causalis.lineMode.wake()");
@@ -214,9 +288,35 @@ for (const view of [
   const t0 = Date.now(),
     secs = () => (Date.now() - t0) / 1000,
     keys = new Set<string>(),
+    /** The way wanted held: on a desk its keys (Shift to run), on a phone the thumb on the stick (far past its ring to run). */
     hold = async (want: string[]) => {
-      for (const c of [...keys]) if (!want.includes(c)) (await page.keyboard.up(c), keys.delete(c));
-      for (const c of want) if (!keys.has(c)) (await page.keyboard.down(c), keys.add(c));
+      if (!phone) {
+        // (Shift first, so the keys that move find it down.)
+        want = [...want].sort((a, b) => Number(b === "ShiftLeft") - Number(a === "ShiftLeft"));
+        for (const c of [...keys]) if (!want.includes(c)) (await page.keyboard.up(c), keys.delete(c));
+        for (const c of want) if (!keys.has(c)) (await page.keyboard.down(c), keys.add(c));
+        return;
+      }
+      let x = 0,
+        y = 0;
+      for (const c of want) {
+        if (c === "KeyW") y -= 1;
+        if (c === "KeyS") y += 1;
+        if (c === "KeyA") x -= 1;
+        if (c === "KeyD") x += 1;
+      }
+      if (!x && !y) return lift();
+      if (!thumb) {
+        const z = await k<{ x: number; y: number; w: number; h: number } | null>(
+          `(() => { const e = document.querySelector(".line-stick-zone"); if (!e || !e.offsetParent) return null; const r = e.getBoundingClientRect(); return r.width > 0 ? { x: r.x, y: r.y, w: r.width, h: r.height } : null; })()`,
+        );
+        if (!z) return;
+        thumb = { x: z.x + z.w * 0.5, y: z.y + z.h * 0.55 };
+        await touch("touchStart", [thumb]);
+      }
+      const l = Math.hypot(x, y),
+        r = want.includes("ShiftLeft") ? 52 * 2.1 : 52 * 0.95;
+      await touch("touchMove", [{ x: thumb.x + (x / l) * r, y: thumb.y + (y / l) * r }]);
     };
   let stepKey = "",
     dareKey = "",
@@ -267,7 +367,20 @@ for (const view of [
     settledAt = -1,
     villageAt = -1,
     risenAt = -1,
-    realmAt = -1;
+    realmAt = -1,
+    stageAt = 0,
+    bodyKey = "",
+    bodyFrom = 0,
+    bodyMeal = -1,
+    bodiesPlayed = 0,
+    noCellAt = -1,
+    fullSaid = -99,
+    metTried = -99,
+    lastStanding: string | null = null,
+    standingAt = 0,
+    standingDeaths = 0,
+    noCellSaid = false;
+  const meals: string[] = [];
   const steps: { at: number; what: string }[] = [],
     dares: string[] = [],
     asked: string[] = [],
@@ -407,14 +520,15 @@ for (const view of [
         boltAt = secs();
         await pressAct(bolt);
       }
-      want = steerTo(e.yaw, -e.threat.dx, -e.threat.dz);
+      // (Run from one close, as the card says: run to chase or flee.)
+      want = [...steerTo(e.yaw, -e.threat.dx, -e.threat.dz), ...(e.threat.d < 8 ? ["ShiftLeft"] : [])];
     } else if (
       e.prey &&
       (open("kill") || dare === "kill" || (e.fed < 0.6 && !e.food)) &&
       (e.feed === "hunt" || e.feed === "small")
     ) {
       if (spring?.can) await pressAct(spring);
-      want = steerTo(e.yaw, e.prey.dx, e.prey.dz);
+      want = [...steerTo(e.yaw, e.prey.dx, e.prey.dz), ...(Math.hypot(e.prey.dx, e.prey.dz) < 12 ? ["ShiftLeft"] : [])];
     } else if (
       firstBite < 0 ||
       e.fed < 0.75 ||
@@ -442,7 +556,7 @@ for (const view of [
       await pressAct(court);
       await page.waitForTimeout(1500);
       return;
-    } else if ((open("call") || dare === "call") && call?.can) {
+    } else if ((open("call") || open("pack") || dare === "call") && call?.can) {
       await pressAct(call);
     } else if (
       (open("young") ||
@@ -475,18 +589,56 @@ for (const view of [
     )
       .replace(/\s+/g, " ")
       .slice(0, 400);
+  /** What is open on top closed as a player would: the page's ✕ Close, else a card's key that stays (false: none to press). */
+  const closeTop = async (): Promise<boolean> =>
+    !!((await tapText(".line-page-close")) ??
+      (await tapText(".line-layer button", /Stay|Go on|Close|Not now/)));
+  /**
+   * A story page reached as a player reaches one (`name` its title in the pages' links, "Its year"): a key on the card shown
+   * that opens it, else the name in the bar (which opens the line's story), then the pages' links walked to it.
+   */
+  const toStory = async (name: string): Promise<boolean> => {
+    const keyWords: Record<string, RegExp> = {
+      "Its year": /Its council|Rule its year/,
+      "Its stars": /Its stars/,
+    };
+    const titled = () =>
+      k<string>(`(() => { const e = document.querySelector(".line-page-title"); return e && e.offsetParent ? e.textContent : ""; })()`);
+    if (!(await titled()) && keyWords[name]) await tapText(".line-layer button", keyWords[name]);
+    if (!(await titled())) await tapText(".line-name");
+    for (let i = 0; i < 10; i++) {
+      await page.waitForTimeout(300);
+      const on = await k<string>(`globalThis.causalis.lineMode.state().page ?? ""`);
+      const want = `story:${name.replace(/^Its /, "").toLowerCase()}`;
+      if (on === want) return true;
+      const order = ["cell", "body", "band", "village", "town", "realm", "year", "stars"],
+        at = order.indexOf(on.replace("story:", "")),
+        to = order.indexOf(want.replace("story:", ""));
+      if (
+        !(await tapText(".line-page .line-link", new RegExp(name))) &&
+        !(await tapText(".line-page .line-link", at >= 0 && at < to ? /›\s*$/ : /^\s*‹/))
+      )
+        return false;
+    }
+    return false;
+  };
   let ruled = 0,
     ageWait = 0;
   /** A year of the realm ruled: its council's word (the first that can be done), then an age let pass on it, timed. */
   const ruleTick = async () => {
-    await k(`globalThis.causalis.lineMode.story("story:year")`);
+    if (!(await toStory("Its year"))) say(`${secs().toFixed(0)} s: NOT the year's page reached by taps`);
     await page.waitForTimeout(900);
+    // (What the band did with its neighbours marks the council's like word: read as shown.)
+    if (ruled === 0)
+      say(
+        `${secs().toFixed(0)} s: COUNCIL the people's way shown: ${await k<string>(`[...document.querySelectorAll(".line-council-way")].map((e) => e.closest(".line-council")?.querySelector(".line-council-what")?.textContent + " / " + e.textContent).join(" | ") || "none"`)}`,
+      );
     const word = await tapText(".line-page .line-council:not(.cannot) button", /Do it/);
     await page.waitForTimeout(1500);
     say(
       `${secs().toFixed(0)} s: RULE word ${word ? "given" : "none to give"}: ${await shownText()}`,
     );
-    await k(`globalThis.causalis.lineMode.story("story:year")`);
+    if (!(await toStory("Its year"))) say(`${secs().toFixed(0)} s: NOT the year's page reached again by taps`);
     await page.waitForTimeout(900);
     const t0 = secs(),
       went =
@@ -507,7 +659,7 @@ for (const view of [
       `${secs().toFixed(0)} s: RULE ${ruled}: ${went ? String(went).trim() : "nothing pressed"}, ${took.toFixed(1)} s waited (all ${ageWait.toFixed(0)} s); ${await shownText()}; ages ${JSON.stringify(ages.at(-1) ?? null)}`,
     );
     await shot(`play-${String(++cards).padStart(2, "0")}-rule-${ruled}`);
-    await k("globalThis.causalis.lineMode.close()");
+    if (!(await closeTop())) say(`${secs().toFixed(0)} s: NOT closed by a tap after the age`);
   };
   /** A step of the band led: by night sleep; by day the hunters after a beast looked at, the seed, walked on and back. */
   const bandTick = async (g: St["goal"]) => {
@@ -545,6 +697,27 @@ for (const view of [
       if (dz < -2) want.push("KeyS");
       return want;
     };
+    // (A neighbouring band to meet: the goals bar tapped, its link to the bands about, a feast where the food allows it,
+    // else a raid; what came of it read off the screen.)
+    if (open("met") && secs() - metTried > 40) {
+      metTried = secs();
+      await hold([]);
+      await tapText(".line-clock");
+      await page.waitForTimeout(500);
+      const link = await tapText(".line-page .line-link", /bands about yours/);
+      await page.waitForTimeout(500);
+      const did =
+        (await tapText(".line-page .line-feast:not([disabled])")) ??
+        (await tapText(".line-page .line-raid"));
+      await page.waitForTimeout(600);
+      say(
+        `${secs().toFixed(0)} s: NEIGHBOURS ${link ? "page reached" : "NOT reached by its link"}; pressed ${did?.trim() ?? "nothing"}; told: ${await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`)}; the page: ${await shownText()}`,
+      );
+      await uiCheck("the neighbours page");
+      await shot(`band-neighbours-${Math.round(secs())}`);
+      await tapText(".line-page-close");
+      return;
+    }
     if (sow?.can) {
       await hold([]);
       await pressAct(sow);
@@ -564,14 +737,14 @@ for (const view of [
         `${secs().toFixed(0)} s: REALM ${b.realm}, ${(realmAt - villageAt).toFixed(0)} s after its village (risen at ${risenAt.toFixed(0)} s; the years' run took ${(realmAt - risenAt).toFixed(1)} s)`,
       );
       // (What the story says comes next, page by page: the town, the realm, its year, its stars.)
-      for (const at of ["story:realm", "story:year", "story:stars"]) {
-        await k(`globalThis.causalis.lineMode.story(${JSON.stringify(at)})`);
+      for (const at of ["Its realm", "Its year", "Its stars"]) {
+        if (!(await toStory(at))) say(`${secs().toFixed(0)} s: NOT ${at} reached by taps`);
         await page.waitForTimeout(700);
         say(
           `${secs().toFixed(0)} s: ${at}: ${(await k<string>(`document.querySelector(".line-page")?.textContent ?? ""`)).replace(/\s+/g, " ").slice(0, 300)}`,
         );
       }
-      await k("globalThis.causalis.lineMode.close()");
+      await closeTop();
     }
     if (b.rising && !b.realm) {
       const hallKey = act(/Hall/),
@@ -701,6 +874,201 @@ for (const view of [
     await hold([]);
     await page.waitForTimeout(300);
   };
+  // —— What a player sees, read as the play goes: the HUD's overlaps and small targets, the creatures in view drawn, and
+  // whether the screen says what to eat and where it is.
+  const READ = hudRead(
+      [
+        {
+          a: ".line-flash",
+          b: "*",
+          why: "the hurt's red at the screen's edges, the whole screen's, taking no touch: the scene's own",
+        },
+      ],
+      1,
+    ),
+    uiSeen = new Set<string>(),
+    defects: string[] = [],
+    defect = (what: string) => {
+      if (defects.includes(what)) return;
+      defects.push(what);
+      say(`DEFECT ${what}`);
+    };
+  /** The HUD read where the player is now: what lies over what, what a finger cannot reach, what is under a fingertip. */
+  const uiCheck = async (where: string) => {
+    if (uiSeen.has(where)) return;
+    uiSeen.add(where);
+    await page.waitForTimeout(350);
+    const r = await k<HudRead>(READ),
+      small = phone ? r.small.filter((x) => /line-/.test(x)) : [];
+    say(
+      `UI ${where}: ${r.overlaps.length} overlaps, ${r.covered.length} covered, ${r.off.length + r.gone.length} off the screen, ${small.length} under 44 px${phone ? "" : " (not read on a desk)"}`,
+    );
+    for (const o of r.overlaps.slice(0, 4)) defect(`${view.name} ${where}: overlap ${o}`);
+    for (const o of r.covered.slice(0, 4)) defect(`${view.name} ${where}: covered ${o}`);
+    for (const o of [...r.off, ...r.gone].slice(0, 4))
+      defect(`${view.name} ${where}: off the screen ${o}`);
+    for (const o of small.slice(0, 6)) defect(`${view.name} ${where}: under 44 px ${o}`);
+    if (r.overlaps.length || r.covered.length || small.length)
+      await shot(`ui-${where.replace(/[^a-z0-9]+/gi, "-")}`);
+  };
+  type Shown = {
+    stage: string;
+    beasts?: number;
+    inView?: number;
+    gone?: number;
+    buried?: number;
+    buriedTall?: number;
+    cap?: number;
+    through?: number;
+    folk?: number;
+    cells?: number;
+    drawn?: number;
+    motes?: number;
+    motesDrawn?: number;
+  };
+  /** Draw the eye near (in < 0) or stand it off, as a player does: the wheel on a desk, two fingers on a phone. */
+  const zoomBy = async (way: number) => {
+    const vw = view.options.viewport.width,
+      vh = view.options.viewport.height;
+    if (!phone) {
+      await page.mouse.move(vw * 0.6, vh * 0.45);
+      for (let i = 0; i < 7; i++) {
+        await page.mouse.wheel(0, 120 * way);
+        await page.waitForTimeout(60);
+      }
+      return;
+    }
+    await lift();
+    const cx = vw * 0.62,
+      cy = vh * 0.45,
+      from = way < 0 ? 30 : 150,
+      to = way < 0 ? 150 : 30,
+      pts = (r: number) => [
+        { x: cx - r / 2, y: cy - r / 3, id: 1 },
+        { x: cx + r / 2, y: cy + r / 3, id: 2 },
+      ],
+      send = (type: Touch, r: number | null) =>
+        cdp!.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints:
+            r === null ? [] : pts(r).map((p) => ({ ...p, radiusX: 8, radiusY: 8, force: 1 })),
+        });
+    await send("touchStart", from);
+    for (let i = 1; i <= 8; i++) {
+      await send("touchMove", from + ((to - from) * i) / 8);
+      await page.waitForTimeout(40);
+    }
+    await send("touchEnd", null);
+  };
+  const dollied = new Set<string>();
+  /**
+   * The eye brought past the figures near, every frame read: drawn near (wheel or two fingers), the body walked or swum to
+   * the nearest other and past it (the cell swum along, the band's look moved over a beast), and stood off again. A figure
+   * in the eye's sight with nothing of it drawn, in any frame, fails it.
+   */
+  const dolly = async (label: string) => {
+    if (dollied.has(label)) return;
+    dollied.add(label);
+    const zoomNow = async () =>
+      (await k<{ zoom?: number }>("globalThis.causalis.lineMode.state()")).zoom ?? 1;
+    const z0 = await zoomNow();
+    const frames = page.evaluate(
+      `new Promise((res) => { const out = []; const t0 = performance.now(); const tick = () => { const s = globalThis.causalis.lineMode.shown?.(); if (s) out.push(s); if (performance.now() - t0 < 7000) requestAnimationFrame(tick); else res(out); }; requestAnimationFrame(tick); })`,
+    ) as Promise<Shown[]>;
+    await zoomBy(-1);
+    const z1 = await zoomNow();
+    let closest = Infinity;
+    for (let i = 0; i < 24; i++) {
+      if (label.startsWith("body")) {
+        const ee = await k<(Eyes & { near: Spot | null }) | null>(
+          "globalThis.causalis.lineMode.beastEyes()",
+        );
+        if (ee?.near) {
+          closest = Math.min(closest, ee.near.d);
+          await hold(
+            ee.near.d > 1.5
+              ? [...new Set(["KeyW", ...steerTo(ee.yaw, ee.near.dx, ee.near.dz)])]
+              : ["KeyW"],
+          );
+        } else await hold(["KeyW"]);
+      } else if (label.startsWith("band")) {
+        const b = await k<BandNow>("globalThis.causalis.lineMode.band()"),
+          q = b?.takeable[0];
+        if (b && q) {
+          const dx = q.x - b.look.x,
+            dz = q.z - b.look.z;
+          closest = Math.min(closest, Math.hypot(dx, dz));
+          const want: string[] = [];
+          if (dx > 1) want.push("KeyD");
+          if (dx < -1) want.push("KeyA");
+          if (dz > 1) want.push("KeyW");
+          if (dz < -1) want.push("KeyS");
+          await hold(want.length ? want : ["KeyD"]);
+        } else await hold(["KeyD"]);
+      } else await hold([["KeyW", "KeyD", "KeyS", "KeyA"][Math.floor(i / 6) % 4]!]);
+      if (i === 10) await shot(`dolly-${label.replace(/[^a-z0-9]+/gi, "-")}`);
+      await page.waitForTimeout(200);
+    }
+    await hold([]);
+    await zoomBy(1);
+    const fr = await frames,
+      gone = fr.filter((x) =>
+        x.stage === "cell"
+          ? (x.drawn ?? 0) < (x.cells ?? 0) || (x.motesDrawn ?? 0) < (x.motes ?? 0)
+          : (x.gone ?? 0) > 0,
+      ).length,
+      inView = fr.map((x) => x.inView ?? x.cells ?? 0),
+      buried = fr.filter((x) => (x.buried ?? 0) > 0).length;
+    say(
+      `DOLLY ${label}: ${fr.length} frames (${[...new Set(fr.map((x) => x.stage))].join("/")}), eye drawn near ${z0.toFixed(2)} -> ${z1.toFixed(2)}, within ${closest === Infinity ? "?" : closest.toFixed(1)} m of the nearest, ${Math.min(...inView)}-${Math.max(...inView)} figures in view, ${gone} frames with a figure in view not drawn, ${buried} with one sunk in the grass (most ${Math.max(0, ...fr.map((x) => x.buried ?? 0))}; the sward drawn ${(Math.min(...fr.map((x) => x.cap ?? 0.058)) * 1000).toFixed(0)}-${(Math.max(...fr.map((x) => x.cap ?? 0.058)) * 1000).toFixed(0)} mu tall; at the old 58 mu sward ${fr.filter((x) => (x.buriedTall ?? 0) > 0).length} frames would have one sunk), ${fr.filter((x) => (x.through ?? 0) > 0).length} with one seen through`,
+    );
+    if (gone)
+      defect(`${view.name} dolly ${label}: ${gone} of ${fr.length} frames with a figure in view not drawn`);
+    if (buried)
+      defect(`${view.name} dolly ${label}: ${buried} of ${fr.length} frames with a figure sunk in the grass`);
+    if (!fr.length) defect(`${view.name} dolly ${label}: no frames read`);
+    if (z1 > z0 - 0.05)
+      defect(
+        `${view.name} dolly ${label}: the eye could not be drawn near (${phone ? "two fingers" : "the wheel"})`,
+      );
+  };
+  /** What the screen says the body eats, and whether its food is marked on the screen or pointed to (each body's start). */
+  const foodTold = new Map<string, { at: number; marked: number; words: string; late: boolean }>();
+  const readFoodTold = async (key: string, since: number) => {
+    let r = foodTold.get(key);
+    if (r && r.marked >= 0) return;
+    const f = await k<{ pointer: { on: boolean } | null; spots: number } | null>(
+        "globalThis.causalis.lineMode.beastFood()",
+      ),
+      arrow = await k<boolean>(
+        `(() => { const e = document.querySelector(".line-toward"); return !!(e && !e.hidden && e.offsetParent); })()`,
+      ),
+      words = (
+        await k<string>(
+          `[".line-strip", ".line-told", ".line-coach", ".line-now-said"].map((q) => { const e = document.querySelector(q); return e && e.offsetParent ? e.textContent : ""; }).join(" | ")`,
+        )
+      )
+        .replace(/\s+/g, " ")
+        .slice(0, 240);
+    if (!r) {
+      r = { at: since, marked: -1, words, late: false };
+      foodTold.set(key, r);
+      say(`${secs().toFixed(0)} s: FOOD TOLD (${key}) at its start: ${words}`);
+    }
+    // (A swimmer's food is the water's, drawn drifting all about it where there is any: marked by being there.)
+    const e = await k<Eyes>("globalThis.causalis.lineMode.beastEyes()"),
+      drift = e?.feed === "swim" && (e.pond ?? 0) > 0.05;
+    // (Food lit where it lies on the screen counts as marked, as the coming-ashore check counts it.)
+    if (f?.pointer?.on || (f?.spots ?? 0) > 0 || arrow || drift) {
+      r.marked = secs() - since;
+      say(
+        `${secs().toFixed(0)} s: FOOD MARKED (${key}) ${r.marked.toFixed(1)} s in: ${f?.pointer?.on ? "a light on the screen" : (f?.spots ?? 0) > 0 ? "food lit where it lies" : arrow ? "the edge arrow" : `the water's specks drawn about it (${e!.pond!.toFixed(2)})`} (${f?.spots ?? 0} spots)`,
+      );
+    } else if (secs() - since > 15 && !r.late) {
+      r.late = true;
+      defect(`${view.name} ${key}: no food marked on the screen nor pointed to in its first 15 s`);
+    }
+  };
   while (secs() < minutes * 60) {
     const s = await state();
     if (!s.on) {
@@ -710,6 +1078,67 @@ for (const view of [
     if (s.ended) {
       taken++;
       await page.waitForTimeout(500);
+      continue;
+    }
+    // (--skip: a minute of each stage played, then the god's hand by its key on the goals' page; where it came to, timed.)
+    const standingNow = (s as unknown as { standing: string | null }).standing;
+    if (standingNow !== lastStanding) {
+      if (lastStanding) say(`${secs().toFixed(0)} s: STANDING ${lastStanding} -> ${standingNow}`);
+      lastStanding = standingNow;
+      standingAt = secs();
+      standingDeaths = (await k<string[]>("globalThis.causalis.lineMode.deaths()")).length;
+    }
+    if (skip && standingNow === "stars" && secs() - standingAt > 20) {
+      say(`${secs().toFixed(0)} s: SKIP at the stars, the last stage: the run is done`);
+      await uiCheck("the stars by the hand");
+      break;
+    }
+    // (In its realm a page of its story stays open between years: put away, as a player would, to reach the goals bar.)
+    if (skip && s.layer && standingNow === "realm" && secs() - standingAt > skipEvery) {
+      // (An age's card has no close of its own: its stars' page, which has, is opened from it.)
+      if (!(await closeTop())) await tapText(".line-layer button", /Its stars/);
+      continue;
+    }
+    if (skip && !s.layer && standingNow && secs() - standingAt > skipEvery) {
+      await hold([]);
+      const dn = (await k<string[]>("globalThis.causalis.lineMode.deaths()")).length - standingDeaths;
+      say(
+        `${secs().toFixed(0)} s: SKIP from ${standingNow} after ${(secs() - standingAt).toFixed(0)} s played there (${dn} deaths there)`,
+      );
+      if (!(await tapText(".line-clock"))) say("NOT the checklist to be tapped");
+      await page.waitForTimeout(500);
+      await uiCheck(`goals page at ${standingNow}`);
+      const hk = await tapText(".line-hand");
+      if (!hk) {
+        say(`DEFECT ${view.name} no god's-hand key on the goals page at ${standingNow}`);
+        defect(`${view.name} no god's-hand key on the goals page at ${standingNow}`);
+        standingAt = secs();
+        await tapText(".line-page-close");
+        continue;
+      }
+      const h0 = secs(),
+        moves0 = (await k<{ hand: unknown[] }>("globalThis.causalis.lineMode.state()")).hand.length;
+      // (Done when the hand's move is kept: a body's age to the next stands in the same stage.)
+      for (let i = 0; i < 1200; i++) {
+        await page.waitForTimeout(250);
+        const st = await k<{ standing: string | null; hand: unknown[] }>(
+          "globalThis.causalis.lineMode.state()",
+        );
+        const busy = await k<boolean>(
+          `/carries your line on|Years pass|The god's hand…/.test(document.querySelector(".line-layer .line-card h3")?.textContent ?? "")`,
+        );
+        if ((st.standing !== standingNow || st.hand.length > moves0) && !busy) break;
+        if (i > 120 && !busy && st.hand.length === moves0) {
+          say(`${secs().toFixed(0)} s: HAND came to nothing in 30 s (standing ${st.standing})`);
+          defect(`${view.name} the god's hand from ${standingNow} came to nothing`);
+          break;
+        }
+      }
+      // (A move within a stage starts its minute again.)
+      standingAt = secs();
+      const told = await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`);
+      say(`${secs().toFixed(0)} s: HAND pressed (${hk.trim()}), ${(secs() - h0).toFixed(1)} s; told: ${told}`);
+      await shot(`hand-${String(++cards).padStart(2, "0")}-from-${standingNow}`);
       continue;
     }
     // (Its realm come: its years ruled, a word a year, and an age let pass on each word, timed.)
@@ -736,6 +1165,8 @@ for (const view of [
         if (stage) say(`${secs().toFixed(0)} s: the ${stage} stage passed (now ${g.stage})`);
         stage = g.stage;
         await shot(`play-${String(++cards).padStart(2, "0")}-stage-${g.stage}`);
+        stageAt = secs();
+        await uiCheck(`stage ${g.stage}`);
       }
       // (Each generation's goals and dare, to see whether they vary.)
       const gk = g.gen ? `${g.stage} ${g.step} ${g.gen.n}` : "";
@@ -751,7 +1182,13 @@ for (const view of [
     while (deathsSeen < deaths.length) say(`${secs().toFixed(0)} s: DEATH ${deaths[deathsSeen++]}`);
     // (Stuck a while — no goal counted, no step — What now? asked, as a player would, and its words kept.)
     const offered = (s as unknown as { offered: number }).offered,
-      pk = JSON.stringify([g?.stage, g?.step, g?.tally, s.gen]);
+      // (Progress: a step, a goal met, a generation: eating on toward nothing met is not progress.)
+      pk = JSON.stringify([
+        g?.stage,
+        g?.step,
+        g ? g.goals.filter((x) => (g.tally[x.id] ?? 0) >= x.need - 1e-9).length : 0,
+        s.gen,
+      ]);
     if (pk !== progressKey) [progressKey, progressAt] = [pk, secs()];
     if (!s.layer && !offered && secs() - progressAt > 45 && secs() - askedAt > 45) {
       askedAt = secs();
@@ -829,6 +1266,7 @@ for (const view of [
       await shot(
         `play-${String(++cards).padStart(2, "0")}-${(s.layer.split(" ")[0] ?? "card").replace(/[^a-z-]/g, "")}`,
       );
+      await uiCheck(`card ${s.layer.split(" ").slice(1).join(" ") || s.layer}`);
       say(
         `${secs().toFixed(0)} s: the card says: ${(await k<string>(`document.querySelector(".line-card")?.textContent ?? ""`)).replace(/\s+/g, " ").slice(0, 260)}`,
       );
@@ -845,7 +1283,7 @@ for (const view of [
         )) ??
         (await tapText(".line-card-go", /^(?![\s\S]*(Make it so|Wake))/)) ??
         (await tapText(".line-page-close")) ??
-        (await k("globalThis.causalis.lineMode.close()"), "closed by the hook");
+        (say(`${secs().toFixed(0)} s: NOT a key to go on with on this card (${s.layer})`), null);
       say(
         `${secs().toFixed(0)} s: a card (${s.layer}): pressed ${String(t).replace(/\s+/g, " ").slice(0, 60)}`,
       );
@@ -927,31 +1365,7 @@ for (const view of [
               }
             }
           // (The dolly on land: toward the nearest creature and past it, every frame read.)
-          const frames = page.evaluate(
-            `new Promise((res) => { const out = []; const t0 = performance.now(); const tick = () => { const s = globalThis.causalis.lineMode.beastShown(); if (s) out.push(s); if (performance.now() - t0 < 5000) requestAnimationFrame(tick); else res(out); }; requestAnimationFrame(tick); })`,
-          ) as Promise<{ beasts: number; drawn: number; through: number }[]>;
-          let closest = Infinity;
-          for (let i = 0; i < 22; i++) {
-            const ee = await k<(Eyes & { near: Spot | null }) | null>(
-              "globalThis.causalis.lineMode.beastEyes()",
-            );
-            if (ee?.near) {
-              closest = Math.min(closest, ee.near.d);
-              await hold(
-                ee.near.d > 1.5
-                  ? [...new Set(["KeyW", ...steerTo(ee.yaw, ee.near.dx, ee.near.dz)])]
-                  : ["KeyW"],
-              );
-            }
-            if (i === 8) await shot("land-04-dolly");
-            await page.waitForTimeout(200);
-          }
-          await hold([]);
-          const fr = await frames,
-            gone = fr.filter((x) => x.drawn < x.beasts).length;
-          say(
-            `${secs().toFixed(0)} s: ON LAND dolly: ${fr.length} frames, within ${closest.toFixed(1)} m of another, ${gone} frames with a creature not drawn, ${fr.filter((x) => x.through > 0).length} with one seen through`,
-          );
+          await dolly("body on land");
           say(
             `ON LAND: lights marked ${landSpots}; arrow ${landArrow || "never seen"}; first meal ${(landBite - landAt).toFixed(1)} s`,
           );
@@ -960,7 +1374,24 @@ for (const view of [
       }
     }
     if (stage === "body") {
-      const bs = (s as unknown as { beast: { ate: number } | null }).beast;
+      const bs = (s as unknown as { beast: { ate: number } | null }).beast,
+        sb = (s as unknown as { body: { name: string; way: string } | null }).body,
+        bk = sb ? `gen ${s.gen + 1} ${sb.name}` : "";
+      if (bk && bk !== bodyKey) {
+        bodyKey = bk;
+        bodyFrom = secs();
+        bodyMeal = -1;
+        bodiesPlayed++;
+        say(`${secs().toFixed(0)} s: BODY ${bodiesPlayed}: ${bk} (${sb!.way})`);
+      }
+      if (bk && secs() - bodyFrom < 20) await readFoodTold(bk, bodyFrom);
+      if (bk && bodyMeal < 0 && bs && bs.ate > 0) {
+        bodyMeal = secs() - bodyFrom;
+        meals.push(`${bk}: ${bodyMeal.toFixed(1)} s`);
+        say(`${secs().toFixed(0)} s: BODY first meal (${bk}) ${bodyMeal.toFixed(1)} s after it began`);
+        const ee = await k<Eyes>("globalThis.causalis.lineMode.beastEyes()");
+        if (ee?.feed === "swim") await dolly("body in the sea");
+      }
       if (bodyAt < 0 && bs) bodyAt = secs();
       if (firstBite < 0 && bs && bs.ate > 0) {
         firstBite = secs();
@@ -972,27 +1403,63 @@ for (const view of [
       continue;
     }
     if (stage === "band") {
+      if (secs() - stageAt > 20) await dolly("band");
       await bandTick(g);
       continue;
     }
     if (s.ate > lastAte && firstMeal === null) firstMeal = secs();
+    if (firstMeal !== null && secs() - firstMeal > 15) await dolly("cell");
     lastAte = s.ate;
     // Full: divide.
+    // (Once its line has a nucleus the full cell's key is Mate: one of its kind called, and their young chosen.)
     if (s.energy !== null && s.worth !== null && s.energy >= 2 * s.worth) {
       await hold([]);
-      if (await tapText(".line-act", /Divide/)) divides++;
-      await page.waitForTimeout(300);
+      const a = await acts(),
+        full = a.find((x) => /Divide/.test(x.label)) ?? a.find((x) => /Mate/.test(x.label));
+      if (full?.can && (await pressAct(full))) divides++;
+      else if (secs() - fullSaid > 30) {
+        fullSaid = secs();
+        say(
+          `${secs().toFixed(0)} s: FULL and nothing to press for it: ${JSON.stringify(a.map((x) => `${x.label}${x.can ? "" : ` (${x.words})`}`))}`,
+        );
+      }
+      await page.waitForTimeout(full?.label.match(/Mate/) ? 1500 : 300);
+      // (Its mate coming: swum on meanwhile, as the screen says.)
+      if (!full?.can) {
+        const f2 = await food();
+        if (f2?.near) {
+          const want: string[] = [];
+          if (f2.near.dx > 2) want.push("KeyD");
+          if (f2.near.dx < -2) want.push("KeyA");
+          if (f2.near.dy > 2) want.push("KeyS");
+          if (f2.near.dy < -2) want.push("KeyW");
+          await hold(want);
+        }
+      }
       continue;
     }
     const f = await food();
     if (!f) {
+      // (No cell held and no card up: what the player sees meanwhile, said once it has lasted.)
+      if (noCellAt < 0) noCellAt = secs();
+      else if (secs() - noCellAt > 8 && !noCellSaid) {
+        noCellSaid = true;
+        await shot(`no-cell-${Math.round(secs())}`);
+        say(
+          `${secs().toFixed(0)} s: NO CELL HELD for ${(secs() - noCellAt).toFixed(0)} s, no card; the screen: ${(await k<string>(`document.querySelector(".line-hud")?.innerText ?? ""`)).replace(/\s+/g, " ").slice(0, 300)}; state ${JSON.stringify({ ...s, goal: undefined, traits: undefined, guide: undefined })?.slice(0, 400)}`,
+        );
+      }
       await page.waitForTimeout(150);
       continue;
     }
+    if (noCellAt >= 0 && noCellSaid)
+      say(`${secs().toFixed(0)} s: a cell held again after ${(secs() - noCellAt).toFixed(0)} s`);
+    noCellAt = -1;
+    noCellSaid = false;
     // (Every half minute: what it ate, what it lost to others, and the crowd about the food.)
     if (secs() - winAt >= 30) {
       say(
-        `${secs().toFixed(0)} s: ${got - winGot} specks eaten, ${lost - winLost} lost to another (${got - winGot + lost - winLost ? Math.round((100 * (lost - winLost)) / (got - winGot + lost - winLost)) : 0}%); ${f.eaters} eaters, ${f.motes} specks in the drop`,
+        `${secs().toFixed(0)} s: ${got - winGot} specks eaten, ${lost - winLost} lost to another (${got - winGot + lost - winLost ? Math.round((100 * (lost - winLost)) / (got - winGot + lost - winLost)) : 0}%); ${f.eaters} eaters, ${f.motes} specks in the drop; threat ${f.threat === null ? "none" : `${f.threat.toFixed(0)} µm`}; step ${g?.step} tally ${JSON.stringify(g?.tally ?? {}, (_, v) => (typeof v === "number" ? Math.round(v * 10) / 10 : v))}; dare ${g?.gen ? `${g.gen.dare.words}${g.gen.met ? " (met)" : ""}` : "none"}`,
       );
       [winAt, winGot, winLost] = [secs(), got, lost];
     }
@@ -1021,7 +1488,10 @@ for (const view of [
     if (f.threat !== null && f.threat < 12 && dare !== "clean") await tapText(".line-act", /Dart/);
     // (What the checklist and the dare ask, as a player reading them would: up into the light, a smaller cell taken in,
     // basking, a mate; else food.)
-    if (f.prey && (open("engulf") || dare === "engulf")) {
+    // (A cell grown large with a nucleus lives by taking in smaller cells, as What now? says: specks are little to it.)
+    const big = !!(s as unknown as { traits: { nucleus?: boolean; size: number } | null }).traits?.nucleus &&
+      ((s as unknown as { traits: { size: number } }).traits.size ?? 0) >= 6;
+    if (f.prey && (open("engulf") || dare === "engulf" || big)) {
       toward(f.prey.dx, f.prey.dy);
       if (Math.hypot(f.prey.dx, f.prey.dy) < 8) await tapText(".line-act", /Take in/);
       await hold(want);
@@ -1073,6 +1543,12 @@ for (const view of [
     `deaths: ${(await k<string[]>("globalThis.causalis.lineMode.deaths()")).join(" | ") || "none"}`,
   );
   say(`What now? when stuck: ${asked.join(" | ") || "never stuck 45 s"}`);
+  say(`bodies played ${bodiesPlayed}; first meals: ${meals.join(" | ") || "none"}`);
+  say(
+    `food told: ${[...foodTold].map(([key, r]) => `${key}: marked ${r.marked >= 0 ? `${r.marked.toFixed(1)} s in` : "never in 20 s"}`).join(" | ") || "no body"}`,
+  );
+  say(`DEFECTS (${defects.length}): ${defects.join(" || ") || "none"}`);
+  if (defects.length) bad++;
   if (errors.length) {
     bad++;
     say(`NOT no errors: ${errors.slice(0, 3).join(" | ").slice(0, 600)}`);

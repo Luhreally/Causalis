@@ -683,6 +683,10 @@ body.lining > *:not(#app) {
 .line-council.cannot .line-council-cost {
   color: #b9c2d8;
 }
+.line-council-way {
+  color: #c8f27a;
+  font-size: 13px;
+}
 /* (Its stars as a map: home in the middle, its reach, its ships; a star pressed is picked.) */
 .line-star-box {
   margin: 4px 0 8px;
