@@ -35,6 +35,19 @@ export type StoryOf = {
   readonly council: Council | null;
   /** This year's word, if given; what last year came to, in words. */
   readonly year: { readonly said: string | null; readonly last: readonly string[] };
+  /** Where the god's hand moved the line on (absent: never): from which stage, to what. */
+  readonly hand?: readonly { readonly from: string; readonly words: string }[];
+};
+
+/** The page that tells what the god's hand moved a line on to, by the stage it moved it from. */
+const HAND_TOLD: Readonly<Record<string, string>> = {
+  cell: "story:body",
+  body: "story:body",
+  now: "story:band",
+  band: "story:village",
+  settling: "story:village",
+  rising: "story:realm",
+  realm: "story:stars",
 };
 
 export const STORY = [
@@ -99,7 +112,13 @@ export function storyPage(
     page = (title: string, parts: HTMLElement[]): LinePage => ({
       title: `Your line's story: ${title}`,
       help: "help:story",
-      parts: [...parts, nav],
+      parts: [
+        ...parts,
+        ...(s.hand ?? [])
+          .filter((h) => HAND_TOLD[h.from] === ref)
+          .map((h) => fact("✋ The god's hand", `moved it on: ${h.words}`)),
+        nav,
+      ],
     });
   switch (ref) {
     case "story:cell":
@@ -145,6 +164,7 @@ export function storyPage(
               fact(
                 "Now",
                 `${s.band.size} in the band, ${s.band.born ? `${s.band.born} born under your hand` : "none born under your hand yet"}`,
+              ),
               ),
               fact(
                 "Sowing",

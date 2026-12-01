@@ -20,6 +20,7 @@ import {
   holdMeadow,
   meadowHeld,
   cellMiddle,
+  diesAt,
   heldFood,
   kinWalkIn,
   meadowOffers,
@@ -95,8 +96,12 @@ export function nicheOf(way: string, diet: string, neck = 0): string {
  * a generation played, one young and grown, its life before it (asked 2026-11-29: "deaths and what caused them").
  */
 function youngest(m: MeadowState, k: number, not: number | null): Beast | undefined {
-  const of = m.beasts.filter((x) => x.kind === k && x.doing !== "coming" && x.id !== not),
-    kind = m.kinds[k]!,
+  const kind = m.kinds[k]!,
+    all = m.beasts.filter((x) => x.kind === k && x.doing !== "coming" && x.id !== not),
+    // (And one with its life before it: of a kind whose grown ones were all near their end, the hand was put into one that
+    // died of its years three seconds after, and the next after it the same (2026-11-30, the play tool's sea drifters).)
+    lasting = all.filter((x) => diesAt(kind, x) - x.age > LIVES_ON),
+    of = lasting.length ? lasting : all,
     up = of.filter((x) => x.age > kind.grown),
     // (Of those, one able to live on: not starving. The hand put into a kinswoman at a few in a hundred fed starved
     // seconds after, again and again, its line's play a string of deaths it could do nothing about.)
@@ -116,6 +121,8 @@ function youngest(m: MeadowState, k: number, not: number | null): Beast | undefi
     able.length ? a.age - b.age || a.id - b.id : b.energy - a.energy || a.id - b.id,
   )[0];
 }
+/** The life left (s) a beast the hand is put into should have, where any of its kind has: time to eat, call and court. */
+const LIVES_ON = 40;
 /** How often one of its kind may walk in where none grown is left about the one held (s). */
 const KIN_EVERY = 8;
 /** How far each of a kind's foods lies from a beast of it (m): its leaves, grass, kills or prey. None for a swimmer. */
@@ -1090,6 +1097,12 @@ export class LineCreature {
     return 1 - this.hunter.grip / GRIP;
   }
 
+  /** The one held fed full (the god's hand moving the line on: one that has lived well to come so far). */
+  fill(): void {
+    const held = this.meadow ? meadowHeld(this.meadow) : null;
+    if (held) held.b.energy = 1;
+  }
+
   /** The hand gone on into another of the line's own kind about it (false: none is left there). */
   kin(): boolean {
     const m = this.meadow;
@@ -1159,13 +1172,14 @@ export class LineCreature {
     young: number;
     killed: number;
     called: number;
+    pack: number;
   } | null {
     const m = this.meadow,
       held = m ? meadowHeld(m) : null;
     if (!held) return null;
     return {
       // (The line's own weight: the meadow keeps its beasts no lighter than its own least.)
-      words: `${held.k.name} · ${sizeTier(this.mass).words}, ${this.mass >= 1 ? `${this.mass.toFixed(1)} kg` : this.mass >= 0.001 ? `${(this.mass * 1000).toFixed(this.mass < 0.01 ? 1 : 0)} g` : `${Math.round(this.mass * 1e6)} mg`} · ${held.b.doing}`,
+      words: `${held.k.name} · ${sizeTier(this.mass).words}, ${this.mass >= 1 ? `${this.mass.toFixed(1)} kg` : this.mass >= 0.001 ? `${(this.mass * 1000).toFixed(this.mass < 0.01 ? 1 : 0)} g` : `${Math.round(this.mass * 1e6)} mg`} · ${held.b.doing}${held.h.pack.length ? ` · 🐾 pack of ${held.h.pack.length + 1}` : ""}`,
       fed: held.b.energy,
       x: held.b.x,
       z: held.b.z,
@@ -1173,6 +1187,7 @@ export class LineCreature {
       young: held.h.young,
       killed: held.h.killed,
       called: held.h.called,
+      pack: held.h.pack.length,
     };
   }
 

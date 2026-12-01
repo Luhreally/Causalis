@@ -27,7 +27,7 @@ import {
 } from "../view/index.ts";
 import { InstancedBatch, boxMesh, capsuleMesh, coneMesh, cylinderMesh, keptMesh } from "./batch.ts";
 import { billboard, glowMaterial } from "./glow.ts";
-import { grassDrawn } from "./meadow.ts";
+import { grassCapOf, grassDrawn } from "./meadow.ts";
 import { flatMaterial, type Rgb, type Stage } from "./stage.ts";
 
 const M = 0.1;
@@ -122,8 +122,12 @@ export class BandLayer {
   private readonly blaze: pc.Entity;
   private shown = 0;
 
+  /** The meadow's root it is drawn under (the grass's height there, for what lies on it). */
+  private readonly parent: pc.Entity;
+
   constructor(stage: Stage, parent: pc.Entity) {
     this.stage = stage;
+    this.parent = parent;
     const box = keptMesh(boxMesh(stage)),
       cone = keptMesh(coneMesh(stage, 0.5, 1, 9)),
       cyl = keptMesh(cylinderMesh(stage, 0.5, 1, 8));
@@ -465,7 +469,9 @@ export class BandLayer {
         z = w.z * M + Math.cos(a) * r;
       // (On the grass where they fell, not lost in it.)
       out[0] = x;
-      out[1] = (m ? grassDrawn(m.grass[meadowCellAt(x / M, z / M)] ?? 0) : 0) + 0.02 * u;
+      out[1] =
+        (m ? grassDrawn(m.grass[meadowCellAt(x / M, z / M)] ?? 0, grassCapOf(this.parent)) : 0) +
+        0.02 * u;
       out[2] = z;
       out[3] = (0.12 + 0.08 * (((j * 7) % 5) / 4)) * u;
       out[4] = 0.03 * u;

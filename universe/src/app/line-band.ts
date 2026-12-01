@@ -43,6 +43,10 @@ export class LineBand {
   /** A night being slept through (🌙 Sleep): its pace hurried until morning. */
   sleeping = false;
   readonly scene: MeadowScene;
+  /** The band's figures' parts drawn this frame (the look tools). */
+  folkParts(): number {
+    return this.folk.count();
+  }
   private readonly folk: BandLayer;
   private readonly marks: LineBandMarks;
   private readonly stage: Stage;

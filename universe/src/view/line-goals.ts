@@ -515,11 +515,11 @@ export function bodyGoals(i: number, o: BodyGoalsOf): Goal[] {
     ...(o.calls
       ? [
           {
-            id: "call",
-            icon: "📣",
+            id: "pack",
+            icon: "🐾",
             need: 2,
-            words: "Call your own 2 times",
-            why: "Kin that keep together see a hunter sooner and find mates nearer.",
+            words: "Keep a pack: 2 of your own with you (📣 Call)",
+            why: "Kin that answer your call keep with you: a hunter singles out one alone, not one of many eyes.",
           },
         ]
       : []),
@@ -619,6 +619,7 @@ export function bandGoals(grain: boolean): Goal[] {
       words: "A child born (keep the band fed)",
       why: "A band long fed has children: a band that grows needs more than foraging gives.",
     },
+
     ...(grain
       ? [
           {

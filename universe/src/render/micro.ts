@@ -29,6 +29,8 @@ export class MicroScene {
   private readonly grain: InstancedBatch;
   private grainColor: Rgb = [0.42, 0.36, 0.3];
   private readonly water = new pc.Entity("water");
+  /** The last drop laid out: its cells and specks, and those of them drawn (the look tools' dolly: none may go missing). */
+  shown = { cells: 0, drawn: 0, motes: 0, motesDrawn: 0 };
 
   constructor(stage: Stage) {
     this.stage = stage;
@@ -127,6 +129,12 @@ export class MicroScene {
       this.grainColor = grain;
     }
     place(this.grain, d.grain.slice(0, 8));
+    this.shown = {
+      cells: d.kinds.reduce((n, p) => n + p.length, 0),
+      drawn: d.kinds.reduce((n, p) => n + Math.min(p.length, MOST_KIND), 0),
+      motes: d.motes.length,
+      motesDrawn: Math.min(d.motes.length, MOST),
+    };
     place(this.skins, []);
     place(this.bits, []);
     d.kinds.forEach((parts, i) => {

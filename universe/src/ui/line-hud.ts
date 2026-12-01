@@ -96,6 +96,9 @@ export class LineHud {
   private readonly keys = new Set<string>();
   private pressed: number[] = [];
   private pinch = 1;
+  /** The fingers on the scene now (a phone's), and the pinch begun when a second came down: their spread then, the eye's. */
+  private readonly fingers = new Map<number, { x: number; y: number }>();
+  private pinchFrom: { d: number; z: number } | null = null;
   onWake: () => void = () => {};
   onHelp: () => void = () => {};
   onName: () => void = () => {};
@@ -241,6 +244,48 @@ export class LineHud {
       },
       { passive: false },
     );
+    // (Two fingers on the scene: spread to draw the eye near, pinched to stand it off. A finger that was on the stick
+    // lets the stick go. Read on the window, since the scene beside the stick's zone takes no touch of the HUD's own.)
+    const finger = (e: PointerEvent) => {
+      if (e.pointerType !== "touch" || this.element.hidden) return false;
+      const t = e.target as HTMLElement | null;
+      return !t?.closest?.(".line-layer, .line-hud button");
+    };
+    const spread = () => {
+      const [a, b] = [...this.fingers.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) || 1 : 1;
+    };
+    addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!finger(e)) return;
+        this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.fingers.size === 2) {
+          if (this.held) this.release();
+          this.pinchFrom = { d: spread(), z: this.pinch };
+        }
+      },
+      true,
+    );
+    addEventListener(
+      "pointermove",
+      (e) => {
+        if (!this.fingers.has(e.pointerId)) return;
+        this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.pinchFrom && this.fingers.size >= 2)
+          this.pinch = Math.max(0.55, Math.min(1.8, (this.pinchFrom.z * this.pinchFrom.d) / spread()));
+      },
+      true,
+    );
+    for (const end of ["pointerup", "pointercancel"])
+      addEventListener(
+        end,
+        (e) => {
+          this.fingers.delete((e as PointerEvent).pointerId);
+          if (this.fingers.size < 2) this.pinchFrom = null;
+        },
+        true,
+      );
     this.element.addEventListener("contextmenu", (e) => e.preventDefault());
     parent.append(this.element);
     // (How tall the top's column stands: what opens over the drop opens under it.)
