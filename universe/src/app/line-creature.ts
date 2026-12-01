@@ -933,11 +933,20 @@ export class LineCreature {
     const m = this.meadow,
       held = m ? meadowHeld(m) : null;
     if (!m || !held) return "no body";
-    const hunter = m.beasts.find((o) => o.doing !== "coming" && huntsIt(m.kinds[o.kind]!, held.k));
-    if (!hunter) return "no hunter of it in its meadow";
+    let hunter = m.beasts.find((o) => o.doing !== "coming" && huntsIt(m.kinds[o.kind]!, held.k)),
+      told = "set";
+    // (None hunts it there yet (a first land, before anything on it hunts): another kind's beast is drawn as one, a
+    // stand-in for the look only, so a hunter's mark is seen on the ground; it hunts nothing.)
+    if (!hunter) {
+      hunter = m.beasts.find((o) => o.doing !== "coming" && o.kind !== held.b.kind);
+      if (!hunter) return "no hunter of it in its meadow, and no other kind to stand in";
+      const stand = m.kinds[hunter.kind]!;
+      this.scene.huntsHeld = (k, line) => k === stand || huntsIt(k, line);
+      told = "stand-in";
+    }
     hunter.x = held.b.x + 9;
     hunter.z = held.b.z + 3;
-    return "set";
+    return told;
   }
 
   /** Its home, from it (m), for the strip and the play tools (null: none). */

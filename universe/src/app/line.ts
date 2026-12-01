@@ -244,7 +244,14 @@ type SagaData = {
     goal?: GoalState;
   } | null;
   /** The bands about its band and what it did with them (2026-12-01): a feast or a raid. */
-  neighbours?: { people: string; land: string; met: "feast" | "raid" }[];
+  /** (Its camp's place, `cell` and `id`, kept too: a land's name changes once a village there is named.) */
+  neighbours?: {
+    people: string;
+    land: string;
+    met: "feast" | "raid";
+    cell?: number;
+    id?: number;
+  }[];
   /**
    * How its bodies lived among others (2026-12-01): the most kept with one at once (its own and other kinds), the beasts
    * of other kinds that kept with it, the kills brought down. Its way, read from these, carries into its people's band.
@@ -1382,7 +1389,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     await askNeighbours();
     // (Its neighbours met before, met still.)
     for (const n of neighbours) {
-      const was = saga.neighbours?.find((x) => x.people === n.people && x.land === n.land);
+      const was = saga.neighbours?.find((x) =>
+        x.cell !== undefined
+          ? x.cell === n.cell && x.id === n.id
+          : x.people === n.people && x.land === n.land,
+      );
       if (was) n.met = was.met;
     }
     ended = false;
@@ -4824,7 +4835,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!saga) return;
     saga.neighbours = neighbours
       .filter((n) => n.met)
-      .map((n) => ({ people: n.people, land: n.land, met: n.met as "feast" | "raid" }));
+      .map((n) => ({
+        people: n.people,
+        land: n.land,
+        met: n.met as "feast" | "raid",
+        cell: n.cell,
+        id: n.id,
+      }));
     const g = saga.goal?.stage === "band" ? saga.goal : null;
     if (g) g.tally.met = Math.max(g.tally.met ?? 0, saga.neighbours.length ? 1 : 0);
     void keepSaga();
