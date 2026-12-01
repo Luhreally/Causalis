@@ -388,6 +388,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
   /** A moment that marks a step earned: its name, and when. */
   const stepUp = (title: string, words: string) => {
+    // (Not over a card or a page: what it says is said there, and the two would stand over each other.)
+    if (hud.layer.firstElementChild) return;
     const banner = el("div", "line-step-up");
     banner.append(el("strong", "", title), el("br"), el("span", "", words));
     hud.element.append(banner);
@@ -802,6 +804,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
   const openPage = (ref: string) => {
     if (hud.layer.firstElementChild !== pages.element) layer(pages.element);
+    else for (const b of hud.element.querySelectorAll(".line-step-up")) b.remove();
     pages.open(ref);
     if (ref === "cell" || ref === "line" || ref.startsWith("gen:")) guide.did("page");
   };
@@ -3696,6 +3699,15 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         // (This age's goals counted met, a young of its own chosen, bred on to the next age as play breeds it.)
         const g = saga.goal!,
           b = saga.body!;
+        // (Its kin bred on through the years between take some seconds: said, the meadow held still under it meanwhile.)
+        layer(
+          card(
+            "✋ The god's hand…",
+            ["It carries your line on to its next age: its kin bred on through the years between."],
+            [],
+            "help:body",
+          ),
+        );
         for (const x of g.goals) g.tally[x.id] = Math.max(g.tally[x.id] ?? 0, x.need);
         offered = [];
         const list = await d.client.query<LineBody[]>({
@@ -3712,6 +3724,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         });
         if (!list.length) {
           offered = null;
+          layer(null);
+          hud.say("The god's hand found no young of your line to carry on: play this age on", false);
           return false;
         }
         const ch = chaptersNow()[g.step],
