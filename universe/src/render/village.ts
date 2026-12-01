@@ -3363,10 +3363,14 @@ export class VillageScene {
     // The woodlot (Phase 41 M200): a tree coming down at its feller's first blows' end, lying
     // as it is cut up, then its stump; saplings growing where trees were felled.
     if (this.forest.length) {
-      const f = fellingNow(plan, t);
-      if (f.key !== this.fellKey) {
-        this.fellKey = f.key;
-        this.plant(f);
+      const f = fellingNow(plan, t),
+        // (The greatest fire's ash, as far as it has gone, takes the trees it reaches with all else: W5. Read in steps of
+        // 4 m as it goes out, the trees set again at each.)
+        ash = this.town.ashGone(t),
+        key = `${f.key}|${Math.ceil(ash / 4)}`;
+      if (key !== this.fellKey) {
+        this.fellKey = key;
+        this.plant(f, ash);
       }
       this.fallen(f);
       this.fellNow = f;
@@ -4396,14 +4400,23 @@ export class VillageScene {
 
   /**
    * The trees as the woodlot has them (Phase 41 M200): each part's trees, those felled hidden and
-   * saplings grown small (none felled: `f` null); and the stumps.
+   * saplings grown small (none felled: `f` null), and those the greatest fire's ash has reached (within `ash` m of the
+   * middle) gone; and the stumps.
    */
-  private plant(f: Felling | null): void {
+  private plant(f: Felling | null, ash = 0): void {
     for (const part of this.forest)
       part.batch.set(part.list.length, (i, out) => {
         const t = part.list[i]!,
           k = part.index[i]!;
         let as = t;
+        if (ash > 0 && Math.hypot(t.x, t.z) < ash) {
+          out[0] = t.x * M;
+          out[1] = -10;
+          out[2] = t.z * M;
+          out[3] = out[4] = out[5] = 0;
+          out[6] = 0;
+          return;
+        }
         if (f?.down.has(k)) {
           const g = f.saplings.get(k);
           if (g === undefined) {
