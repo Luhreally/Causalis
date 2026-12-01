@@ -116,20 +116,25 @@ try {
       page.on("crash", () => errors.push("page crashed"));
       await page.clock.install();
       await page.goto(`${base}?seed=stability&year=2&hold&tier=phone`);
-      await page.waitForFunction(
-        () => typeof causalis !== "undefined" && (causalis.drawn?.() ?? 0) > 0,
+      // A phone's starting quality, read in the frame the world is first drawn: from then the automatic quality counts the
+      // frames, and ninety too slow for a phone step it down to Low (main.ts AutoQuality), as it should on a slow machine.
+      // Read after the first save, on CI's webkit (ci/release-16) the step had already come, and Low was read.
+      const started = await page.waitForFunction(
+        () =>
+          typeof causalis !== "undefined" &&
+          (causalis.drawn?.() ?? 0) > 0 && {
+            quality: causalis.quality(),
+            pixels: causalis.stage.device.maxPixelRatio,
+          },
         undefined,
         { timeout: 90_000 },
       );
+      const initial = (await started.jsonValue()) as { quality: string; pixels: number };
       await page.waitForURL(/load=/);
-      const initial = await page.evaluate(async () => ({
-        quality: causalis.quality(),
-        pixels: causalis.stage.device.maxPixelRatio,
-        saves: await causalis.client.saves(),
-      }));
+      const saves = await page.evaluate(() => causalis.client.saves());
       assert.equal(initial.quality, "balanced");
       assert.equal(initial.pixels, 1.5);
-      assert.ok(initial.saves.some((s) => s.name === "earth:stability:auto"));
+      assert.ok(saves.some((s) => s.name === "earth:stability:auto"));
 
       await page.evaluate(async (to) => {
         await causalis.client.advance(to);
