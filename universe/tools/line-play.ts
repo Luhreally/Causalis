@@ -525,7 +525,7 @@ for (const view of [
         landHuntTried = true;
         const set = await k<string>("globalThis.causalis.lineMode.huntNear?.() ?? 'no hook'");
         say(`${secs().toFixed(0)} s: FORCE a hunter near it on land: ${set}`);
-        if (set === "set") {
+        if (set === "set" || set === "stand-in") {
           await page.waitForTimeout(600);
           await looksAt("body hunter on land");
         }
