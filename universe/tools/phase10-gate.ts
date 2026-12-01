@@ -568,6 +568,22 @@ await page.waitForTimeout(1500);
         return best ? { ...best, under: there } : { x: at.x, y: at.y, under: there };
       })()`);
     rest = await k<{ x: number; y: number }>("({ x: innerWidth / 2, y: innerHeight / 2 })");
+    // (Every wheel the page is given from here, and what the rig made of each: told where it did not come back.)
+    await k(`(() => {
+      const w = globalThis, r = w.causalis.rig, z = r.zoom.bind(r);
+      w.__wheels = [];
+      w.__zooms = [];
+      addEventListener("wheel", (e) => {
+        w.__wheels.push({ t: Math.round(performance.now()), on: e.target.tagName + "." + String(e.target.className).slice(0, 30), dy: e.deltaY, scale: w.causalis.scale(), enabled: r.enabled, hushed: Number.isFinite(r.hushedFor) ? Math.round(r.hushedFor) : -1, distance: +r.distance.toFixed(2) });
+        if (w.__wheels.length > 400) w.__wheels.shift();
+      }, { capture: true, passive: true });
+      r.zoom = (f, x, y) => {
+        const before = r.distance;
+        z(f, x, y);
+        w.__zooms.push({ t: Math.round(performance.now()), before: +before.toFixed(2), after: +r.distance.toFixed(2), pushing: +r.pushing.toFixed(2), scale: w.causalis.scale() });
+        if (w.__zooms.length > 400) w.__zooms.shift();
+      };
+    })()`);
     await whileNot(
       async () => (await scale()) === "globe",
       async () => {
@@ -584,10 +600,20 @@ await page.waitForTimeout(1500);
     await page.waitForTimeout(1500);
     // (Where it did not come back: the zoom as it stood, read for why. On ci/release-11 it did not, twice, where on
     // ci/release-10 it did with the same camera and zoom; and drawn in software here it did not at release-10's tip either.)
-    if ((await scale()) !== "globe")
+    if ((await scale()) !== "globe") {
       say(
         `the zoom as it stood: ${JSON.stringify(await k<unknown>("globalThis.causalis.zoomState?.() ?? null"))}`,
       );
+      say(
+        `the wheels it was given and what the rig did: ${JSON.stringify(
+          await k<unknown>(`(() => {
+            const w = globalThis, by = {};
+            for (const z of w.__zooms) by[z.scale] = (by[z.scale] ?? 0) + 1;
+            return { wheels: w.__wheels.length, zooms: w.__zooms.length, zoomsBy: by, lastWheels: w.__wheels.slice(-4), lastZooms: w.__zooms.slice(-4) };
+          })()`),
+        )}`,
+      );
+    }
     check((await scale()) === "globe", "zooming out from a village did not come back to the globe");
   }
 }
