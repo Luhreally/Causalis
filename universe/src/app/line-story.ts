@@ -368,8 +368,8 @@ export function storyPage(
       if (st.wants.length) {
         parts.push(
           fact(
-            "Not at the stars yet",
-            `${r.name} is ${Math.round((100 * st.path.done) / Math.max(1, st.path.of))}% of its way to a ship (${st.path.done} of ${st.path.of} steps: the crafts a ship comes of, its firsts in orbit, its machines)`,
+            st.ships.length ? "Its next ship" : "Not at the stars yet",
+            `${r.name} is ${Math.round((100 * st.path.done) / Math.max(1, st.path.of))}% of its way to ${st.ships.length ? "another" : "a"} ship (${st.path.done} of ${st.path.of} steps: the crafts a ship comes of, its firsts in orbit, its machines)`,
           ),
         );
         // (Each lack: what it waits on, and what its ruler may do about it now: each word toward a ship with who, what it
@@ -399,7 +399,22 @@ export function storyPage(
       }
       // (First, the stage's own key where there is a ship to wait for: the years let pass in the mode, until the
       // ship asked for sails, or until one under way comes down.)
-      const under = st.ships.filter((x) => !x.arrived);
+      // (Nothing lacking: its ship sent now on its ruler's word, said with what it costs, beside letting the years pass.)
+      for (const v of st.verbs.filter((y) => y.key === "ship")) {
+        const box = el(
+          "div",
+          v.why ? "line-council line-ship-word cannot" : "line-council line-ship-word",
+        );
+        box.append(
+          el("div", "line-council-what", `${v.icon} ${v.label}`),
+          el("div", "line-council-cost", `Costs: ${v.cost}`),
+          el("div", "line-council-cost", `Does: ${v.effect}`),
+          ...(v.why ? [el("div", "line-council-cost", `Not now: ${v.why}`)] : []),
+          space.verb(v, !v.why),
+        );
+        parts.push(box);
+      }
+      const under = st.ships.filter((x) => !x.arrived && !x.far);
       if (under.length) parts.push(space.ride("🚀 Ride aboard your ship", under[0]!.land));
       else if (st.asked && !st.asked.taken && !st.wants.length)
         parts.push(space.run("⏭ Let the years pass until it sails"));
@@ -438,7 +453,13 @@ export function storyPage(
             sh.arrived ? "Come down" : `Under way, arriving in the year ${sh.arrives}`,
             `${sh.words}${sh.asked ? ", the star you asked it to sail for" : ""}`,
           ),
-          go(sh.arrived ? "🏙️ Go and see the colony" : "🚀 Go and see the ship", sh.land),
+          ...(sh.far
+            ? [
+                para(
+                  "It sailed with every land kept for ships taken: its people are told as a number.",
+                ),
+              ]
+            : [go(sh.arrived ? "🏙️ Go and see the colony" : "🚀 Go and see the ship", sh.land)]),
         );
       if (st.stars.length) {
         parts.push(

@@ -32,8 +32,16 @@ import {
   spaceOf,
   spendMachines,
 } from "../space/space.ts";
-import { STARSHIP_MACHINES, voyagePath, type VoyageStep } from "../space/voyages.ts";
+import {
+  STARSHIP_MACHINES,
+  sailOnWord,
+  sailProblem,
+  voyagePath,
+  voyageReach,
+  type VoyageStep,
+} from "../space/voyages.ts";
 import { giftOf, rulerProblem } from "./reign.ts";
+import { spareOf } from "../war/bonds.ts";
 
 export const SHIPWORK_EVENTS = {
   /** A ruler's word toward a ship: a craft brought, a first flown, machines made or bought. */
@@ -41,7 +49,17 @@ export const SHIPWORK_EVENTS = {
 };
 
 /** How a ruler may close a lack. */
-export const SHIP_WORDS = ["bring", "send", "take", "find", "fly", "works", "buy"] as const;
+export const SHIP_WORDS = [
+  "bring",
+  "send",
+  "take",
+  "find",
+  "fly",
+  "works",
+  "buy",
+  "make",
+  "sail",
+] as const;
 export type ShipWord = (typeof SHIP_WORDS)[number];
 
 /** What each costs and does, for its words. */
@@ -58,18 +76,22 @@ export const SHIPWORK = {
   findWealth: 0.1,
   /** The unrest it adds in each of its lands (0 … 1). */
   findUnrest: 0.05,
+  /** The share of its tools and coal its works may turn to the ship at a word: the rest its own lands' still. */
+  worksShare: 0.5,
   /** The unrest each tenth of a ship's machines made by its works adds in each land. */
   worksUnrest: 0.03,
   /** The share of the seller's machines it will part with. */
   sellShare: 0.25,
-  /** The share of its own grain a realm will pay with. */
-  payShare: 0.5,
+  /** Machines made in its own works for grain: so many times their worth (the coal, tools and hands bought). */
+  makePrice: 2,
+  /** The unrest that adds in each of its lands. */
+  makeUnrest: 0.04,
 } as const;
 
 /** A ruler's word toward a ship, as the stars page shows it before it is pressed. */
 export type ShipVerb = {
-  /** The want it closes (voyages.ts VoyageStep key). */
-  readonly key: VoyageStep["key"];
+  /** The want it closes (voyages.ts VoyageStep key), or "ship": nothing lacking, the ship itself sent. */
+  readonly key: VoyageStep["key"] | "ship";
   readonly word: ShipWord;
   readonly icon: string;
   /** What, and who: "Send for the craft of steel from the league of Varn". */
@@ -273,6 +295,21 @@ const FIRSTS = {
 
 /** The verbs that would close what a realm lacks to send a ship, as its ruler may give them now. */
 export function shipVerbs(ctx: PopulationContext, p: Polity): ShipVerb[] {
+  // (Nothing lacking: the ship itself sent now, without waiting on the year its realm would choose.)
+  if (!voyageReach(ctx, p, 1).wants.length)
+    return [
+      {
+        key: "ship",
+        word: "sail",
+        icon: "🚀",
+        label: "Send your realm's ship to the stars now",
+        cost: `the ${n(STARSHIP_MACHINES)} machines a ship takes, and ${n(500)} of its people from its most crowded land`,
+        effect:
+          "a ship of yours sails at once, for the star you asked for if it is still free, else the one its realm would choose",
+        why: sailProblem(ctx, p),
+        args: { word: "sail" },
+      },
+    ];
   const path = voyagePath(ctx, p),
     out: ShipVerb[] = [];
   for (const step of path.steps) {
@@ -290,7 +327,7 @@ export function shipVerbs(ctx: PopulationContext, p: Polity): ShipVerb[] {
           effect:
             f.next === "station"
               ? "a station kept in orbit: that want closed"
-              : `${FIRSTS[f.next]} in orbit, a step on the way to a station`,
+              : `${f.next === "satellite" ? "its first satellite in orbit" : FIRSTS[f.next]}, a step on the way to a station`,
           why: !f.launcher
             ? "Its seat can build no launcher yet: its engines cannot lift a craft to orbit"
             : f.debris.loss > DEBRIS.dare
@@ -315,25 +352,42 @@ export function shipVerbs(ctx: PopulationContext, p: Polity): ShipVerb[] {
         icon: "🏭",
         label: "Turn your realm's works to machines for the ship",
         cost: w.made
-          ? `${n(w.tools)} tools and ${n(w.coal)} coal from its stores, and ${Math.round(100 * w.unrest)} more in a hundred of unrest in each of its lands for the hands taken from other work`
+          ? `${n(w.tools)} tools and ${n(w.coal)} coal (no more than half its stores), and ${Math.round(100 * w.unrest)} more in a hundred of unrest in each of its lands for the hands taken from other work`
           : "—",
         effect: `${n(w.made)} machines made: a ship's machines ${pct(have)}% → ${pct(have + w.made)}%`,
         why: w.why,
         args: { word: "works" },
       });
-      // Or bought of the realm that has most to sell.
-      const b = buyPlan(ctx, p, short);
+      // Or bought of the realms it meets, a share of each one's.
+      const b = buyPlan(ctx, p, short),
+        top = b.lots[0];
       out.push({
         key: "machines",
         word: "buy",
         icon: "⚖️",
-        label: b.from ? `Buy machines of ${realmName(b.from)}` : "Buy machines of another realm",
+        label: top
+          ? `Buy machines of the realms you meet (${b.lots.length === 1 ? realmName(top.from) : `${b.lots.length} realms, the most of ${realmName(top.from)}`})`
+          : "Buy machines of the realms you meet",
         cost: b.made
-          ? `${n(b.grain)} grain${b.sworn ? " (half their worth: you are sworn to each other)" : " at their worth"}`
+          ? `${n(b.grain)} of its spare grain at their worth${b.sworn ? " (half from those sworn to you)" : ""}`
           : "—",
         effect: `${n(b.made)} machines brought to your seat: a ship's machines ${pct(have)}% → ${pct(have + b.made)}%`,
         why: b.why,
-        args: { word: "buy", ...(b.from ? { from: b.from.ref } : {}) },
+        args: { word: "buy" },
+      });
+      // Or made in its own works, its grain paying for the coal, tools and hands they lack.
+      const m = makePlan(ctx, p, Math.max(0, short - w.made));
+      out.push({
+        key: "machines",
+        word: "make",
+        icon: "⚙️",
+        label: "Pay for machines made in your realm's works with its grain",
+        cost: m.made
+          ? `${n(m.grain)} of its spare grain (twice their worth: the coal, tools and hands its works lack bought with it), and ${Math.round(100 * SHIPWORK.makeUnrest)} more in a hundred of unrest in each of its lands`
+          : "—",
+        effect: `${n(m.made)} machines made: a ship's machines ${pct(have)}% → ${pct(have + m.made)}%`,
+        why: m.why,
+        args: { word: "make" },
       });
     }
   }
@@ -358,7 +412,7 @@ function worksPlan(ctx: PopulationContext, p: Polity, short: number) {
     ins = new Map(recipe.inputs.map(([g, k]) => [g, k])),
     batches = Math.min(
       Math.ceil(short / per),
-      ...[...ins].map(([g, k]) => Math.floor(heldOf(ctx, p, g) / k)),
+      ...[...ins].map(([g, k]) => Math.floor((heldOf(ctx, p, g) * SHIPWORK.worksShare) / k)),
     );
   if (batches < 1)
     return {
@@ -377,29 +431,77 @@ function worksPlan(ctx: PopulationContext, p: Polity, short: number) {
   };
 }
 
-/** Machines bought of the realm with most to sell, met and at peace: so many, for so much grain. */
+/** Machines bought of the realms met and at peace, a share of each one's, the sworn (at half) and the richest first. */
 function buyPlan(ctx: PopulationContext, p: Polity, short: number) {
   const diplomacy = diplomacyOf(ctx.world),
-    wars = warsOf(ctx.world);
-  let from: Polity | null = null,
-    most = 0;
+    wars = warsOf(ctx.world),
+    sellers: { from: Polity; has: number; price: number }[] = [];
   for (const r of politiesOf(ctx.world).living()) {
     if (r.ref === p.ref || !diplomacy.get(p.ref, r.ref) || wars.between(p.ref, r.ref)) continue;
-    const m = machinesOfRealm(ctx, r);
-    if (m > most || (m === most && from && r.ref < from.ref)) {
-      from = r;
-      most = m;
-    }
+    const has = Math.floor(machinesOfRealm(ctx, r) * SHIPWORK.sellShare);
+    if (has < 1) continue;
+    const sworn = !!diplomacy.get(p.ref, r.ref)?.pact;
+    sellers.push({
+      from: r,
+      has,
+      price: GOODS[G.machines]!.value * (sworn ? SHIPWORK.swornShare : 1),
+    });
   }
-  const none = { from, made: 0, grain: 0, sworn: false };
-  if (!from || most < 1)
-    return { ...none, why: "No realm you have met and are at peace with has machines to sell" };
-  const sworn = !!diplomacy.get(p.ref, from.ref)?.pact,
-    price = GOODS[G.machines]!.value * (sworn ? SHIPWORK.swornShare : 1),
-    purse = Math.floor(heldOf(ctx, p, G.grain) * SHIPWORK.payShare),
-    made = Math.floor(Math.min(short, most * SHIPWORK.sellShare, purse / price));
-  if (made < 1) return { ...none, sworn, why: "Your realm has too little grain to pay for any" };
-  return { from, made, grain: Math.ceil(made * price), sworn, why: null as string | null };
+  sellers.sort((a, b) => a.price - b.price || b.has - a.has || (a.from.ref < b.from.ref ? -1 : 1));
+  let purse = spareOf(ctx, p),
+    left = short,
+    grain = 0;
+  const lots: { from: Polity; n: number; grain: number }[] = [];
+  for (const s of sellers) {
+    if (left < 1 || purse < s.price) break;
+    const k = Math.floor(Math.min(left, s.has, purse / s.price));
+    if (k < 1) continue;
+    const g = Math.ceil(k * s.price);
+    lots.push({ from: s.from, n: k, grain: g });
+    left -= k;
+    purse -= g;
+    grain += g;
+  }
+  const made = short - left,
+    sworn = lots.some((l) => l.grain < l.n * GOODS[G.machines]!.value);
+  if (!sellers.length)
+    return {
+      lots,
+      made: 0,
+      grain: 0,
+      sworn,
+      why: "No realm you have met and are at peace with has machines to sell",
+    };
+  if (made < 1)
+    return {
+      lots,
+      made: 0,
+      grain: 0,
+      sworn,
+      why: "Its people eat all the grain they have: none is spare to pay with (beyond three years' bread)",
+    };
+  return { lots, made, grain, sworn, why: null as string | null };
+}
+
+/** Machines made in a realm's own works, its grain paying twice their worth: so many, for so much grain. */
+function makePlan(ctx: PopulationContext, p: Polity, short: number) {
+  const known = (id: string) => p.members.some((c) => knows(ctx, c, id));
+  if (!known("factories") && !known("sea-works"))
+    return {
+      made: 0,
+      grain: 0,
+      why: "No land of your realm knows the making of machines in works (factories) yet",
+    };
+  const price = GOODS[G.machines]!.value * SHIPWORK.makePrice,
+    purse = spareOf(ctx, p),
+    made = Math.floor(Math.min(short, purse / price));
+  if (made < 1)
+    return {
+      made: 0,
+      grain: 0,
+      why: "Its people eat all the grain they have: none is spare to pay with (beyond three years' bread)",
+    };
+  return { made, grain: Math.ceil(made * price), why: null as string | null };
 }
 
 /** Why a ruler's word toward a ship cannot be given (null: it can). */
@@ -510,12 +612,34 @@ export function installShipwork(world: World, ctx: () => PopulationContext): voi
         }
         case "buy": {
           const b = buyPlan(c, p, Math.max(0, Math.ceil(shipNeeds() - machinesOfRealm(c, p))));
-          if (!b.made || !b.from) return;
-          const paid = takeFrom(c, p, G.grain, b.grain),
-            got = takeFrom(c, b.from, G.machines, b.made);
-          markets.of(b.from.seat).move("in", G.grain, paid);
-          markets.of(p.seat).move("in", G.machines, got);
-          emit({ machines: got, grain: paid, from: realmName(b.from) });
+          let got = 0,
+            paid = 0;
+          for (const l of b.lots) {
+            const g = takeFrom(c, p, G.grain, l.grain),
+              m = takeFrom(c, l.from, G.machines, l.n);
+            markets.of(l.from.seat).move("in", G.grain, g);
+            markets.of(p.seat).move("in", G.machines, m);
+            got += m;
+            paid += g;
+          }
+          emit({
+            machines: got,
+            grain: paid,
+            from: b.lots.length === 1 ? realmName(b.lots[0]!.from) : `${b.lots.length} realms`,
+          });
+          return;
+        }
+        case "sail": {
+          sailOnWord(c, p, command.id);
+          return;
+        }
+        case "make": {
+          const m = makePlan(c, p, Math.max(0, Math.ceil(shipNeeds() - machinesOfRealm(c, p))));
+          if (!m.made) return;
+          takeFrom(c, p, G.grain, m.grain);
+          markets.of(p.seat).move("made", G.machines, m.made);
+          const event = emit({ machines: m.made, grain: m.grain });
+          stir(world, p, SHIPWORK.makeUnrest, event);
           return;
         }
       }

@@ -783,7 +783,13 @@ export class MeadowScene {
           inPool = !!s.pond && Math.hypot(b.x - s.pond.x, b.z - s.pond.z) < s.pond.r,
           top = inPool ? 0.02 : grassDrawn(s.grass[meadowCellAt(b.x, b.z)] ?? 0, this.grassCap),
           // (Wider than the body and its legs, so that it shows about a beast seen from the side, not only from above.)
-          r = Math.max(0.35, k.length * 0.62) * grownOf(k, b) * M * (id === "me" ? 1.15 : 1);
+          // (A hunter's the widest: one only as wide as its body showed a sliver of red past it, seen from above in the
+          // shallows the less; now red stands out all about it.)
+          r =
+            Math.max(0.35, k.length * 0.62) *
+            grownOf(k, b) *
+            M *
+            (id === "me" ? 1.15 : id === "hunter" ? 1.6 : 1);
         out[0] = b.x * M;
         out[1] = top + 0.004;
         out[2] = b.z * M;

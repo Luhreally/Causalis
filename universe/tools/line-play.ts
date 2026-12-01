@@ -819,9 +819,10 @@ for (const view of [
     const at = ((await state()) as unknown as { standing: string | null }).standing;
     if (at === "stars" && (await toStory("Its stars"))) {
       await page.waitForTimeout(900);
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 8; i++) {
+        // (As a player reads them: a craft or a flight first, as listed; of the ways to machines, the one that brings most.)
         const what = await k<string>(
-          `[...document.querySelectorAll(".line-page .line-ship-word:not(.cannot)")].find((b) => !b.querySelector("button")?.disabled)?.querySelector(".line-council-what")?.textContent ?? ""`,
+          `(() => { document.querySelectorAll("[data-ship-pick]").forEach((e) => e.removeAttribute("data-ship-pick")); const bs = [...document.querySelectorAll(".line-page .line-ship-word:not(.cannot)")].filter((b) => !b.querySelector("button")?.disabled); const many = (b) => { const m = /Does: ([0-9,]+) machines/.exec(b.textContent ?? ""); return m ? Number(m[1].replace(/,/g, "")) : -1; }; const b = bs.find((x) => many(x) < 0) ?? bs.sort((x, y) => many(y) - many(x))[0]; if (!b) return ""; b.querySelector("button").setAttribute("data-ship-pick", "1"); return b.querySelector(".line-council-what")?.textContent ?? ""; })()`,
         );
         if (!what) {
           if (i === 0)
@@ -830,7 +831,7 @@ for (const view of [
             );
           break;
         }
-        await tapText(".line-page .line-ship-word:not(.cannot) button:not([disabled])");
+        await tapText('.line-page button[data-ship-pick="1"]');
         for (let j = 0; j < 20; j++) {
           await page.waitForTimeout(300);
           if (
@@ -845,6 +846,20 @@ for (const view of [
           `${secs().toFixed(0)} s: SHIPWORD ${shipWords} ${what}; told: ${await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`)}; way ${((await state()) as unknown as { starsWay: number | null }).starsWay}`,
         );
         if (shipWords === 1) await shot(`stars-shipword-${Math.round(secs())}`);
+        // (Its ship sent on its ruler's word: seen under way on its stars' page, timed from the stars' start.)
+        if (/Send your realm's ship/.test(what) && shipAt < 0) {
+          await toStory("Its stars");
+          await page.waitForTimeout(900);
+          const text = await shownText();
+          if (/Under way|Come down/.test(text)) {
+            shipAt = secs();
+            await shot(`stars-ship-${Math.round(secs())}`);
+            say(
+              `${secs().toFixed(0)} s: SHIP sails, ${(shipAt - standingAt).toFixed(0)} s into its stars (by its ruler's word): ${text.slice(0, 300)}`,
+            );
+          } else say(`${secs().toFixed(0)} s: NOT under way after the word: ${text.slice(0, 300)}`);
+          break;
+        }
         await page.waitForTimeout(600);
       }
     }
@@ -1344,6 +1359,8 @@ for (const view of [
     dollied.add(label);
     const zoomNow = async () =>
       (await k<{ zoom?: number }>("globalThis.causalis.lineMode.state()")).zoom ?? 1;
+    // (Stood off first where a look before left the eye as near as it goes: else there is no nearer to draw it.)
+    if ((await zoomNow()) < 0.6) await zoomBy(1);
     const z0 = await zoomNow();
     const frames = page.evaluate(
       `new Promise((res) => { const out = []; const t0 = performance.now(); const tick = () => { const s = globalThis.causalis.lineMode.shown?.(); if (s) out.push(s); if (performance.now() - t0 < 7000) requestAnimationFrame(tick); else res(out); }; requestAnimationFrame(tick); })`,
@@ -1550,7 +1567,23 @@ for (const view of [
           await page.waitForTimeout(700);
           const asked = await tapText(".line-page .line-link", /Send our next ship here/);
           await page.waitForTimeout(1200);
-          const ran = await tapText(".line-page button:not([disabled])", /until it sails/);
+          // (Its ship sent now on its ruler's word where it can be; else the years let pass until it sails.)
+          await page.waitForTimeout(800);
+          const sent = await tapText(
+            ".line-page .line-ship-word:not(.cannot) button:not([disabled])",
+          );
+          if (sent) {
+            await page.waitForTimeout(2500);
+            say(
+              `${secs().toFixed(0)} s: SAIL word given: ${await k<string>(`document.querySelector(".line-told")?.textContent ?? ""`)}`,
+            );
+          } else
+            say(
+              `${secs().toFixed(0)} s: SAIL word not to be given: ${await k<string>(`[...document.querySelectorAll(".line-page .line-ship-word")].map((b) => b.textContent).join(" | ").slice(0, 400)`)}`,
+            );
+          const ran = sent
+            ? null
+            : await tapText(".line-page button:not([disabled])", /until it sails/);
           say(
             `${secs().toFixed(0)} s: ASK ${asked ? "a star chosen" : "NO star to choose"}${ran ? "; the years let pass until it sails" : ""}`,
           );
