@@ -12981,8 +12981,7 @@ function gameSurface(): void {
   for (const type of ["gesturestart", "gesturechange"])
     addEventListener(type, (e) => e.preventDefault(), { passive: false });
   /** Whether `t` is a field typed in, or within one. */
-  const inField = (t: Element | null) =>
-    !!t?.closest("input, textarea, select, [contenteditable]");
+  const inField = (t: Element | null) => !!t?.closest("input, textarea, select, [contenteditable]");
   // A touch on the world is the game's alone. On a phone, a second tap held (a double tap, the finger left down) or a
   // long hold is Safari's own text selection: its magnifier came up over the world and took hold of the nearest words
   // of the HUD, though nothing there may be selected; and a drag begun at the screen's left edge was Safari's "back",

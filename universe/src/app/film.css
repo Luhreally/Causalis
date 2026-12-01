@@ -289,9 +289,15 @@ body.filming
     bottom: var(--right-foot, 18px);
   }
 }
-.port-chip:hover,
 .port-chip:active {
   background: rgba(30, 36, 56, 0.92);
   background-image: none;
   color: #ffe9b8;
+}
+@media (hover: hover) {
+  .port-chip:hover {
+    background: rgba(30, 36, 56, 0.92);
+    background-image: none;
+    color: #ffe9b8;
+  }
 }

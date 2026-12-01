@@ -196,7 +196,6 @@ body.street-filming .sound-button.free {
 }
 /* (Its words are a press, never a button's face: the same on every touch of them.) */
 .street-film .street-words,
-.street-film .street-words:hover,
 .street-film .street-words:focus,
 .street-film .street-words:active {
   border: 0 !important;
@@ -204,6 +203,15 @@ body.street-filming .sound-button.free {
   box-shadow: none !important;
   color: inherit !important;
   outline: none;
+}
+@media (hover: hover) {
+  .street-film .street-words:hover {
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    outline: none;
+  }
 }
 /* Its hand (2026-11-19): the clash before and the next, either side of its course on a phone held upright (a row of their own,
    a thumb's size each); where there is width, its course over one row of them all. A tap on the scene holds it, as ❚❚ does. */

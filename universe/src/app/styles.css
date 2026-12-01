@@ -161,8 +161,10 @@ button {
   cursor: pointer;
   min-height: 34px;
 }
-button:hover {
-  background: rgba(255, 255, 255, 0.14);
+@media (hover: hover) {
+  button:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
 }
 button:disabled {
   opacity: 0.5;
@@ -375,8 +377,10 @@ button:disabled {
   border-radius: 0 8px 8px 0;
   font-size: 0.92rem;
 }
-.line:hover {
-  border-left-color: var(--accent);
+@media (hover: hover) {
+  .line:hover {
+    border-left-color: var(--accent);
+  }
 }
 .back {
   min-height: 30px;
@@ -423,9 +427,11 @@ button:disabled {
   padding: 10px 6px;
   margin: -10px -6px;
 }
-.link:hover {
-  background: none;
-  color: var(--ink);
+@media (hover: hover) {
+  .link:hover {
+    background: none;
+    color: var(--ink);
+  }
 }
 .chart figcaption {
   display: flex;
@@ -1129,9 +1135,11 @@ body.paging #hud > .war-views {
   border: 0;
   font-size: 0.9rem;
 }
-.tiding-claim:hover {
-  background: none;
-  color: var(--accent);
+@media (hover: hover) {
+  .tiding-claim:hover {
+    background: none;
+    color: var(--accent);
+  }
 }
 @keyframes tiding-in {
   from {
