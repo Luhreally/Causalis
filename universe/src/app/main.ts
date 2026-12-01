@@ -1572,6 +1572,17 @@ type Exposed = {
   faceSpot?: (spot: number, distance?: number) => void;
   /** Zoom on through to the next scale in or out, and which scale is shown (M88, for the look tools). */
   zoomThrough?: (way: "in" | "out") => Promise<void>;
+  /** The zoom as it stands (the look tools): the scale, whether a zoom through is under way, the eye's distance and its far
+   *  limit, how far past it the wheel has pushed, and how long the wheel goes unheeded. */
+  zoomState?: () => {
+    scale: string;
+    through: boolean;
+    distance: number;
+    max: number;
+    pushing: number;
+    hushedFor: number;
+    flying: boolean;
+  };
   /** A town asked (H1), for the look tools. */
   asks?: { sheetOpen: () => boolean; show: (town: string) => void };
   askedSpot?: (ref: string) => { x: number; z: number; size: number } | null;
@@ -6693,6 +6704,16 @@ async function runPlanetPage(): Promise<void> {
     });
   };
   exposed.zoomThrough = (way: "in" | "out") => zoomThrough(way);
+  exposed.zoomState = () => ({
+    scale,
+    through,
+    distance: rig.distance,
+    max: rig.limits.max,
+    pushing: rig.pushing,
+    // (-1: unheeded until told, as through a zoom under way.)
+    hushedFor: Number.isFinite(rig.hushedFor) ? Math.round(rig.hushedFor) : -1,
+    flying: rig.flying,
+  });
   exposed.scale = () => scale;
   /** The scale now (read through a call, so a check after an await is not narrowed by one before it). */
   const scaleNow = () => scale;

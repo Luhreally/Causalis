@@ -644,6 +644,11 @@ export class OrbitRig {
   }
 
   /** How near and far it goes, and how low and high it tilts. */
+  /** How much longer the wheel goes unheeded (ms; Infinity: until told; the look tools). */
+  get hushedFor(): number {
+    return Math.max(0, this.hushed - performance.now());
+  }
+
   get limits(): { min: number; max: number; minPitch: number; maxPitch: number } {
     return {
       min: this.options.minDistance,
