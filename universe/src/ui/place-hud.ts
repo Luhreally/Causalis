@@ -17,6 +17,7 @@
 import {
   PEOPLE_ONLY,
   PLACE_TRADES,
+  PLACE_LOG_WILD,
   placePickRef,
   type PeopleGroup,
   type PeopleOnly,
@@ -521,7 +522,11 @@ export class PlaceHud {
   /** F: the eye kept with the one chosen, or let go (false: no one is chosen, and the key is not the mode's). */
   onFollow: () => boolean = () => false;
   /** The eye sent to one of its people or a lot (R7). */
-  onGo: (g: { id: number | null; lot: number | null }) => void = () => {};
+  onGo: (g: {
+    id: number | null;
+    lot: number | null;
+    at?: { readonly x: number; readonly z: number };
+  }) => void = () => {};
   /** Why one of its people does what they do opened (R7). */
   onWhy: (id: number) => void = () => {};
   /** What a sheet is, asked (G2), from the sheet itself (U3): its topic; told back by sheetHelp(). */
@@ -3125,7 +3130,11 @@ export class PlaceHud {
         top = el("div", "place-log-top");
       top.append(
         el("span", "place-log-hour", `${String(hour).padStart(2, "0")}:00`),
-        el("span", "place-log-icon", HAP_ICONS[r.what] ?? "•"),
+        el(
+          "span",
+          "place-log-icon",
+          r.what >= PLACE_LOG_WILD ? "🐾" : (HAP_ICONS[r.what] ?? "•"),
+        ),
         el("span", "place-log-words", group.length > 1 ? `${group.length} ${r.many}` : ""),
       );
       entry.append(top);

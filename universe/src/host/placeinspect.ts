@@ -76,6 +76,8 @@ import { placeCivic } from "./placecivic.ts";
 import { placeWhy } from "./placewhy.ts";
 import { placeLevels } from "./placelevels.ts";
 import { placeBeasts } from "./placebeasts.ts";
+import { placeWild, placeWilds } from "./placewild.ts";
+import { placeWildOf } from "../bridge/index.ts";
 import { placeHelp, placeTownPages } from "./placehelp.ts";
 import { placeWhatNow } from "./placewhatnow.ts";
 import { placeDesk } from "./placedesk.ts";
@@ -1225,6 +1227,12 @@ export function placeInspect(world: World, town: string, ref: string): PlaceInsp
   if (ref.startsWith("plcb:")) return placeBelow(world, place);
   if (ref.startsWith("plcz:")) return placeLevels(world, place);
   if (ref.startsWith("plcx:")) return placeBeasts(world, place);
+  // (The wild about it: listed, plcwl:<town>; one kind's card, plcwb:<town>|<its lineage>[|<the beast seen>]. Read only.)
+  if (ref.startsWith("plcwl:")) return placeWilds(world, place);
+  if (ref.startsWith("plcwb:")) {
+    const of = placeWildOf(ref);
+    return of ? placeWild(world, place, of.spec) : null;
+  }
   if (ref.startsWith("plcy:")) return placeLegends(world, place);
   if (ref.startsWith("plca:")) return placeGate(world, place, ref);
   if (ref.startsWith("plcd:")) return placeBound(world, place);

@@ -78,6 +78,22 @@ export const placeBelowRef = (town: string): string => `plcb:${town}`;
 export const placeLevelsRef = (town: string): string => `plcz:${town}`;
 /** A town's beasts and power (R9). */
 export const placeBeastsRef = (town: string): string => `plcx:${town}`;
+/** The wild about a town, listed: the kinds of its land seen about it, what hunts and what is hunted. */
+export const placeWildsRef = (town: string): string => `plcwl:${town}`;
+/**
+ * One kind of the wild about a town, on its card, by its lineage's ref; opened on one beast of it seen (after a second
+ * bar: who it is among the beasts its view lays out), whose hour its view tells on the card.
+ */
+export const placeWildRef = (town: string, spec: string, beast?: number): string =>
+  beast === undefined ? `plcwb:${town}|${spec}` : `plcwb:${town}|${spec}|${beast}`;
+/** What a wild card's ref names: its lineage, and the beast it was opened on (null: none; the ref is no wild card's). */
+export function placeWildOf(ref: string): { spec: string; beast: number | null } | null {
+  if (!ref.startsWith("plcwb:")) return null;
+  const [, spec, beast] = ref.split("|");
+  if (!spec) return null;
+  const id = beast === undefined ? NaN : Number(beast);
+  return { spec, beast: Number.isInteger(id) ? id : null };
+}
 /** The head's desk (U7): who runs a town run by its head and why, what weighs on them, what they will do next, and what you took over. */
 export const placeDeskRef = (town: string): string => `plck:${town}`;
 /** A town's chronicle (U8): a day of it told (none: the day before the one it is now), after a bar, as a help page's topic. */
@@ -582,9 +598,13 @@ export type PlaceLogSheet = {
       readonly id: number | null;
       readonly lot: number | null;
       readonly words: string;
+      /** A spot of the town's ground the eye goes to (metres from its square), for what is neither: a hunt of the wild. */
+      readonly at?: { readonly x: number; readonly z: number };
     }[];
   }[];
 };
+/** The kinds of the log's rows that tell a hunt of the wild about the town (its view's: ui/place-wild.ts), from this up. */
+export const PLACE_LOG_WILD = 9000;
 
 /** What threatens a place, whom it has touched, and what it can be held to against it. */
 export type PlaceDangersSheet = {

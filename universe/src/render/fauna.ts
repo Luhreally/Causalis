@@ -23,6 +23,11 @@ import {
   type FishNow,
   type Pose,
   nearSight,
+  wildBandsOf,
+  wildRoleOf,
+  wildSaidOf,
+  type WildBandDrawn,
+  type WildTold,
 } from "../view/index.ts";
 import { InstancedBatch, beastMeshes, boxMesh, cylinderMesh, keptMesh } from "./batch.ts";
 import { nearFadeMaterial } from "./nearfade.ts";
@@ -38,6 +43,14 @@ export type PickedBeast = {
   doing: string;
   flock: boolean;
   index: number;
+  /** Who it is among the beasts laid out (view/fauna.ts BeastNow.id; -1: a flier or a swimmer). */
+  id: number;
+};
+
+/** The marks under the wild's beasts in a town entered: what hunts, what is hunted. */
+export const WILD_MARKS: { readonly hunter: Rgb; readonly prey: Rgb } = {
+  hunter: [0.86, 0.2, 0.14],
+  prey: [0.3, 0.74, 0.38],
 };
 
 /** Instances gathered for one batch this frame: [x, y, z, sx, sy, sz, yaw, pitch] each. */
@@ -55,6 +68,16 @@ export class FaunaLayer {
   private readonly swimming: Pose = { gait: 1, phase: 0, head: 0, crouch: 0 };
   /** Dust kicked up behind whatever runs (where small motions are drawn). */
   private dust: Gathered | null = null;
+  /**
+   * The wild's day (a town entered: its town; null: the screen's own clock, as ever): its hunters' bands go out by the
+   * world's clock (view/wildday.ts), and each beast of the wild wears a mark on the ground, what hunts in one colour
+   * and what is hunted in another, to be told apart at a glance.
+   */
+  wildTown: string | null = null;
+  private marks: { hunter: Gathered; prey: Gathered } | null = null;
+  private readonly disc: pc.Mesh;
+  /** The world's moment the beasts were last laid out at. */
+  private at: number | undefined = undefined;
   private readonly beasts: BeastNow[] = [];
   private readonly parts: BeastPart[] = [];
   private readonly birdsNow: BirdNow[] = [];
@@ -74,6 +97,8 @@ export class FaunaLayer {
   /** The beast lit as looked at (Phase 10 M93b): a ring on the ground that goes with it. */
   private readonly ring: pc.Entity;
   private lit: number | null = null;
+  /** The beast lit by who it is (a town entered: its card is open), wherever it stands among those laid out. */
+  private litId: number | null = null;
   /**
    * A beast the god's hand is in (Phase 61): lit by its id wherever it goes, and the beasts of its
    * small world drawn where the host has them (view/wild.ts heldBeastsOver), over the layout's.
@@ -88,6 +113,7 @@ export class FaunaLayer {
   constructor(stage: Stage, parent: pc.Entity) {
     this.stage = stage;
     this.box = keptMesh(boxMesh(stage));
+    this.disc = keptMesh(cylinderMesh(stage, 0.5, 0.012, 20));
     this.ring = new pc.Entity("beast-ring");
     this.ring.addComponent("render", {
       meshInstances: [
@@ -112,6 +138,7 @@ export class FaunaLayer {
   /** Light a beast (its place in the herds as laid out), or none. */
   mark(index: number | null): void {
     this.lit = index;
+    this.litId = null;
     this.ring.enabled = false;
   }
 
@@ -189,6 +216,12 @@ export class FaunaLayer {
     this.dust = ambient
       ? this.gathered([0.76, 0.68, 0.52], counts.reduce((a, b) => a + b, 0) * 3)
       : null;
+    // (A mark each, and one more for what each band may bring down.)
+    const most = fauna.herds.reduce((a, h) => a + h.members.length, 0) + fauna.packs.length * 4 + 4;
+    this.marks = {
+      hunter: this.gathered(WILD_MARKS.hunter, most, this.disc),
+      prey: this.gathered(WILD_MARKS.prey, most, this.disc),
+    };
   }
 
   /**
@@ -292,8 +325,11 @@ export class FaunaLayer {
     this.view.copy(cam.getWorldTransform()).invert();
     this.viewProjection.mul2(cam.camera!.projectionMatrix, this.view);
     this.frustum.setFromMat4(this.viewProjection);
-    const n = beastsAt(fauna, s, this.beasts, t);
+    const n = beastsAt(fauna, s, this.beasts, t, this.wildTown);
+    this.at = t;
     this.over?.(this.beasts, n);
+    const marks = this.marks;
+    if (marks) marks.hunter.count = marks.prey.count = 0;
     // (The beast the hand is in seen: those of its herd between the eye and it not drawn — Phase 61.)
     // (Those near the eye or between it and the beast held faded by degrees, as a town's people are about one possessed:
     // view/possess.ts nearSight, by his height; written over the batches as they are laid, fadeNear.)
@@ -316,6 +352,14 @@ export class FaunaLayer {
       // (Out of sight, not posed: most of a village's beasts are, looking into it.)
       if (!this.inSight(b.species, b.x, 0, b.z)) continue;
       if (sight && i !== held && sight(b) < 0.5) this.hidden++;
+      if (marks && this.wildTown && !b.dead) {
+        const sp = fauna.species[b.species]!,
+          role = wildRoleOf(sp, b),
+          g = role === "hunter" ? marks.hunter : role === "prey" ? marks.prey : null,
+          d = Math.max(0.16, sp.body.length * sp.body.k * 1.25);
+        if (g)
+          put(g, b.x * M, (this.groundAt?.(b.x, b.z) ?? 0) * M + 0.03, b.z * M, d, 1, d, 0, 0);
+      }
       this.draw(
         b.species,
         b.x,
@@ -346,11 +390,17 @@ export class FaunaLayer {
       this.draw(f.species, f.x, 0.02 + f.y, f.z, f.yaw, f.pitch - Math.PI / 2, this.swimming);
     }
     for (const tones of this.tones) for (const g of tones) if (g) flush(g);
+    if (marks) {
+      flush(marks.hunter);
+      flush(marks.prey);
+    }
     // The lit beast's ring, under it and as wide as it is long.
     const at =
         this.heldId !== null
           ? this.beasts.slice(0, n).findIndex((b) => b.id === this.heldId)
-          : (this.lit ?? -1),
+          : this.litId !== null
+            ? this.beasts.slice(0, n).findIndex((b) => b.id === this.litId)
+            : (this.lit ?? -1),
       lit = at < 0 ? undefined : this.beasts[at];
     this.ring.enabled = !!lit && at < n && (this.heldId === null || this.ringShown);
     if (lit && this.ring.enabled) {
@@ -441,6 +491,7 @@ export class FaunaLayer {
           doing: doingOf(sp, b.pose, b.task),
           flock: sp.flock,
           index: this.beasts.indexOf(b),
+          id: b.id,
         };
       }
     }
@@ -459,7 +510,7 @@ export class FaunaLayer {
           d = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y);
         if (s.z > 0 && d < bestD) {
           bestD = d;
-          best = { ref: sp.ref, name: sp.name, doing, flock: false, index: -1 };
+          best = { ref: sp.ref, name: sp.name, doing, flock: false, index: -1, id: -1 };
         }
       }
     };
@@ -490,6 +541,72 @@ export class FaunaLayer {
         .slice(0, this.fishCount)
         .map((f) => one(f.species, f.x, f.y, f.z, this.swimming, 0)),
     ];
+  }
+
+  /**
+   * One of the beasts as last laid out, said by the wild's day (a town entered): what it is at and why, how it stands in
+   * the web of eating, where it is (metres) and its lineage. By its id; null: none such now, or no town is entered.
+   */
+  wildTold(
+    id: number,
+  ): (WildTold & { ref: string; name: string; x: number; z: number; index: number }) | null {
+    const fauna = this.fauna,
+      town = this.wildTown,
+      index = this.beasts.slice(0, this.beastCount).findIndex((b) => b.id === id),
+      b = this.beasts[index];
+    if (!fauna || !town || !b || this.at === undefined) return null;
+    const said = wildSaidOf(fauna, b, this.at, town),
+      sp = fauna.species[b.species]!;
+    return said ? { ...said, ref: sp.ref, name: sp.name, x: b.x, z: b.z, index } : null;
+  }
+
+  /** The hunting bands drawn whose days go by the wild's day, each with where its first stands now (metres; null: gone with the season). */
+  wildBands(): (WildBandDrawn & { at: { x: number; z: number } | null })[] {
+    const fauna = this.fauna;
+    if (!fauna) return [];
+    return wildBandsOf(fauna).map((b) => ({
+      ...b,
+      at: this.beastAt(900000 + b.pack * 100),
+    }));
+  }
+
+  /**
+   * The beasts of a lineage as last laid out (not those brought down), nearest the town's middle first: who each is and
+   * where (metres). With `band`, of that hunting band alone.
+   */
+  wildOf(ref: string, band?: number): { id: number; x: number; z: number }[] {
+    const fauna = this.fauna;
+    if (!fauna) return [];
+    return this.beasts
+      .slice(0, this.beastCount)
+      .filter(
+        (b) =>
+          !b.dead &&
+          !b.task &&
+          fauna.species[b.species]?.ref === ref &&
+          (band === undefined || (b.id >= 900000 && Math.floor((b.id - 900000) / 100) === band)),
+      )
+      .map((b) => ({ id: b.id, x: b.x, z: b.z }))
+      .sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+  }
+
+  /** Where a beast as last laid out is on the screen, by its id (null: none such, or behind the eye). */
+  screenOf(id: number): { x: number; y: number } | null {
+    const fauna = this.fauna,
+      b = this.beasts.slice(0, this.beastCount).find((x) => x.id === id),
+      sp = b && fauna ? fauna.species[b.species] : undefined;
+    if (!b || !sp) return null;
+    const s = this.stage.camera.camera!.worldToScreen(
+      new pc.Vec3(b.x * M, sp.body.leg * sp.body.k, b.z * M),
+      new pc.Vec3(),
+    );
+    return s.z > 0 ? { x: s.x, y: s.y } : null;
+  }
+
+  /** Light a beast by its id (null, or none such: none lit). */
+  markId(id: number | null): void {
+    this.mark(null);
+    this.litId = id;
   }
 
   /** The town's flock as last laid out (Phase 46 M208, the look tools): each of it, how big, lying or not. */

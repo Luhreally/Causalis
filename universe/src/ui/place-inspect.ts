@@ -59,6 +59,7 @@ import { NO_HOURS, hoursStrip } from "./place-hours.ts";
 import { PlaceAreasPage } from "./place-areas.ts";
 import { courtEl, fightEl } from "./place-fight.ts";
 import { neighboursEl, raidEl, squadsEl } from "./place-towns.ts";
+import { wildEl, wildsEl, type PlaceWildLive } from "./place-wild.ts";
 import type { VillagePlan } from "../bridge/index.ts";
 
 export type InspectHeight = "peek" | "half" | "full";
@@ -216,6 +217,17 @@ export class PlaceInspector {
   private levelOf = "";
   /** The god game's full page of it. */
   onPage: (ref: string) => void = () => {};
+  /**
+   * The wild about the town: what its view tells beside the page shown (what the beast is at now and why, its band's
+   * runs: ui/place-wild.ts), told again as it changes; and the eye sent to the nearest of a kind, by its lineage.
+   */
+  private wildLive: PlaceWildLive | null = null;
+  onWildGo: (spec: string) => void = () => {};
+  setWildLive(live: PlaceWildLive | null): void {
+    if (JSON.stringify(live) === JSON.stringify(this.wildLive)) return;
+    this.wildLive = live;
+    if (this.now?.kind === "wild" || this.now?.kind === "wilds") this.redraw();
+  }
   onFollow: (on: boolean) => void = () => {};
   /** The eye sent to one of its people or a lot (R7). */
   onGo: (g: { id: number | null; lot: number | null; at?: { x: number; z: number } }) => void =
@@ -425,6 +437,7 @@ export class PlaceInspector {
       this.raising,
       this.pickSaid,
       x.kind === "areas" ? this.areas.state() : "",
+      x.kind === "wild" || x.kind === "wilds" ? this.wildLive : "",
     ]);
     if (key === this.drawn) return;
     this.drawn = key;
@@ -529,6 +542,28 @@ export class PlaceInspector {
           (g) => this.onGoFor(g),
           this.orders ? (type, args) => this.onOrder(type, args) : null,
         ),
+      );
+    } else if (x.kind === "wilds" || x.kind === "wild") {
+      // (The wild about it: its list, and one kind's card.)
+      this.picture(x);
+      const title = `${x.icon} ${x.name}`;
+      if (this.title.textContent !== title) this.title.textContent = title;
+      if (this.sub.textContent !== x.sub) this.sub.textContent = x.sub;
+      this.body.replaceChildren(
+        ...(x.kind === "wilds"
+          ? wildsEl(
+              x,
+              this.wildLive,
+              (ref) => this.onInspect(ref),
+              (spec) => this.onWildGo(spec),
+            )
+          : wildEl(
+              x,
+              this.wildLive,
+              (ref) => this.onInspect(ref),
+              (spec) => this.onWildGo(spec),
+              (ref) => this.onPage(ref),
+            )),
       );
     } else if (x.kind === "pick") this.pickPage(x);
     else if (x.kind === "furnish") this.furnishPage(x);

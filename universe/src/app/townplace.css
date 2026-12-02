@@ -3349,3 +3349,151 @@ body.placing:has(.page-window:not([hidden])) .place-chron {
 .place-insp-decide .place-insp-label {
   margin: 4px 0 0;
 }
+
+/* The wild about a town: its list and a beast's card (ui/place-wild.ts). A chip says how a kind stands in the web of
+   eating, in the colour of its mark on the ground; every key a fingertip's, every line wrapped, none clipped. */
+.place-wild-chip {
+  display: inline-block;
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  color: #10131f;
+}
+.place-wild-chip.hunter {
+  background: #ef6a55;
+}
+.place-wild-chip.prey {
+  background: #6fd487;
+}
+.place-wild-chip.follower {
+  background: #c3c9d8;
+}
+.place-wild-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 8px;
+  font-size: 13px;
+}
+.place-wild-legend-words {
+  flex: 1 1 100%;
+}
+.place-wild-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.place-wild-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+.place-hud .place-wild-row .place-wild-kind {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 56px;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-left: 4px solid rgba(190, 205, 255, 0.35);
+}
+.place-hud .place-wild-row.hunter .place-wild-kind {
+  border-left-color: #ef6a55;
+}
+.place-hud .place-wild-row.prey .place-wild-kind {
+  border-left-color: #6fd487;
+}
+.place-wild-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.place-wild-head .place-row-name {
+  font-weight: 600;
+}
+.place-hud .place-wild-kind .place-row-what {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.place-hud .place-wild-go {
+  flex: none;
+  min-width: 56px;
+  min-height: 48px;
+}
+.place-wild-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 6px;
+}
+.place-wild-seen {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+}
+.place-insp-facts.place-wild-now {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(158, 231, 255, 0.25);
+  background: rgba(255, 255, 255, 0.06);
+}
+.place-wild-now .place-insp-fact {
+  font-size: 14px;
+}
+.place-wild-now-words {
+  font-weight: 600;
+}
+.place-insp-facts.place-wild-fact {
+  align-items: start;
+}
+.place-wild-fact .place-insp-fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.place-hud .place-insp-facts .place-wild-link {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 6px;
+}
+.place-wild-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0;
+}
+.place-wild-run {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 8px;
+  padding: 4px 6px;
+  border-left: 3px solid rgba(190, 205, 255, 0.35);
+  font-size: 13px;
+}
+.place-wild-run.kill {
+  border-left-color: #ef6a55;
+}
+.place-wild-when {
+  color: #b9c4e6;
+}
+.place-wild-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+.place-hud .place-wild-keys .place-insp-order {
+  flex: 1 1 160px;
+  min-height: 44px;
+  white-space: normal;
+}

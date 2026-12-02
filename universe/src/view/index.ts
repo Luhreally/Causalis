@@ -938,6 +938,14 @@ export {
   defaultBody,
   doingOf,
   faunaOf,
+  wildBandsOf,
+  wildHerdWords,
+  wildRoleOf,
+  wildSaidOf,
+  wildTargetsOf,
+  type WildBandDrawn,
+  type WildRole,
+  type WildTold,
   fishAt,
   herdPassAt,
   type BeastNow,
@@ -1558,3 +1566,22 @@ export {
 export { lockedDay } from "../rules/index.ts";
 // (Live a Line's types, for the chunks it alone loads: types only, so nothing of view/line.ts comes with the god game.)
 export type { PartId, Traits } from "./line.ts";
+export {
+  WILD_DAY,
+  wildBandAt,
+  wildBandSaid,
+  wildClock,
+  wildFled,
+  wildHerdSaid,
+  wildHourWords,
+  wildHungerWords,
+  wildHuntOn,
+  wildHunts,
+  wildNight,
+  wildRound,
+  type WildBandNow,
+  type WildHunt,
+  type WildHunter,
+  type WildSaid,
+  type WildState,
+} from "./wildday.ts";

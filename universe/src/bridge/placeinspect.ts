@@ -1206,7 +1206,64 @@ export type PlaceInspectAreas = {
   readonly head: string | null;
 };
 
+/** How a kind of the wild stands in the web of eating about a town. */
+export type PlaceWildRole = "hunter" | "prey" | "follower";
+/** A kind of the wild about a town, in its list. */
+export type PlaceWildKind = {
+  /** Its card; its lineage (the god game's page of it). */
+  readonly ref: string;
+  readonly spec: string;
+  readonly name: string;
+  readonly role: PlaceWildRole;
+  readonly roleWords: string;
+  /** What it hunts, or what hunts it, said. */
+  readonly words: string;
+  /** How many its land holds against what it first held, said. */
+  readonly holds: string;
+};
+/** The wild about a town, listed (host/placewild.ts): every kind of its land seen about it. */
+export type PlaceInspectWilds = {
+  readonly kind: "wilds";
+  readonly ref: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly sub: string;
+  readonly kinds: readonly PlaceWildKind[];
+  /** How they are told apart on the ground, said. */
+  readonly words: string;
+};
+/**
+ * One kind of the wild about a town, on its card (host/placewild.ts): what it is, what it eats and hunts, what hunts it,
+ * where it keeps and how many its land holds, read off the world. What the beast it was opened on is at now, and why, its
+ * view lays beside this (the wild's day).
+ */
+export type PlaceInspectWild = {
+  readonly kind: "wild";
+  readonly ref: string;
+  readonly spec: string;
+  readonly name: string;
+  readonly icon: string;
+  readonly sub: string;
+  readonly role: PlaceWildRole;
+  readonly roleWords: string;
+  readonly what: string;
+  readonly eats: string;
+  /** What it hunts on this land, each by its card. */
+  readonly hunts: readonly { readonly name: string; readonly ref: string }[];
+  readonly hunted: string;
+  /** What hunts it on this land, each by its card. */
+  readonly by: readonly { readonly name: string; readonly ref: string }[];
+  readonly lives: string;
+  readonly holds: string;
+  readonly stock: string;
+  /** A beast of this kind the town knows by name, at large on its land (null: none). */
+  readonly known: { readonly name: string; readonly ref: string } | null;
+  readonly listRef: string;
+};
+
 export type PlaceInspect =
+  | PlaceInspectWilds
+  | PlaceInspectWild
   | PlaceInspectPick
   | PlaceInspectAreas
   | PlaceInspectFurnish
