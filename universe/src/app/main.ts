@@ -1935,18 +1935,21 @@ async function runPlanetPage(): Promise<void> {
     enterAt = performance.now();
   if (entering && loadName)
     entering.say(`Taking up the world of the ${far!.name}`, "As you left it.", null);
-  const { ruleset } = await client.start(universe, seed);
+
   // ?load=name takes up a save; ?year=N starts the world N years on (it runs there
   // first, behind a screen that says how far it has come; history is the same).
   // (A world entered whose save cannot be read is made again from what was read of it.)
   const loaded = loadName
-    ? await client.load(loadName).catch((error: unknown) => {
+    ? await client.load(loadName, universe).catch((error: unknown) => {
         if (far) return null;
         throw error;
       })
     : null;
-  if (!loaded && startYear > 0)
-    exposed.jumpedFrom = await jumpToYear(client, startYear, hud, { universe, seed, ruleset });
+  if (!loaded) {
+    const { ruleset } = await client.start(universe, seed);
+    if (startYear > 0)
+      exposed.jumpedFrom = await jumpToYear(client, startYear, hud, { universe, seed, ruleset });
+  }
   let enteredHere: Entered | null = null;
   if (far && entering) {
     enteredHere = await client.query<Entered | null>({ type: "enter.here" });
@@ -4882,7 +4885,9 @@ async function runPlanetPage(): Promise<void> {
       rememberSave(`${saveName}:auto`);
     },
   );
-  void firstPicture.then(() => checkpoint.save());
+  // A restored checkpoint is already durable. Avoid another full snapshot during startup.
+  if (!loaded || loaded.fellBack || loadName !== `${saveName}:auto`)
+    void firstPicture.then(() => checkpoint.save());
   const brushes = new GodBrushes(
     hud,
     client,
@@ -4991,7 +4996,7 @@ async function runPlanetPage(): Promise<void> {
   });
   canvas.addEventListener("webglcontextrestored", () => {
     stage.setQuality(QUALITIES.low);
-    if (choice === "auto") auto = new AutoQuality("low", autoCeiling);
+    if (choice === "auto") auto = new AutoQuality("low", tier.name === "phone" ? "low" : autoCeiling);
     time.release("graphics");
   });
   // Back to the title screen: the world kept on its own first, so Continue takes it up.

@@ -36,7 +36,7 @@ export type ToHost =
     }
   | { readonly kind: "unsubscribe"; readonly id: number }
   | { readonly kind: "save"; readonly id: number; readonly name: string }
-  | { readonly kind: "load"; readonly id: number; readonly name: string }
+  | { readonly kind: "load"; readonly id: number; readonly name: string; readonly universe?: string }
   | { readonly kind: "export"; readonly id: number }
   /** The saves kept: each one's world, time and size. */
   | { readonly kind: "saves"; readonly id: number }

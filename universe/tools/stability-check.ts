@@ -8,12 +8,13 @@ import { preview } from "vite";
 import { chromium, webkit } from "playwright";
 import type { HostClient } from "../src/bridge/index.ts";
 
-const server = await preview({
+const deployed = process.argv.includes("--public-preview");
+const server = deployed ? null : await preview({
   root: fileURLToPath(new URL("..", import.meta.url)),
   logLevel: "silent",
   preview: { port: 4183, strictPort: false },
 });
-const base = server.resolvedUrls!.local[0]!;
+const base = server?.resolvedUrls!.local[0] ?? "https://luhreally.github.io/Causalis/preview/";
 const YEAR = 365 * 86_400;
 const shotsAt = process.argv.includes("--shots")
   ? process.argv[process.argv.indexOf("--shots") + 1]
@@ -22,6 +23,7 @@ if (shotsAt) mkdirSync(shotsAt, { recursive: true });
 type Game = {
   client: HostClient;
   quality(): string;
+  setQuality(choice: string): void;
   drawn(): number;
   stage: {
     device: { maxPixelRatio: number; gl: WebGL2RenderingContext };
@@ -129,6 +131,13 @@ try {
       }));
       assert.equal(initial.quality, "balanced");
       assert.equal(initial.pixels, 1.5);
+      const ultraPixels = await page.evaluate(() => {
+        causalis.setQuality("ultra");
+        const ratio = causalis.stage.device.maxPixelRatio;
+        causalis.setQuality("auto");
+        return ratio;
+      });
+      assert.ok(ultraPixels <= 1.5);
       assert.ok(initial.saves.some((s) => s.name === "earth:stability:auto"));
 
       await page.evaluate(async (to) => {
@@ -284,5 +293,5 @@ try {
     }
   }
 } finally {
-  await server.close();
+  await server?.close();
 }

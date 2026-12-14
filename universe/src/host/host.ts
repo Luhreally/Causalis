@@ -261,6 +261,7 @@ export class SimHost {
   private readonly slow: { what: string; ms: number; t: number }[] = [];
   /** The saves made and being written, in the order asked: see stepSave. */
   private writing: Promise<void> = Promise.resolve();
+  private compressing = false;
   private universe: Universe | null = null;
   private world: World | null = null;
   private lineage: SaveDocument["lineage"] | undefined;
@@ -437,6 +438,7 @@ export class SimHost {
           return;
         }
         case "background":
+          if (this.away && !m.away) this.lastFrame = -Infinity;
           this.away = m.away;
           return;
         case "speed":
@@ -496,6 +498,19 @@ export class SimHost {
           const universe = this.universes[m.universe];
           if (!universe?.ruleset) throw new Error(`no rules of universe ${m.universe}`);
           this.reply(m.id, universe.ruleset());
+          return;
+        }
+        // Continue can restore directly into an empty host, without building a throwaway planet.
+        case "load": {
+          await this.writing;
+          if (!this.options.storage) throw new Error("this host has no storage");
+          const universe = m.universe ? this.universes[m.universe] : this.universe;
+          if (!universe) throw new Error("no universe is running");
+          const got = await new SaveSlots(this.options.storage, m.name).read((doc) =>
+            this.load(universe, doc),
+          );
+          if (!got) throw new Error(`no readable save named ${m.name}`);
+          this.reply(m.id, { t: got.value.now, fellBack: got.fellBack });
           return;
         }
         case "import": {
@@ -585,17 +600,7 @@ export class SimHost {
           });
           return;
         }
-        case "load": {
-          await this.writing; // (A save asked before is written first.)
-          if (!this.options.storage) throw new Error("this host has no storage");
-          const universe = this.universe!;
-          const got = await new SaveSlots(this.options.storage, m.name).read((doc) =>
-            this.load(universe, doc),
-          );
-          if (!got) throw new Error(`no readable save named ${m.name}`);
-          this.reply(m.id, { t: got.value.now, fellBack: got.fellBack });
-          return;
-        }
+
         case "export": {
           this.dropSteps();
           this.saveInSlices(m.id, async (doc) => {
@@ -652,9 +657,11 @@ export class SimHost {
           // before it. Written in the pump, a save of first light at 1,300 stopped everything for 1.7 s more.)
           this.saving = null;
           const doc = r.value;
+          this.compressing = true;
           this.writing = this.writing
             .then(() => s.done(doc))
-            .catch((error: unknown) => this.fail(s.id, error));
+            .catch((error: unknown) => this.fail(s.id, error))
+            .finally(() => { this.compressing = false; });
           // (A page away is kept whole before the pump ends: a phone may stop it at any moment.)
           if (this.away) await this.writing;
           return;
@@ -668,9 +675,15 @@ export class SimHost {
   }
 
   private load(universe: Universe, doc: SaveDocument): World {
-    const probe = universe.build(seedFromText(doc.seed)),
-      ruleset = rulesetId(probe, universe.version);
-    const loaded = loadKept(doc, universe.build, ruleset);
+    // Use the fresh world that supplied the rules for the first load attempt.
+    // Migration retries need their own seed and a clean set of stores.
+    const first = universe.build(seedFromText(doc.seed));
+    let fresh = true;
+    const loaded = loadKept(doc, (seed) => {
+      if (!fresh) return universe.build(seed);
+      fresh = false;
+      return first;
+    }, rulesetId(first, universe.version));
     this.setWorld(universe, loaded.world, loaded.lineage);
     return loaded.world;
   }
@@ -695,6 +708,7 @@ export class SimHost {
   }
 
   private sendFrame(now: number): void {
+    if (this.away) return;
     const world = this.world!,
       interest = this.interest!,
       build = this.universe!.frames[interest.view];
@@ -719,6 +733,7 @@ export class SimHost {
   }
 
   private sendUpdates(now: number): void {
+    if (this.away) return;
     for (const [id, sub] of this.subscriptions) {
       if (now - sub.last < sub.everyMs) continue;
       sub.last = now;
@@ -772,6 +787,8 @@ export class SimHost {
       // (While a save reads the world, what would change it waits behind it, and all that came after, in order; once it
       // has, only what saves or reads saves, or puts another world in its place, waits for it to be made.)
       while (this.inbox.length) {
+        // Let the previous snapshot go before copying another one or decoding a replacement.
+        if (this.compressing && ONE_SAVE_AT_A_TIME.has(this.inbox[0]!.kind)) await this.writing;
         if (
           this.saving &&
           !WHILE_SAVING.has(this.inbox[0]!.kind) &&
@@ -827,7 +844,7 @@ export class SimHost {
       // Time to spare: do early what the world will need, so it need not pause for it —
       // but not while the viewer is asking for things (an answer must not wait behind it).
       if (
-        this.universe?.idle &&
+        !this.away && !this.saving && !this.compressing && this.universe?.idle &&
         start - this.lastAsked > ASKING_MS &&
         clock() < start + this.options.budgetMs / 2
       )

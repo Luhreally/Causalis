@@ -502,6 +502,11 @@ export function glyphCanvas(glyph: Glyph, p: ArtPalette, size: number): HTMLCanv
     kept = document.createElement("canvas");
     const g = surface(kept, size, size);
     drawGlyph(g, glyph, p, size);
+    if (GLYPH_CACHE.size >= 192) {
+      const oldest = GLYPH_CACHE.keys().next().value!;
+      GLYPH_CACHE.delete(oldest);
+      GLYPH_POOL.delete(oldest);
+    }
     GLYPH_CACHE.set(key, kept);
   }
   const pool = GLYPH_POOL.get(key) ?? [],
@@ -1404,7 +1409,7 @@ export function bannerMs(): number {
   return bannerTook;
 }
 /** How many drawn banners are kept to be shown again. */
-const BANNERS_KEPT = 24;
+const BANNERS_KEPT = globalThis.matchMedia?.("(pointer: coarse)").matches ? 5 : 24;
 
 /**
  * A page's banner, `w` × `h` CSS pixels: drawn once by what it is drawn of and its size, in the frame after it is asked for, and the

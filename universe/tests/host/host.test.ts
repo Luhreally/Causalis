@@ -65,6 +65,21 @@ test("commands go through the host, are stamped, logged and explained", async ()
   assert.equal(tree.causes[0]!.node!.basis, "command");
 });
 
+test("a cold host restores a checkpoint without starting another world", async () => {
+  const store = new MemoryByteStore();
+  const first = rig(store);
+  await first.settle(first.client.start("sandbox", "resume"));
+  await first.settle(first.client.advance(3 * YEAR));
+  await first.settle(first.client.save("auto"));
+  const cold = rig(store);
+  const loaded = await cold.settle(cold.client.load("auto", "sandbox"));
+  assert.equal(loaded.t, 3 * YEAR);
+  assert.deepEqual(
+    await cold.settle(cold.client.query({ type: "hashes" })),
+    await first.settle(first.client.query({ type: "hashes" })),
+  );
+});
+
 test("saves round-trip through slots and through exported bytes", async () => {
   const r = rig();
   await r.settle(r.client.start("sandbox", "keep"));

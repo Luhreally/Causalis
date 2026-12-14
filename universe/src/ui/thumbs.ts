@@ -7,7 +7,7 @@ import { drawThumb } from "./specimen.ts";
 
 /** The pictures made so far, by portrait, size and pixel ratio: the oldest let go past this many. */
 const PICS = new Map<string, HTMLCanvasElement>();
-const PICS_MAX = 400;
+const PICS_MAX = globalThis.matchMedia?.("(pointer: coarse)").matches ? 96 : 400;
 
 /** Whether a portrait is a specimen's (drawn at the specimen's fixed three-quarter view). */
 const specimen = (p: Portrait): boolean =>

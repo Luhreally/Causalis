@@ -108,7 +108,11 @@ export class Stage {
   /** The clear day's air over the ground: Earth's blue, or its world's kind's (Phase 56). */
   private air: Rgb = [0.78, 0.88, 1];
 
+  readonly phone: boolean;
+  private readonly pixelLimit: number;
   constructor(canvas: HTMLCanvasElement, tier: DeviceTier, sky: Rgb) {
+    this.phone = tier.name === "phone";
+    this.pixelLimit = tier.maxPixelRatio;
     this.quality = tier.name === "phone" ? QUALITIES.balanced : QUALITIES.high;
     this.app = new pc.Application(canvas, {
       graphicsDeviceOptions: {
@@ -194,7 +198,7 @@ export class Stage {
   /** Draw at a quality: its pixels and shadows now, and the scenes told. */
   setQuality(q: Quality): void {
     this.quality = q;
-    this.device.maxPixelRatio = Math.min(globalThis.devicePixelRatio || 1, q.pixelRatio);
+    this.device.maxPixelRatio = Math.min(globalThis.devicePixelRatio || 1, q.pixelRatio, this.pixelLimit);
     this.app.resizeCanvas();
     this.applyShadows();
     for (const f of this.qualityListeners) f(q);
@@ -210,7 +214,7 @@ export class Stage {
       on = this.shadowsWanted && this.quality.shadows;
     light.castShadows = on;
     if (!on) return;
-    light.shadowResolution = this.quality.shadowResolution;
+    light.shadowResolution = this.phone ? Math.min(this.quality.shadowResolution, 1024) : this.quality.shadowResolution;
     light.shadowDistance = this.shadowReach;
     light.shadowBias = 0.25;
     light.normalOffsetBias = 0.05;

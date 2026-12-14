@@ -107,8 +107,8 @@ export class HostClient {
   save(name: string): Promise<{ bytes: number }> {
     return this.request((id) => ({ kind: "save", id, name }));
   }
-  load(name: string): Promise<{ t: number; fellBack: boolean }> {
-    return this.request((id) => ({ kind: "load", id, name }));
+  load(name: string, universe?: string): Promise<{ t: number; fellBack: boolean }> {
+    return this.request((id) => ({ kind: "load", id, name, ...(universe ? { universe } : {}) }));
   }
   /** The saves kept, newest first. */
   saves(): Promise<SaveMeta[]> {

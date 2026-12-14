@@ -17,7 +17,8 @@ export function deviceTier(): DeviceTier {
   const phone = forced ? forced === "phone" : (coarse && small) || apple;
   return {
     name: phone ? "phone" : "desktop",
-    maxPixelRatio: 3,
+    // Keep the 3D surface bounded even with a saved Ultra preference. HUD text stays native.
+    maxPixelRatio: phone ? 1.5 : 3,
     antialias: params.get("aa") === "1" || (!phone && params.get("aa") !== "0"),
     crowdCap: 80,
   };

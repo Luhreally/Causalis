@@ -4278,7 +4278,7 @@ function thumbPose(p: Portrait): Pose {
 
 /** Thumbnails made so far, by portrait, size and pixel ratio: the oldest dropped past 400. */
 const THUMBS = new Map<string, HTMLCanvasElement>();
-const THUMB_MAX = 400;
+const THUMB_MAX = globalThis.matchMedia?.("(pointer: coarse)").matches ? 96 : 400;
 
 /**
  * A small picture of a specimen (28 CSS pixels, say) in a canvas: drawn once at a fixed three-quarter

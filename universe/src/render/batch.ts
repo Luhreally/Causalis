@@ -11,8 +11,8 @@ const ORPHAN_BYTES = 1 << 18;
 
 export class InstancedBatch {
   readonly capacity: number;
-  private readonly matrices: Float32Array;
-  private readonly buffer: pc.VertexBuffer;
+  private matrices: Float32Array;
+  private buffer: pc.VertexBuffer;
   private readonly instance: pc.MeshInstance;
   private readonly entity: pc.Entity;
   private readonly toned: boolean;
@@ -30,13 +30,14 @@ export class InstancedBatch {
   ) {
     this.capacity = capacity;
     this.toned = toned;
-    this.matrices = new Float32Array(capacity * 16);
+    const initial = stage.phone ? Math.min(capacity, 32) : capacity;
+    this.matrices = new Float32Array(initial * 16);
     this.instance = new pc.MeshInstance(
       mesh,
       material ?? (toned ? tonedMaterial() : flatMaterial(color)),
     );
     const format = pc.VertexFormat.getDefaultInstancingFormat(stage.device);
-    this.buffer = new pc.VertexBuffer(stage.device, format, capacity, {
+    this.buffer = new pc.VertexBuffer(stage.device, format, initial, {
       usage: pc.BUFFER_DYNAMIC,
       data: this.matrices,
     });
@@ -45,6 +46,21 @@ export class InstancedBatch {
     this.entity = new pc.Entity("batch");
     this.entity.addComponent("render", { meshInstances: [this.instance] });
     (parent ?? stage.root).addChild(this.entity);
+  }
+
+  // A scene can own hundreds of empty batches. Grow on a full replacement, keeping
+  // the logical limit and the CPU copy used to restore a lost graphics context.
+  private reserve(n: number): Float32Array {
+    if (n * 16 <= this.matrices.length) return this.matrices;
+    const old = this.buffer,
+      slots = Math.min(this.capacity, 2 ** Math.ceil(Math.log2(n)));
+    this.matrices = new Float32Array(slots * 16);
+    this.buffer = new pc.VertexBuffer(old.device, old.format, slots, {
+      usage: pc.BUFFER_DYNAMIC, data: this.matrices,
+    });
+    this.instance.setInstancing(this.buffer, this.instance.cull);
+    old.destroy();
+    return this.matrices;
   }
 
   /** Its one drawing (another eye's copy of it draws the same instances: render/farland.ts). */
@@ -141,7 +157,7 @@ export class InstancedBatch {
   set(count: number, place: (i: number, out: number[]) => void): void {
     const n = Math.min(count, this.capacity),
       t = [0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1],
-      m = this.matrices,
+      m = this.reserve(n),
       toned = this.toned;
     for (let i = 0; i < n; i++) {
       t[7] = 0;
@@ -160,7 +176,7 @@ export class InstancedBatch {
    */
   setMatrices(count: number, write: (m: Float32Array) => void): void {
     const n = Math.min(count, this.capacity);
-    write(this.matrices);
+    write(this.reserve(n));
     this.count = n;
     this.upload(n);
     this.instance.instancingCount = n;
@@ -184,7 +200,7 @@ export class InstancedBatch {
     // (A great batch is given a fresh store before it is written: written into the store the frame before is still drawing
     // from, the driver waits for that frame to be drawn, and a land's towns, laid again as the year turns, held a phone's
     // frame a second and more so: 2026-11-20. Its old store goes when that frame is done with it.)
-    if (n * 64 >= ORPHAN_BYTES) gl.bufferData(gl.ARRAY_BUFFER, this.capacity * 64, gl.DYNAMIC_DRAW);
+    if (n * 64 >= ORPHAN_BYTES) gl.bufferData(gl.ARRAY_BUFFER, this.matrices.byteLength, gl.DYNAMIC_DRAW);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.matrices, 0, n * 16);
   }
 
@@ -196,7 +212,7 @@ export class InstancedBatch {
   setBasis(count: number, place: (i: number, out: number[]) => void): void {
     const n = Math.min(count, this.capacity),
       t = [0, 0, 0, 1, 1, 1, 0, 1, 0, 0, 0, 1],
-      m = this.matrices;
+      m = this.reserve(n);
     for (let i = 0; i < n; i++) {
       place(i, t);
       const [x, y, z, sx, sy, sz, ux, uy, uz, ax, ay, az] = t as [
