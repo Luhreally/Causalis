@@ -7,6 +7,7 @@ import {
   loadWorld,
   rulesetId,
   saveWorld,
+  saveSteps,
   splitJson,
   type Seed,
 } from "../../src/kernel/index.ts";
@@ -18,8 +19,40 @@ import {
   listSaves,
 } from "../../src/host/index.ts";
 import { makeToyWorld } from "../../src/sim/index.ts";
+import { SlotStream } from "../../src/host/storage.ts";
 
 const build = (seed: Seed) => makeToyWorld(seed.text);
+
+test("streamed phone checkpoints preserve store order, town data and fallback", async () => {
+  const w = makeToyWorld("stream");
+  const rules = rulesetId(w, "test");
+  const storage = new MemoryByteStore();
+  const slots = new SaveSlots(storage, "stream");
+  for (const year of [3, 5]) {
+    w.runTo(year * YEAR);
+    const stream = new SlotStream();
+    const steps = saveSteps(w, rules, {}, undefined, true, stream.take);
+    const town = { schema: 1, data: { name: "雪" }, hash: "town" };
+    let part = steps.next();
+    while (!part.done) {
+      if (stream.ready) await stream.drain();
+      part = steps.next();
+    }
+    assert.equal(stream.take("readings.places", town), false);
+    assert.deepEqual(Object.keys(part.value.stores), []);
+    await slots.write({ ...part.value, stores: { "readings.places": town } }, stream);
+    const back = await slots.read((doc) => doc);
+    const expected = saveWorld(w, rules);
+    assert.deepEqual(back?.value.stores["readings.places"], town);
+    assert.equal(JSON.stringify(back?.value.stores), JSON.stringify({
+      ...expected.stores, "readings.places": town,
+    }));
+  }
+  await storage.put("save/stream/b", new Uint8Array([0]));
+  const fallback = await slots.read((doc) => doc.t);
+  assert.equal(fallback?.value, 3 * YEAR);
+  assert.equal(fallback?.fellBack, true);
+});
 
 test("a save compresses and decodes to the same document", async () => {
   const w = makeToyWorld("bytes");

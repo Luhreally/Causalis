@@ -1976,7 +1976,27 @@ async function runPlanetPage(): Promise<void> {
   const time = new TimeBar(client, "globe", true);
   // ?hold: the world stands where it was begun until told to go on (the gates: the same moment on
   // every machine, however long its first picture takes to draw).
-  if (params.has("hold")) client.setSpeed(0);
+  const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  // WebKit can lose navigation timing on tab restoration. The history entry
+  // survives a reload, including when the checkpoint changed the address.
+  const recovery = stage.phone && !!loaded && (
+    history.state?.causalisCheckpoint === loadName ||
+    navigation?.type === "reload" ||
+    performance.navigation?.type === 1 ||
+    (document as Document & { wasDiscarded?: boolean }).wasDiscarded === true
+  );
+  if (stage.phone && loaded && loadName)
+    history.replaceState({ ...history.state, causalisCheckpoint: loadName }, "");
+  if (params.has("hold") || recovery) client.setSpeed(0);
+  if (recovery) {
+    const notice = document.createElement("div");
+    notice.className = "save-warning";
+    notice.setAttribute("role", "status");
+    notice.style.pointerEvents = "none";
+    notice.textContent = `Year ${Math.floor(loaded.t / YEAR)} restored. Paused on Low. Tap a speed to resume.`;
+    hud.append(notice);
+    setTimeout(() => notice.remove(), 8000);
+  }
   // The world waits for its first picture: else it runs on unseen at the globe's pace for as long
   // as that takes to draw (seconds on a phone, minutes on a machine drawing without a graphics
   // card), and the moment first seen is the machine's, not the world's. Held until its ground is
@@ -2355,8 +2375,30 @@ async function runPlanetPage(): Promise<void> {
     auto = c === "auto" ? new AutoQuality(start, autoCeiling, 22, 12, stage.phone ? 45 : 90) : null;
     stage.setQuality(QUALITIES[start], c === "auto");
   };
-  setChoice(choice);
+  if (recovery) {
+    // A retry is conservative for this visit only. Preserve the player's saved choice.
+    choice = "low";
+    stage.setQuality(QUALITIES.low);
+  } else setChoice(choice);
+  let lastDraw = 0, interactiveUntil = 0;
+  if (stage.phone) {
+    const interact = () => { interactiveUntil = performance.now() + 1200; };
+    canvas.addEventListener("pointerdown", interact, { passive: true });
+    canvas.addEventListener("pointermove", interact, { passive: true });
+  }
   stage.onUpdate((dt) => {
+    if (stage.phone) {
+      const at = performance.now();
+      const racing = scale === "globe" && (client.status?.speed ?? 0) >= 10 * YEAR &&
+        at > interactiveUntil && painted > 0;
+      // Let the clock, UI and touch input tick normally. Draw the unattended
+      // globe at 30 fps while the worker is processing decades.
+      stage.app.autoRender = !racing;
+      if (!racing || at - lastDraw >= 32) {
+        lastDraw = at;
+        stage.app.renderNextFrame = true;
+      }
+    }
     // (A hitch — a tab come back, a world being made — is not the device's pace.)
     if (dt <= 0 || dt > 0.25 || !painted) return;
     frames.push(dt);
@@ -4769,7 +4811,7 @@ async function runPlanetPage(): Promise<void> {
   const rememberSave = (name: string) => {
     const url = new URL(location.href);
     url.searchParams.set("load", name);
-    history.replaceState(history.state, "", url);
+    history.replaceState({ ...history.state, causalisCheckpoint: name }, "", url);
   };
   planetPanel.onSave = async () => {
     try {

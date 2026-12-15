@@ -34,7 +34,7 @@ import {
   type ToHost,
   type ToMain,
 } from "../bridge/index.ts";
-import { SaveSlots, decodeSave, encodeSave, listSaves, type ByteStore } from "./storage.ts";
+import { SaveSlots, SlotStream, decodeSave, encodeSave, listSaves, type ByteStore } from "./storage.ts";
 
 /** A frame's content. A `key` equal to the last frame sent for the view means nothing changed: it is not sent again. */
 export type FramePayload = {
@@ -301,6 +301,7 @@ export class SimHost {
    */
   private saving: {
     readonly id: number;
+    readonly stream: SlotStream | undefined;
     readonly steps: Generator<SaveStep, SaveDocument, void>;
     /** Whether all it reads of the world is read (saveSteps' "held"): the world goes on from then. */
     held: boolean;
@@ -610,10 +611,11 @@ export class SimHost {
           const storage = this.options.storage;
           if (!storage) throw new Error("this host has no storage");
           this.dropSteps();
+          const stream = this.options.phone ? new SlotStream() : undefined;
           this.saveInSlices(m.id, async (doc) => {
-            const bytes = await new SaveSlots(storage, m.name).write(doc);
+            const bytes = await new SaveSlots(storage, m.name).write(doc, stream);
             this.reply(m.id, { bytes });
-          });
+          }, stream);
           return;
         }
 
@@ -642,7 +644,7 @@ export class SimHost {
   }
 
   /** A save begun, made a slice a pump (see saving), and `done` given it once made. */
-  private saveInSlices(id: number, done: (doc: SaveDocument) => Promise<void>): void {
+  private saveInSlices(id: number, done: (doc: SaveDocument) => Promise<void>, stream?: SlotStream): void {
     if (!this.world) throw new Error("no world to save");
     const steps = saveSteps(
       this.world,
@@ -650,8 +652,9 @@ export class SimHost {
       { universe: this.universe!.name },
       this.lineage,
       this.options.phone,
+      stream?.take,
     );
-    this.saving = { id, steps, done, held: false };
+    this.saving = { id, steps, done, stream, held: false };
   }
 
   /** As much of the save under way as a slice holds; written, and its asker answered, once it is made. */
@@ -664,9 +667,11 @@ export class SimHost {
     try {
       for (;;) {
         const r = s.steps.next();
+        if (s.stream?.ready) await s.stream.drain();
         if (r.value === "held") {
           s.held = true;
           // (The world goes on at once: the rest of the save is made in the time a pump has to spare from it.)
+          if (s.stream) continue;
           if (!this.away) return;
         }
         if (r.done) {
@@ -677,16 +682,20 @@ export class SimHost {
           this.compressing = true;
           this.writing = this.writing
             .then(() => s.done(doc))
-            .catch((error: unknown) => this.fail(s.id, error))
+            .catch(async (error: unknown) => {
+              await s.stream?.drop();
+              this.fail(s.id, error);
+            })
             .finally(() => { this.compressing = false; });
           // (A page away is kept whole before the pump ends: a phone may stop it at any moment.)
-          if (this.away) await this.writing;
+          if (this.away || s.stream) await this.writing;
           return;
         }
         if (clock() >= deadline) return;
       }
     } catch (error) {
       this.saving = null;
+      await s.stream?.drop();
       this.fail(s.id, error);
     }
   }

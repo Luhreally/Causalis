@@ -170,7 +170,10 @@ try {
           console.log(`${engine.name()}: after the reload`, JSON.stringify(seen), errors);
           throw e;
         });
-      console.log(`${engine.name()}: background checkpoint and reload retain year 5`);
+      await page.waitForFunction(() => causalis.client.status?.speed === 0);
+      assert.equal(await page.evaluate(() => causalis.quality()), "low");
+      assert.equal(await page.evaluate(() => localStorage.getItem("causalis.quality")), "auto");
+      console.log(`${engine.name()}: background checkpoint and reload retain year 5, paused on Low`);
 
       // The minute timer, without waiting a real minute or changing the simulation's clock.
       await page.evaluate((to) => causalis.client.advance(to), 6 * YEAR);
@@ -224,6 +227,7 @@ try {
       console.log(`${engine.name()}: a single touch still picks a land`);
 
       if (engine === chromium) {
+        await page.evaluate(() => causalis.setQuality("balanced"));
         // A real lost/restored WebGL context: the page and simulation must survive it.
         await page.evaluate(() => {
           const canvas = document.querySelector<HTMLCanvasElement>("#world")!;

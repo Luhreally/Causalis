@@ -248,6 +248,9 @@ export function* saveSteps(
   meta: Record<string, unknown> = {},
   lineage?: SaveDocument["lineage"],
   compact = false,
+  // A streaming slot can take ownership of each completed chunk and drain it
+  // at the next yield. Only chunks the receiver declines remain in the document.
+  consume?: (name: string, chunk: StoreChunk) => boolean,
 ): Generator<SaveStep, SaveDocument, void> {
   if (world.scheduler.midMoment) throw new Error("a world is saved between moments");
   type Reading = {
@@ -279,13 +282,15 @@ export function* saveSteps(
       }
     }
     yield;
-    stores[r.name] = {
+    const chunk: StoreChunk = {
       schema: r.schema,
       data,
       hash: chunkHash(data, text),
       ...(packed ? { packed: true as const } : {}),
       ...(r.outside ? { outside: true as const } : {}),
     };
+    if (consume?.(r.name, chunk)) yield;
+    else stores[r.name] = chunk;
   }
   for (const name of world.storeNames()) {
     const store = world.store(name),

@@ -323,6 +323,49 @@ type SlotIndex = {
 const APART = "readings.places";
 type ApartChunk = { readonly hash: string; readonly apart?: true; readonly data: unknown };
 
+/** Compress one packed store at a time while a phone's simulation is held.
+ * The separate town store still goes through the usual verified write below. */
+export class SlotStream {
+  private readonly out = gzipped();
+  private readonly names: Record<string, null> = Object.create(null);
+  private pending: [string, SaveDocument["stores"][string]] | null = null;
+  private started = false;
+
+  take = (name: string, chunk: SaveDocument["stores"][string]): boolean => {
+    this.names[name] = null;
+    if (name === APART) return false;
+    if (this.pending) throw new Error("previous store is still pending");
+    this.pending = [name, chunk];
+    return true;
+  };
+
+  get ready(): boolean {
+    return this.pending !== null;
+  }
+
+  async drain(): Promise<void> {
+    if (!this.started) {
+      await this.out.write(SPLIT_HEAD);
+      this.started = true;
+    }
+    if (!this.pending) return;
+    const [name, value] = this.pending;
+    this.pending = null;
+    await this.out.write(JSON.stringify({ p: ["stores"], k: [name], v: [value] }));
+    await this.out.write("\n");
+  }
+
+  async finish(doc: SaveDocument): Promise<Uint8Array> {
+    await this.drain();
+    await this.out.write(JSON.stringify({ ...doc, stores: { ...this.names, ...doc.stores } }) + "\n");
+    return this.out.done();
+  }
+
+  drop(): Promise<void> {
+    return this.out.drop();
+  }
+}
+
 /** Two alternating slots under one save name, with verified writes and fallback reads. */
 export class SaveSlots {
   private readonly store: ByteStore;
@@ -342,7 +385,7 @@ export class SaveSlots {
     return this.key(`towns-${hash}`);
   }
   /** Write a save; returns its compressed size in bytes. */
-  async write(whole: SaveDocument): Promise<number> {
+  async write(whole: SaveDocument, stream?: SlotStream): Promise<number> {
     const index = await this.index(),
       slot: "a" | "b" = index?.latest === "a" ? "b" : "a",
       towns = whole.stores[APART] as ApartChunk | undefined;
@@ -371,7 +414,7 @@ export class SaveSlots {
         stores: { ...whole.stores, [APART]: { ...whole.stores[APART]!, data: null, apart: true } },
       } as SaveDocument;
     }
-    const bytes = await encodeSlot(doc);
+    const bytes = stream ? await stream.finish(doc) : await encodeSlot(doc);
     await this.store.put(this.key(slot), bytes);
     const back = await this.store.get(this.key(slot));
     if (!back || !sameBytes(back, bytes))
