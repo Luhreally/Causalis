@@ -1,5 +1,7 @@
 # Handoff
 
+For the December 15, 2026 preview build and the unresolved iPhone Safari refresh issue, see [the mobile handoff](docs/iphone-safari.md).
+
 > **Where to start (2026-09-23):** "How the code is laid out" and "Working
 > rules" below are current as of sections 37 to 39: the tick, the
 > chronicle's sentences and the town and polity pages are registries, the
