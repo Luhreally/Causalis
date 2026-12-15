@@ -1,11 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DAY, YEAR } from "../../src/kernel/index.ts";
+import { DAY, YEAR, seedFromText } from "../../src/kernel/index.ts";
 import { makeToyWorld } from "../../src/sim/index.ts";
 import type { FrameMessage } from "../../src/bridge/index.ts";
 import { HostClient, inlinePair } from "../../src/bridge/index.ts";
 import { MemoryByteStore, SimHost, UNIVERSES, type WhyNode } from "../../src/host/index.ts";
 import { rig } from "./harness.ts";
+
+test("cheap map revisions match rendered arrays and invalidate on terrain changes", () => {
+  const earth = UNIVERSES.earth!;
+  const world = earth.build(seedFromText("first light ~size small"));
+  const revisions = () => ["globe", "region"].map((view) => {
+    const interest = { view, focus: view === "globe" ? null : "cell:0:0" };
+    const key = earth.frameKey!(world, interest);
+    assert.ok(key);
+    assert.equal(earth.frames[view]!(world, interest).key, key);
+    return key;
+  });
+  const before = revisions();
+  world.runTo(world.submit("act.brush", { kind: "raise", cells: [0], radius: 0, strength: 1 }).t);
+  revisions().forEach((key, i) => assert.notEqual(key, before[i]));
+});
 
 test("a universe started through the host is the same world as one built directly", async () => {
   const r = rig();

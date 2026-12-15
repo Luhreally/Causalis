@@ -5,10 +5,11 @@
 // only then does the index move — so a crash mid-write leaves the previous save
 // intact, and a damaged latest save falls back to the one before.
 import type { SaveMeta } from "../bridge/index.ts";
-import { PIECE_MOST, SaveError, joinJson, splitJson, type SaveDocument } from "../kernel/index.ts";
+import { PIECE_MOST, SaveError, joinRecords, splitJson, type SaveDocument } from "../kernel/index.ts";
 
 export interface ByteStore {
   get(key: string): Promise<Uint8Array | undefined>;
+  has?(key: string): Promise<boolean>;
   put(key: string, bytes: Uint8Array): Promise<void>;
   delete(key: string): Promise<void>;
   keys(): Promise<string[]>;
@@ -62,6 +63,9 @@ export class IndexedDbByteStore implements ByteStore {
       tx.onerror = () => reject(tx.error ?? req.error);
     });
   }
+  async has(key: string): Promise<boolean> {
+    return (await this.request("readonly", (s) => s.count(key))) > 0;
+  }
   async get(key: string): Promise<Uint8Array | undefined> {
     const v = await this.request<unknown>("readonly", (s) => s.get(key));
     return v instanceof Uint8Array ? v : v instanceof ArrayBuffer ? new Uint8Array(v) : undefined;
@@ -79,19 +83,27 @@ export class IndexedDbByteStore implements ByteStore {
   }
 }
 
-async function pipe(
-  bytes: Uint8Array,
-  stream: CompressionStream | DecompressionStream,
-): Promise<Uint8Array> {
-  const out = new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(stream));
-  return new Uint8Array(await out.arrayBuffer());
+// Feed the decompressor in bounded runs, without copying the whole save into a Blob.
+function saveStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  let at = 0;
+  const input = new ReadableStream<Uint8Array<ArrayBuffer>>({
+    pull(controller) {
+      if (at >= bytes.length) return controller.close();
+      const end = Math.min(at + 32768, bytes.length);
+      controller.enqueue(bytes.slice(at, end));
+      at = end;
+    },
+  });
+  return bytes[0] === 123 || bytes[0] === 67
+    ? input
+    : input.pipeThrough(new DecompressionStream("gzip"));
 }
 
 /** What a save written in pieces begins with (a save in one text begins "{"). */
 const SPLIT_HEAD = "CAUSALIS-SPLIT 1\n";
 
 /** Text sent to the gzip in runs of about this many characters, so that what is encoded at once stays small. */
-const RUN = 4 * 1024 * 1024;
+const RUN = 512 * 1024;
 
 /**
  * A document's one JSON text, as JSON.stringify(doc) would write it, given out a part at a time: each store's text
@@ -117,7 +129,7 @@ async function wholeText(
     put = async (t: string): Promise<boolean> => {
       length += t.length;
       if (length > most) return false;
-      for (let at = 0; at < t.length; at += RUN) await emit(t.slice(at, at + RUN));
+      await emit(t);
       return true;
     };
   for (const [key, value] of Object.entries(doc)) {
@@ -160,7 +172,15 @@ function gzipped(): {
   // (A write let go of is told of by done's or drop's own.)
   void out.catch(() => {});
   return {
-    write: (text) => writer.write(encoder.encode(text)),
+    write: async (text) => {
+      for (let start = 0; start < text.length;) {
+        let end = Math.min(text.length, start + RUN);
+        // A split between the halves of a Unicode character would encode two replacements.
+        if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1]!)) end--;
+        await writer.write(encoder.encode(text.slice(start, end)));
+        start = end;
+      }
+    },
     done: async () => {
       await writer.close();
       return new Uint8Array(await out);
@@ -193,45 +213,88 @@ export async function encodeSave(doc: SaveDocument, most = PIECE_MOST * 4): Prom
   return split.done();
 }
 
-/** The document encodeSave wrote. */
-export async function decodeSave(bytes: Uint8Array): Promise<SaveDocument> {
-  let text: string;
+/**
+ * Local checkpoints use the existing split format with one record per store.
+ * Old builds can read them, and a reload can parse and discard each store's text
+ * before the next arrives. Exported files still use encodeSave.
+ */
+async function encodeSlot(doc: SaveDocument): Promise<Uint8Array> {
+  const out = gzipped();
+  const stores: Record<string, null> = Object.create(null);
   try {
-    // (Text already, if a server that read a file's name took the gzip off on its way: "{" or a split save's "C".)
-    const plain =
-      bytes[0] === 123 || bytes[0] === 67
-        ? bytes
-        : await pipe(bytes, new DecompressionStream("gzip"));
-    if (plain[0] === 67) return joinSplit(plain);
-    text = new TextDecoder().decode(plain);
+    await out.write(SPLIT_HEAD);
+    for (const [name, value] of Object.entries(doc.stores)) {
+      const record = JSON.stringify({ p: ["stores"], k: [name], v: [value] });
+      if (record.length > PIECE_MOST) {
+        await out.drop();
+        return encodeSave(doc);
+      }
+      stores[name] = null;
+      await out.write(record);
+      await out.write("\n");
+    }
+    await out.write(JSON.stringify({ ...doc, stores }) + "\n");
+    return await out.done();
+  } catch (error) {
+    await out.drop();
+    if (error instanceof RangeError) return encodeSave(doc);
+    throw error;
+  }
+}
+
+/** Read old whole documents and split checkpoints, including pre-decompressed downloads. */
+export async function decodeSave(bytes: Uint8Array): Promise<SaveDocument> {
+  const decoder = new TextDecoder();
+  const records: unknown[] = [];
+  let split: boolean | undefined;
+  let header = true;
+  let pending = "";
+  const invalid = () => new SaveError("the save's bytes are not a save document");
+  const line = (text: string) => {
+    if (header) {
+      if (text + "\n" !== SPLIT_HEAD) throw invalid();
+      header = false;
+    } else if (text) {
+      try {
+        records.push(JSON.parse(text));
+      } catch {
+        throw invalid();
+      }
+    }
+  };
+  try {
+    const reader = saveStream(bytes).getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value.length) continue;
+        split ??= value[0] === 67;
+        const text = decoder.decode(value, { stream: true });
+        let start = 0;
+        if (split) {
+          for (let end = text.indexOf("\n"); end >= 0; end = text.indexOf("\n", start)) {
+            line(pending + text.slice(start, end));
+            pending = "";
+            start = end + 1;
+          }
+        }
+        pending += text.slice(start);
+      }
+      pending += decoder.decode();
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
   } catch (error) {
     if (error instanceof SaveError) throw error;
     throw new SaveError(`the save's bytes do not decompress (${(error as Error).message})`);
   }
   try {
-    return JSON.parse(text) as SaveDocument;
+    if (!split) return JSON.parse(pending) as SaveDocument;
+    if (pending) line(pending);
+    return joinRecords(records) as SaveDocument;
   } catch {
-    throw new SaveError("the save's bytes are not a save document");
-  }
-}
-
-/** A save written in pieces, read a line at a time: no text of it longer than a piece. */
-function joinSplit(bytes: Uint8Array): SaveDocument {
-  const decoder = new TextDecoder(),
-    texts: string[] = [];
-  let from = bytes.indexOf(10) + 1;
-  if (!from || decoder.decode(bytes.subarray(0, from)) !== SPLIT_HEAD)
-    throw new SaveError("the save's bytes are not a save document");
-  while (from < bytes.length) {
-    let to = bytes.indexOf(10, from);
-    if (to < 0) to = bytes.length;
-    if (to > from) texts.push(decoder.decode(bytes.subarray(from, to)));
-    from = to + 1;
-  }
-  try {
-    return joinJson(texts) as SaveDocument;
-  } catch {
-    throw new SaveError("the save's bytes are not a save document");
+    throw invalid();
   }
 }
 
@@ -290,7 +353,7 @@ export class SaveSlots {
       apart = towns.hash;
       const key = this.apartKey(apart);
       // (Written only where these very towns are not kept already: read back and checked, as the save is.)
-      if (!(await this.store.get(key))) {
+      if (!(this.store.has ? await this.store.has(key) : await this.store.get(key))) {
         // (Its chunk alone, in a document of nothing else.)
         const b = await encodeSave({
           stores: { [APART]: whole.stores[APART]! },
@@ -308,7 +371,7 @@ export class SaveSlots {
         stores: { ...whole.stores, [APART]: { ...whole.stores[APART]!, data: null, apart: true } },
       } as SaveDocument;
     }
-    const bytes = await encodeSave(doc);
+    const bytes = await encodeSlot(doc);
     await this.store.put(this.key(slot), bytes);
     const back = await this.store.get(this.key(slot));
     if (!back || !sameBytes(back, bytes))

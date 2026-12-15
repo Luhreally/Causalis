@@ -482,6 +482,7 @@ function drawGlyph(g: CanvasRenderingContext2D, glyph: Glyph, p: ArtPalette, s: 
   }
 }
 
+const compactArt = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
 const GLYPH_CACHE = new Map<string, HTMLCanvasElement>();
 /** Glyphs given before, to be given again once their page has let them go: a page opened again makes none. */
 const GLYPH_POOL = new Map<string, HTMLCanvasElement[]>();
@@ -502,7 +503,7 @@ export function glyphCanvas(glyph: Glyph, p: ArtPalette, size: number): HTMLCanv
     kept = document.createElement("canvas");
     const g = surface(kept, size, size);
     drawGlyph(g, glyph, p, size);
-    if (GLYPH_CACHE.size >= 192) {
+    if (GLYPH_CACHE.size >= (compactArt ? 96 : 192)) {
       const oldest = GLYPH_CACHE.keys().next().value!;
       GLYPH_CACHE.delete(oldest);
       GLYPH_POOL.delete(oldest);
@@ -513,7 +514,7 @@ export function glyphCanvas(glyph: Glyph, p: ArtPalette, size: number): HTMLCanv
     free = pool.find((x) => !x.isConnected && !LENT.has(x));
   if (free) return lend(free);
   const c = document.createElement("canvas");
-  if (pool.length < 48) pool.push(c);
+  if (pool.length < (compactArt ? 8 : 48)) pool.push(c);
   GLYPH_POOL.set(key, pool);
   c.className = "art-glyph";
   c.width = kept.width;
@@ -539,7 +540,9 @@ export function sectionGlyph(b: Block, p: ArtPalette, size = 16): HTMLCanvasElem
   const c = drawSection(b, p, size),
     list = pool ?? [];
   if (c && list.length < 8) list.push(c);
-  if (SECTION_POOL.size > 400) SECTION_POOL.clear();
+  if (compactArt && !pool && SECTION_POOL.size >= 96)
+    SECTION_POOL.delete(SECTION_POOL.keys().next().value!);
+  else if (SECTION_POOL.size > 400) SECTION_POOL.clear();
   SECTION_POOL.set(key, list);
   return c ? lend(c) : null;
 }
@@ -1409,7 +1412,7 @@ export function bannerMs(): number {
   return bannerTook;
 }
 /** How many drawn banners are kept to be shown again. */
-const BANNERS_KEPT = globalThis.matchMedia?.("(pointer: coarse)").matches ? 5 : 24;
+const BANNERS_KEPT = compactArt ? 5 : 24;
 
 /**
  * A page's banner, `w` × `h` CSS pixels: drawn once by what it is drawn of and its size, in the frame after it is asked for, and the

@@ -51,6 +51,8 @@ export type Universe = {
   readonly version: string;
   readonly build: (seed: Seed) => World;
   readonly frames: Readonly<Record<string, FrameBuilder>>;
+  /** Cheap revision check before allocating arrays for a frame already on screen. */
+  readonly frameKey?: (world: World, interest: Interest) => string | undefined;
   readonly queries: Readonly<Record<string, QueryHandler>>;
   /**
    * Work that can be done early in spare time without changing anything the world
@@ -713,6 +715,13 @@ export class SimHost {
       interest = this.interest!,
       build = this.universe!.frames[interest.view];
     if (!build) return;
+    if (this.lastFrameKey) {
+      const revision = this.universe!.frameKey?.(world, interest);
+      if (revision && this.lastFrameKey === `${interest.view}|${revision}`) {
+        this.lastFrame = now;
+        return;
+      }
+    }
     const began = this.options.clock(),
       payload = build(world, interest);
     this.noteSlow(`frame ${interest.view}`, this.options.clock() - began);

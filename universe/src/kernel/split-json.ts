@@ -136,10 +136,19 @@ async function piece(
 
 /** The value splitJson wrote, from its texts in the order they were written. */
 export function joinJson(texts: readonly string[]): unknown {
-  if (!texts.length) throw new SyntaxError("no text to read");
-  const root = JSON.parse(texts[texts.length - 1]!) as unknown;
-  for (let n = texts.length - 2; n >= 0; n--) {
-    const fill = JSON.parse(texts[n]!) as Fill;
+  return assemble(texts, (text) => JSON.parse(text));
+}
+
+/** The same records, already parsed one at a time during decompression. */
+export function joinRecords(records: readonly unknown[]): unknown {
+  return assemble(records, (value) => value);
+}
+
+function assemble<T>(items: readonly T[], read: (item: T) => unknown): unknown {
+  if (!items.length) throw new SyntaxError("no text to read");
+  const root = read(items[items.length - 1]!);
+  for (let n = items.length - 2; n >= 0; n--) {
+    const fill = read(items[n]!) as Fill;
     let at = root as Record<string | number, unknown>;
     for (const step of fill.p) at = at[step] as Record<string | number, unknown>;
     if (at === null || typeof at !== "object")

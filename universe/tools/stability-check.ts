@@ -130,7 +130,7 @@ try {
         saves: await causalis.client.saves(),
       }));
       assert.equal(initial.quality, "balanced");
-      assert.equal(initial.pixels, 1.5);
+      assert.equal(initial.pixels, 1.25);
       const ultraPixels = await page.evaluate(() => {
         causalis.setQuality("ultra");
         const ratio = causalis.stage.device.maxPixelRatio;

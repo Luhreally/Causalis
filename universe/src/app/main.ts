@@ -1740,7 +1740,7 @@ async function connect(): Promise<{ client: HostClient; mode: string }> {
       // (?nohistory: old blocks of history written again in the simulation's own thread, to compare.)
       const worker = new Worker(new URL("../host/worker.ts", import.meta.url), {
         type: "module",
-        name: params.has("nohistory") ? "nohistory" : "",
+        name: deviceTier().name === "phone" ? "phone" : params.has("nohistory") ? "nohistory" : "",
       });
       return { client: new HostClient(workerPort(worker)), mode: "worker" };
     } catch {
@@ -1875,21 +1875,21 @@ async function runPlanetPage(): Promise<void> {
   // (A town war's fallen show the blood the setting shows, as a battle's do.)
   village.gore = gore;
   stage.backdrop("space");
-  // While the world is made, the shaders of the scales below are readied, so the first
-  // "Look closer" draws at once.
-  // (With the sun casting shadows: a village drawn at High casts them from its first frame.)
-  stage.warm(
-    [
-      ...regionMaterials(stage),
-      ...skyMaterials(stage),
-      ...weather.materials(),
-      ...handNear.materials(),
-      ...colonyMaterials(stage),
-      ...fleetMaterials(stage),
-      { material: galaxyMaterial() },
-    ],
-    true,
-  );
+  // On phones, defer shaders for other views until needed to avoid overlapping
+  // compilation with the initial world build or checkpoint restore.
+  if (!stage.phone)
+    stage.warm(
+      [
+        ...regionMaterials(stage),
+        ...skyMaterials(stage),
+        ...weather.materials(),
+        ...handNear.materials(),
+        ...colonyMaterials(stage),
+        ...fleetMaterials(stage),
+        { material: galaxyMaterial() },
+      ],
+      true,
+    );
   const { client, mode } = await connect();
   // (And the fonts the screen's words fall back to found, while nothing else is asked: src/ui/glyphs.ts.)
   const glyphsWarmed = warmGlyphs(hud);
@@ -2338,10 +2338,12 @@ async function runPlanetPage(): Promise<void> {
   const autoCeiling: QualityName = tier.name === "phone" ? "balanced" : "ultra";
   let choice = readChoice(),
     auto: AutoQuality | null = null,
+    loweredAwayFromGlobe = false,
     fps = 0,
     frames: number[] = [];
   const setChoice = (c: QualityName | "auto") => {
     choice = c;
+    loweredAwayFromGlobe = false;
     try {
       localStorage.setItem(QUALITY_KEY, c);
     } catch {
@@ -2350,8 +2352,8 @@ async function runPlanetPage(): Promise<void> {
     // A phone's automatic budget stays at Balanced or below. Frame rate alone cannot tell
     // whether a finer setting is about to exhaust Safari's graphics memory.
     const start: QualityName = c === "auto" ? (tier.name === "phone" ? "balanced" : "ultra") : c;
-    auto = c === "auto" ? new AutoQuality(start, autoCeiling) : null;
-    stage.setQuality(QUALITIES[start]);
+    auto = c === "auto" ? new AutoQuality(start, autoCeiling, 22, 12, stage.phone ? 45 : 90) : null;
+    stage.setQuality(QUALITIES[start], c === "auto");
   };
   setChoice(choice);
   stage.onUpdate((dt) => {
@@ -2362,8 +2364,19 @@ async function runPlanetPage(): Promise<void> {
       fps = Math.round(frames.length / frames.reduce((a, b) => a + b, 0));
       frames = [];
     }
+    if (loweredAwayFromGlobe && scale === "globe") {
+      loweredAwayFromGlobe = false;
+      auto = new AutoQuality("low", autoCeiling, 22, 12, 45);
+    }
     const next = auto?.frame(dt * 1000);
-    if (next) stage.setQuality(QUALITIES[next]);
+    if (next) {
+      // A tier change rebuilds the town. Stay light in a struggling scene until the view changes.
+      if (stage.phone && next === "low" && scale !== "globe") {
+        loweredAwayFromGlobe = true;
+        auto = new AutoQuality("low", "low");
+      }
+      stage.setQuality(QUALITIES[next], true);
+    }
   });
   stage.onQuality((q) => {
     if (scale === "globe") paintGlobe();
@@ -3158,7 +3171,7 @@ async function runPlanetPage(): Promise<void> {
     paintGlobe();
   };
   setInterval(() => {
-    if (scale !== "globe") return;
+    if (document.hidden || scale !== "globe") return;
     if (lens === "blocs") void readBlocs();
     if (lens === "diplomacy") void readStandings();
     // (The realms' map too: the lands taken by force are in shadow on it.)
@@ -3208,7 +3221,7 @@ async function runPlanetPage(): Promise<void> {
   };
   const NAMED: readonly Lens[] = ["realms", "diplomacy", "war", "blocs"];
   setInterval(() => {
-    if (scale === "globe" && NAMED.includes(lens)) void readNames();
+    if (!document.hidden && scale === "globe" && NAMED.includes(lens)) void readNames();
   }, 5000);
   let namesAt = 0,
     namesFrame = 0,
@@ -4995,6 +5008,7 @@ async function runPlanetPage(): Promise<void> {
     void checkpoint.save();
   });
   canvas.addEventListener("webglcontextrestored", () => {
+    loweredAwayFromGlobe = false;
     stage.setQuality(QUALITIES.low);
     if (choice === "auto") auto = new AutoQuality("low", tier.name === "phone" ? "low" : autoCeiling);
     time.release("graphics");

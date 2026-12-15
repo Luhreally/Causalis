@@ -246,7 +246,7 @@ import { genesisOf } from "./genesis.ts";
 import { TRAIT_LOOK } from "./inspect/folk.ts";
 import { actsMap, landSky, paletteLand } from "./acts.ts";
 import { fireShadow } from "./inspect/fire.ts";
-import { tilesUnderWoods, woodsMap } from "./inspect/woods.ts";
+import { tilesUnderWoods, woodsFrame, woodsMap } from "./inspect/woods.ts";
 import { landFlora } from "./flora.ts";
 import { warmthMap } from "./inspect/warmth.ts";
 import { landHerds } from "./inspect/herds.ts";
@@ -1055,6 +1055,14 @@ function planetUniverse(name: string, prior: Prior): Universe {
     frames: {
       globe: (world) => globeFrame(world),
       region: (world, interest) => regionFrame(world, interest.focus),
+    },
+    frameKey: (world, { view, focus }) => {
+      const surface = homePlanet(world).surfaceKey;
+      if (view === "globe") return surface;
+      if (view !== "region") return undefined;
+      const center = focus ? parseRef(focus as Ref).b : 0;
+      const base = `${region(world, center).ref}:${surface}`;
+      return siteGround(world, center) ? base : `${base}:${woodsFrame(world, center).key}`;
     },
     queries: {
       "brush.preview": (world, args) => {

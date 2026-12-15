@@ -38,6 +38,28 @@ test("a save compresses and decodes to the same document", async () => {
   await assert.rejects(decodeSave(bytes.subarray(0, bytes.length >> 1)), /do not decompress/);
 });
 
+test("checkpoints stream Unicode stores and remain readable by the original split reader", async () => {
+  const store = new MemoryByteStore();
+  const slots = new SaveSlots(store, "unicode");
+  const w = makeToyWorld("unicode");
+  const base = saveWorld(w, rulesetId(w, "test"));
+  const doc = {
+    ...base,
+    stores: {
+      ...base.stores,
+      "a 雪": { schema: 1, data: "🌎é".repeat(160000), hash: "abc" },
+    },
+  };
+  await slots.write(doc);
+  const bytes = (await store.get("save/unicode/a"))!;
+  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const lines = (await new Response(stream).text()).trimEnd().split("\n");
+  assert.equal(lines.shift(), "CAUSALIS-SPLIT 1");
+  const expected = JSON.stringify(doc);
+  assert.equal(JSON.stringify(joinJson(lines)), expected);
+  assert.equal(JSON.stringify(await decodeSave(bytes)), expected);
+});
+
 test("slots alternate, and a damaged latest save falls back to the one before", async () => {
   const store = new MemoryByteStore(),
     slots = new SaveSlots(store, "main"),

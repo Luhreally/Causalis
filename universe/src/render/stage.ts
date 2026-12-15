@@ -125,7 +125,7 @@ export class Stage {
     this.device = this.app.graphicsDevice;
     this.device.maxPixelRatio = Math.min(
       globalThis.devicePixelRatio || 1,
-      tier.maxPixelRatio,
+      this.phone ? Math.min(tier.maxPixelRatio, 1.25) : tier.maxPixelRatio,
       this.quality.pixelRatio,
     );
     this.app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
@@ -196,9 +196,10 @@ export class Stage {
    * from `reach` (a scene's usual viewing distance) on.
    */
   /** Draw at a quality: its pixels and shadows now, and the scenes told. */
-  setQuality(q: Quality): void {
+  setQuality(q: Quality, automatic = false): void {
     this.quality = q;
-    this.device.maxPixelRatio = Math.min(globalThis.devicePixelRatio || 1, q.pixelRatio, this.pixelLimit);
+    const limit = automatic && this.phone ? Math.min(1.25, this.pixelLimit) : this.pixelLimit;
+    this.device.maxPixelRatio = Math.min(globalThis.devicePixelRatio || 1, q.pixelRatio, limit);
     this.app.resizeCanvas();
     this.applyShadows();
     for (const f of this.qualityListeners) f(q);

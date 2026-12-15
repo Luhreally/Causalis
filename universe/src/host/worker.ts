@@ -35,13 +35,17 @@ try {
   storage = undefined;
 }
 
+const profile = (globalThis as { name?: string }).name;
 const host = new SimHost(port, UNIVERSES, {
   clock: () => performance.now(),
   ...(storage ? { storage } : {}),
-  // (Unless the page asked for none, to compare: ?nohistory.)
-  ...((globalThis as { name?: string }).name === "nohistory"
-    ? {}
-    : { historyOffload: new WorkerOffload() }),
+  // Phones reuse the simulation worker for history instead of retaining a second
+  // copy of the world's growing dictionary. Give the foreground more time to draw.
+  ...(profile === "phone"
+    ? { budgetMs: 6 }
+    : profile === "nohistory"
+      ? {}
+      : { historyOffload: new WorkerOffload() }),
 });
 
 // One loop at a time: a message during a pump waits for it (the pump reads the inbox

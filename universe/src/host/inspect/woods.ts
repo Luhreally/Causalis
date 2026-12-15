@@ -240,6 +240,20 @@ const OPENED: Readonly<Record<number, number>> = {
   [BIOME.tropicalDryForest]: BIOME.savanna,
   [BIOME.tropicalRainforest]: BIOME.savanna,
 };
+/** Reading the revision needs no copy of the region's tile grid. */
+export function woodsFrame(world: World, center: number) {
+  const ctx = populationContext(world),
+    w = woodsRead(ctx, center),
+    turns = woodsOf(world)?.turns.get(center) ?? [],
+    last = turns[turns.length - 1],
+    parched =
+      !!last &&
+      (last.why === "dry" || last.why === "age") &&
+      world.now / YEAR - last.year < GROVE.brown,
+    key = `${Math.round(w.now * 20)}${parched ? "p" : ""}`;
+  return { ctx, w, key, parched };
+}
+
 const WOODED: Readonly<Record<number, number>> = {
   [BIOME.tundra]: BIOME.borealForest,
   [BIOME.steppe]: BIOME.temperateForest,
@@ -259,16 +273,7 @@ export function tilesUnderWoods(
   size: number,
 ): { biome: Uint8Array; key: string; ratio: number; parched: boolean } {
   const out = Uint8Array.from(biome as ArrayLike<number>),
-    ctx = populationContext(world),
-    w = woodsRead(ctx, center),
-    // (Browned for a few years after a run of dry ones has taken them back.)
-    turns = woodsOf(world)?.turns.get(center) ?? [],
-    last = turns[turns.length - 1],
-    parched =
-      !!last &&
-      (last.why === "dry" || last.why === "age") &&
-      world.now / YEAR - last.year < GROVE.brown,
-    key = `${Math.round(w.now * 20)}${parched ? "p" : ""}`,
+    { ctx, w, key, parched } = woodsFrame(world, center),
     n = out.length;
   if (ctx.medium === "water" || Math.abs(w.now - w.first) < 0.03)
     return { biome: out, key, ratio: 1, parched };
