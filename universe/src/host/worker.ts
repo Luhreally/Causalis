@@ -42,7 +42,7 @@ const host = new SimHost(port, UNIVERSES, {
   // Phones reuse the simulation worker for history instead of retaining a second
   // copy of the world's growing dictionary. Give the foreground more time to draw.
   ...(profile === "phone"
-    ? { budgetMs: 6 }
+    ? { budgetMs: 6, phone: true }
     : profile === "nohistory"
       ? {}
       : { historyOffload: new WorkerOffload() }),
@@ -50,10 +50,17 @@ const host = new SimHost(port, UNIVERSES, {
 
 // One loop at a time: a message during a pump waits for it (the pump reads the inbox
 // again next turn); a message during the loop's sleep wakes it at once.
+// A posted task yields to input and storage without the nested timer clamp.
+const playback = profile === "phone" ? new MessageChannel() : null;
+let queued = false;
+if (playback) playback.port1.onmessage = () => {
+  queued = false;
+  void loop();
+};
 let timer: ReturnType<typeof setTimeout> | null = null,
   running = false;
 function wake(): void {
-  if (running) return;
+  if (running || queued) return;
   if (timer !== null) clearTimeout(timer);
   timer = setTimeout(loop, 0);
 }
@@ -65,6 +72,9 @@ async function loop(): Promise<void> {
   } finally {
     running = false;
   }
-  timer = setTimeout(loop, host.idle ? 50 : 4);
+  if (playback && host.behind) {
+    queued = true;
+    playback.port2.postMessage(null);
+  } else timer = setTimeout(loop, host.idle ? 50 : 4);
 }
 wake();

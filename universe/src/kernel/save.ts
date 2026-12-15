@@ -247,43 +247,20 @@ export function* saveSteps(
   ruleset: string,
   meta: Record<string, unknown> = {},
   lineage?: SaveDocument["lineage"],
+  compact = false,
 ): Generator<SaveStep, SaveDocument, void> {
   if (world.scheduler.midMoment) throw new Error("a world is saved between moments");
-  const read: {
+  type Reading = {
     name: string;
     schema: number;
     asked: boolean;
     outside: boolean;
     packed?: boolean;
     saved: unknown;
-  }[] = [];
-  for (const name of world.storeNames()) {
-    const store = world.store(name),
-      saved = store.saveSteps ? yield* store.saveSteps() : store.save();
-    read.push({
-      name,
-      schema: schemaOf(store),
-      asked: store.packed === true,
-      outside: store.outsideRules === true,
-      ...(store.packed === undefined ? {} : { packed: store.packed }),
-      // (A store whose save is made anew needs no copy of it: it holds nothing the world goes on to change.)
-      saved: store.savesAnew === true ? saved : heldCopy(saved),
-    });
-    yield;
-  }
-  // (What else the document holds of the world, as it stands: no later step reads the world.)
-  const t = world.now,
-    seed = world.seed.text,
-    minter = heldCopy(world.minter.state()) as SaveDocument["minter"],
-    scheduler = heldCopy(world.scheduler.save()) as SaveDocument["scheduler"],
-    checkpoints = heldCopy(
-      world.checkpoints().map((c) => ({ ...c })),
-    ) as SaveDocument["checkpoints"],
-    hashes = heldCopy(world.domainHashes()) as SaveDocument["hashes"],
-    kept = heldCopy({ ...meta }) as SaveDocument["meta"];
-  yield "held";
+  };
+  const read: Reading[] = [];
   const stores: Record<string, StoreChunk> = {};
-  for (const r of read) {
+  function* pack(r: Reading): Generator<void, void, void> {
     const { saved, asked } = r;
     r.saved = null;
     // (Packed straight from the store: packList keeps what JSON keeps, and the copy through
@@ -310,6 +287,36 @@ export function* saveSteps(
       ...(r.outside ? { outside: true as const } : {}),
     };
   }
+  for (const name of world.storeNames()) {
+    const store = world.store(name),
+      saved = store.saveSteps ? yield* store.saveSteps() : store.save();
+    const reading: Reading = {
+      name,
+      schema: schemaOf(store),
+      asked: store.packed === true,
+      outside: store.outsideRules === true,
+      ...(store.packed === undefined ? {} : { packed: store.packed }),
+      // (A store whose save is made anew needs no copy of it: it holds nothing the world goes on to change.)
+      saved: compact || store.savesAnew === true ? saved : heldCopy(saved),
+    };
+    // A phone packs each store while time is held, so a complete unpacked copy
+    // never coexists with the running world. Queries still run between slices.
+    if (compact) yield* pack(reading);
+    else read.push(reading);
+    yield;
+  }
+  // (What else the document holds of the world, as it stands: no later step reads the world.)
+  const t = world.now,
+    seed = world.seed.text,
+    minter = heldCopy(world.minter.state()) as SaveDocument["minter"],
+    scheduler = heldCopy(world.scheduler.save()) as SaveDocument["scheduler"],
+    checkpoints = heldCopy(
+      world.checkpoints().map((c) => ({ ...c })),
+    ) as SaveDocument["checkpoints"],
+    hashes = heldCopy(world.domainHashes()) as SaveDocument["hashes"],
+    kept = heldCopy({ ...meta }) as SaveDocument["meta"];
+  yield "held";
+  for (const reading of read) yield* pack(reading);
   return {
     format: SAVE_FORMAT,
     ruleset,

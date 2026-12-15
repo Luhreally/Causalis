@@ -8,6 +8,7 @@
 //  - Interest, queries, subscriptions and frames only read. The purity test holds
 //    the host to that.
 import {
+  YEAR,
   loadWorld,
   rulesetId,
   saveWorld,
@@ -118,6 +119,7 @@ export type HostOptions = {
   readonly storage?: ByteStore;
   /** Work budget per pump in milliseconds. */
   readonly budgetMs?: number;
+  readonly phone?: boolean;
   readonly frameEveryMs?: number;
   readonly statusEveryMs?: number;
   /** Where old blocks of a world's history are written again, if not in this thread (history-offload.ts). */
@@ -321,12 +323,24 @@ export class SimHost {
       clock: options.clock,
       storage: options.storage ?? null,
       budgetMs: options.budgetMs ?? 8,
+      phone: options.phone ?? false,
       frameEveryMs: options.frameEveryMs ?? 100,
       statusEveryMs: options.statusEveryMs ?? 250,
     };
     this.historyOffload = options.historyOffload ?? null;
     this.lastPump = options.clock();
     port.onMessage((m) => this.inbox.push(m));
+  }
+
+  /** Fast playback requests more than a phone can usually simulate in real time. */
+  get fastPlayback(): boolean {
+    return this.options.phone && !this.away && this.speed >= 10 * YEAR && !!this.world;
+  }
+
+  /** Only repost immediately when simulation work is actually backlogged. */
+  get behind(): boolean {
+    return this.fastPlayback && !this.jumping && !this.saving && !this.compressing &&
+      this.world!.now < Math.floor(this.simTarget);
   }
 
   /** True when nothing is waiting and the world is paused or caught up: the loop may sleep. */
@@ -635,6 +649,7 @@ export class SimHost {
       this.ruleset(),
       { universe: this.universe!.name },
       this.lineage,
+      this.options.phone,
     );
     this.saving = { id, steps, done, held: false };
   }
@@ -744,7 +759,11 @@ export class SimHost {
   private sendUpdates(now: number): void {
     if (this.away) return;
     for (const [id, sub] of this.subscriptions) {
-      if (now - sub.last < sub.everyMs) continue;
+      // Heavy summaries can each walk thousands of settlements. Refresh less often
+      // while racing through decades, without slowing commands or clock updates.
+      const summary = sub.query.type === "people.map" || sub.query.type === "world.stats";
+      const period = this.fastPlayback && summary ? Math.max(2500, sub.everyMs) : sub.everyMs;
+      if (now - sub.last < period) continue;
       sub.last = now;
       let value: unknown;
       try {
@@ -814,7 +833,7 @@ export class SimHost {
         this.stepMs = clock() - start;
         const now = clock();
         if (now - this.lastFrame >= this.options.frameEveryMs) this.sendFrame(now);
-        this.sendUpdates(now);
+        if (!this.options.phone) this.sendUpdates(now);
         if (now - this.lastStatus >= this.options.statusEveryMs) this.sendStatus(now);
         return;
       }
@@ -840,7 +859,7 @@ export class SimHost {
             this.steps = world.advance(target);
             this.stepsTarget = target;
           }
-          const deadline = start + this.options.budgetMs;
+          const deadline = start + (this.fastPlayback ? 14 : this.options.budgetMs);
           while (clock() < deadline) {
             if (this.steps.next().done) {
               this.steps = null;
@@ -853,7 +872,11 @@ export class SimHost {
       // Time to spare: do early what the world will need, so it need not pause for it —
       // but not while the viewer is asking for things (an answer must not wait behind it).
       if (
-        !this.away && !this.saving && !this.compressing && this.universe?.idle &&
+        !this.away &&
+        !this.fastPlayback &&
+        !this.saving &&
+        !this.compressing &&
+        this.universe?.idle &&
         start - this.lastAsked > ASKING_MS &&
         clock() < start + this.options.budgetMs / 2
       )

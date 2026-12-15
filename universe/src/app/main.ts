@@ -4974,9 +4974,15 @@ async function runPlanetPage(): Promise<void> {
     if (brushes.button.hidden === usable) brushes.button.hidden = !usable;
     if (!usable && brushes.armed) brushes.close();
   });
+  // A minute at top speed can cost a player centuries. Check halfway through
+  // each minute on phones, keeping the normal cadence at slower speeds.
+  let halfMinute = false;
   setInterval(() => {
-    if (!document.hidden) void checkpoint.save();
-  }, 60_000);
+    halfMinute = !halfMinute;
+    if (document.hidden) return;
+    if (stage.phone && halfMinute && (client.status?.speed ?? 0) < 10 * YEAR) return;
+    void checkpoint.save();
+  }, stage.phone ? 30_000 : 60_000);
   // (A page away keeps itself whole at once, the save under way included: no frame waits on it,
   // and a phone may stop a hidden page before a save a slice a frame is done.)
   document.addEventListener("visibilitychange", () => {

@@ -284,11 +284,16 @@ test("a save reads the world first and makes the rest from its copy: the world g
   const ruleset = rulesetId(w, VERSION),
     at = JSON.stringify(saveWorld(w, ruleset)),
     steps = saveSteps(w, ruleset);
+  const compact = saveSteps(w, ruleset, {}, undefined, true);
+  let part = compact.next();
+  while (!part.done && part.value !== "held") part = compact.next();
+  assert.equal(part.value, "held");
   let r = steps.next();
   while (!r.done && r.value !== "held") r = steps.next();
   assert.equal(r.value, "held");
   // (On five years, then the rest of the save made.)
   w.runTo(11 * YEAR);
+  assert.equal(JSON.stringify(compact.next().value), at, "compact save is identical after time advances");
   for (r = steps.next(); !r.done;) r = steps.next();
   assert.equal(JSON.stringify(r.value), at, "the world as it was when the save held");
   assert.notEqual(JSON.stringify(saveWorld(w, ruleset)), at, "the world went on");

@@ -249,6 +249,33 @@ test("whether life arises on a seed's world is asked of the host with no world r
   assert.equal((await title.settle(title.client.lifeOf("sandbox", "x"))).peopled, true);
 });
 
+test("fast phone playback yields when caught up, paused or hidden", async () => {
+  const [page, worker] = inlinePair();
+  const client = new HostClient(page);
+  let now = 0;
+  const host = new SimHost(worker, UNIVERSES, { phone: true, clock: () => now });
+  const tick = async () => {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await host.pump();
+  };
+  const started = client.start("sandbox", "pace");
+  await tick();
+  await started;
+  client.setSpeed(100 * YEAR);
+  now = 10;
+  await tick();
+  assert.ok(host.fastPlayback);
+  assert.equal(host.behind, false);
+  client.setBackground(true);
+  await tick();
+  assert.equal(host.fastPlayback, false);
+  client.setBackground(false);
+  client.setSpeed(0);
+  await tick();
+  assert.equal(host.fastPlayback, false);
+  assert.equal(host.idle, true);
+});
+
 test("frames carry the view's arrays, and speed follows the clock", async () => {
   const r = rig(),
     frames: FrameMessage[] = [];
