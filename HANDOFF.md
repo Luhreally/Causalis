@@ -2,6 +2,8 @@
 
 ## December 18, 2026 preview
 
+Globe framing now accounts for the depth of the surface at close zoom. This keeps a battle under the pointer clear of the palette. The year-400 navigation test reproduced the previous stall and now reaches the battlefield, village and globe again. Short desktop layouts put alerts in More. The test checks that route before expanding the window for hover tips. The phone wildlife checks passed in WebKit and Chromium at 430 × 932. No physical iOS test was performed.
+
 Integrated Claude’s town wildlife work (483fdd3b) and release 18 (2dac96a1) on universe/preview-all. Release changes cover simulation costs, history and hashing, leaving a town while water is loading, and browser tests. The earlier [iPhone Safari handoff](docs/iphone-safari.md) still applies. Spontaneous refreshes around year 437 on a physical iPhone remain unconfirmed after these changes.
 
 Enter a town and open Town → The wild about it. Use Go to when animals are present, then tap an animal or open a species from the list. The card shows Now, Why, food, predators and recent hunts. The town Log includes local runs. These are generated from the world clock for the view. They do not change world population or food stores.

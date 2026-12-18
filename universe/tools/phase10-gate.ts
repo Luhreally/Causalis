@@ -292,6 +292,21 @@ await page.waitForTimeout(1500);
       const alerts = await page.$$eval(".alerts-row .alert", (x) =>
         x.map((e) => e.getAttribute("aria-label") ?? ""),
       );
+      // A short rail folds alerts into More. Exercise that path, then make room
+      // for the standalone alert so its nested hover tips are still tested.
+      const folded = await page.locator(".alerts-row .alert.tone-war").evaluate(
+        (el) => el.classList.contains("folded"),
+      );
+      if (folded) {
+        await press(".corner-more");
+        await press(".corner-more-row.tone-war");
+        await until("war cases from More", async () =>
+          (await page.locator(".alert-list:not([hidden]) .alert-open").count()) > 0, 5000);
+        await page.setViewportSize({ width: 1366, height: 1080 });
+        await page.waitForSelector(".alerts-row .alert.tone-war", { state: "visible" });
+        if (await centre(".alert-list:not([hidden]) .alert-open"))
+          await press(".alerts-row .alert.tone-war");
+      }
       await rest(".alerts-row .alert.tone-war");
       await until(
         "the war alert's tooltip",
@@ -325,6 +340,7 @@ await page.waitForTimeout(1500);
       );
       check(left === 0, "the tooltips stayed when the pointer left them");
       check(listed >= 1, "the war alert did not list its war");
+      if (folded) await page.setViewportSize({ width: 1366, height: 800 });
     }
   } else say("no war being fought: the war alert is not tried");
   // The top bar's people, broken down by realm (once the alerts' tips are put away: the newest

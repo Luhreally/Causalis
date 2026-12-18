@@ -4599,9 +4599,9 @@ async function runPlanetPage(): Promise<void> {
         bottom: across ? (h - s!.top) / h : 0,
       };
     }
-    // (A war watched unfolding is framed on the globe's face, nearer the eye than its middle:
-    // the lift that frames the middle lifts its face the more, the nearer the eye is.)
-    if ((campaign || warAge) && scale === "globe") {
+    // Frame the globe's surface at its actual depth. Framing the centre at close range
+    // pushes the selected land under the toolbar before the wheel can enter the region.
+    if (scale === "globe") {
       const k = Math.max(0, (rig.distance - 1) / rig.distance);
       return { top: covered.top * k, bottom: covered.bottom * k };
     }
