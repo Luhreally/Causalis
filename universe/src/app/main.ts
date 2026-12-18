@@ -1137,6 +1137,7 @@ type Exposed = {
     uiCost(): { ms: number; frames: number };
     overlaid: PlaceFlow["overlaid"];
     gateFolk: PlaceFlow["gateFolk"];
+    wild: PlaceFlow["wild"];
     gateFolkTry: PlaceFlow["gateFolkTry"];
     fights: PlaceFlow["fights"];
     fightTry: PlaceFlow["fightTry"];
@@ -11208,6 +11209,8 @@ async function runPlanetPage(): Promise<void> {
     overlaid: () => placeFlow.overlaid(),
     // (Those come to its gate as drawn, U11.)
     gateFolk: () => placeFlow.gateFolk(),
+    // (The wild about a town entered.)
+    wild: () => placeFlow.wild(),
     gateFolkTry: (on?: boolean) => placeFlow.gateFolkTry(on),
     // (Fights seen on the street, U13.)
     fights: () => placeFlow.fights(),

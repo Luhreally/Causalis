@@ -7,6 +7,7 @@ import {
   placeAreasRef,
   placeSquadsRef,
   placeBeastsRef,
+  placeWildsRef,
   placeBelowRef,
   placeCourtRef,
   placeBoundRef,
@@ -648,6 +649,41 @@ export const HELP: Readonly<Record<string, Help>> = {
     numbers: [["Shaded", "A level deeper than this land can dig yet."]],
     can: ["▲ and ▼: go up or down a level.", "📍: send the eye to where something is dug."],
   },
+  "page:wilds": {
+    title: "The wild about it",
+    what: "The wild beasts of this town's land, seen on the ground about it: which hunt, which are hunted, and which live on the kills. Who lives here and how many are its world's; nothing here is the town's to order.",
+    numbers: [
+      ["Red mark", "On the ground under a beast that hunts."],
+      ["Green mark", "On the ground under a beast that is hunted."],
+      [
+        "Of what this land first held",
+        "How many of a kind its land holds now against what it held before anyone took from it.",
+      ],
+    ],
+    can: [
+      "Tap a kind to open its card.",
+      "🎯 Go to: send the eye to the nearest of that kind.",
+      "Tap any beast on the ground for its card.",
+      "Read each hunt, and why the band went out, in the Log.",
+    ],
+  },
+  "page:wild": {
+    title: "A wild beast",
+    what: "One kind of this land's wild beasts: what it is, what it eats, what hunts it, where it keeps, and how many this land holds. Now and Why say what the beast you tapped is doing this hour and the reason.",
+    numbers: [
+      ["Now", "What this beast is doing at this hour."],
+      [
+        "Why",
+        "The reason: a hunting band by how long since it last fed, a herd by the band that is after it, the night, or its feeding.",
+      ],
+      ["Its band's days", "Each run of its band of late: when, at what, and how it ended."],
+    ],
+    can: [
+      "🎯 Go to: send the eye to this beast.",
+      "Tap what it hunts, or what hunts it, to open that card.",
+      "‹ Back goes to the page before.",
+    ],
+  },
   "page:beasts": {
     title: "Beasts and power",
     what: "The town's herds and the wild beasts it could keep, who keeps them and how well, its beasts trained to carry, and what drives its work. Its herds and power are its land's to decide.",
@@ -1147,6 +1183,12 @@ export function placeTownPages(town: string): PlaceInspectTown {
         name: "Beasts and power",
         words: "Who keeps its flock, what pulls for it, what drives its works",
         ref: placeBeastsRef(town),
+      },
+      {
+        icon: "🐾",
+        name: "The wild about it",
+        words: "The wild beasts of its land: what hunts, what is hunted, and why each does what it does",
+        ref: placeWildsRef(town),
       },
       {
         // (U14.)

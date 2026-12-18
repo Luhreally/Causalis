@@ -315,6 +315,20 @@ export const LESSONS: readonly Lesson[] = [
     ways: ALL,
   },
   {
+    // (The wild about a town: what hunts told from what is hunted, a beast's card, its hunts in the log.)
+    id: "wild",
+    title: "The wild about the town",
+    words:
+      "Wild beasts live on the land about the town. On the ground a red mark is under what hunts and a green mark under what is hunted. Tap any beast for its card: what it is, what it eats, what hunts it, what it is doing now and why. 🐾 The wild about it, under 🏘️ Town, lists them all; each hunt is told in the Log with its reason.",
+    wordsBy: {
+      watch:
+        "Wild beasts live on the land about the town. On the ground a red mark is under what hunts and a green mark under what is hunted. Tap any beast for its card: what it is, what it eats, what hunts it, what it is doing now and why. 🐾 The wild about it, among the town's pages in ≡, lists them all.",
+    },
+    show: '.place-tab[data-tab="town"], .place-menu-key',
+    first: "Open 🏘️ Town at the foot first, then 🐾 The wild about it.",
+    ways: ALL,
+  },
+  {
     id: "inside",
     title: "Look inside",
     words: "On a building's page, Inside ▸ shows its rooms and who is in them.",
@@ -326,7 +340,7 @@ export const LESSONS: readonly Lesson[] = [
     id: "town",
     title: "The town's own pages",
     words:
-      "🏘️ Town at the foot lists the town's own pages: below ground, its legends, its gate, its neighbours, its bound, its faith, what it lives on, its works and orders, its beasts, its court, its history, its allowed areas, its squads. Each is a tap away.",
+      "🏘️ Town at the foot lists the town's own pages: below ground, its legends, its gate, its neighbours, its bound, its faith, what it lives on, its works and orders, its beasts, the wild about it, its court, its history, its allowed areas, its squads. Each is a tap away.",
     wordsBy: {
       watch:
         "The town's own pages, in ≡: below ground, its legends, its gate, its neighbours, its bound, its faith, what it lives on, its works and orders, its beasts, its history. Each is a tap away.",

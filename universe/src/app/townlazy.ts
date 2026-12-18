@@ -112,6 +112,8 @@ export function lazyPlace(
     gateFolk: () =>
       real?.gateFolk() ?? { visits: 0, drawn: 0, onScreen: [], where: [], ms: 0, frames: 0 },
     gateFolkTry: (on?: boolean) => real?.gateFolkTry(on) ?? false,
+    // (The wild about a town entered.)
+    wild: () => real?.wild() ?? { live: null, seen: [], bands: [], next: null },
     // (Fights seen on the street, U13.)
     fights: () =>
       real?.fights() ?? {

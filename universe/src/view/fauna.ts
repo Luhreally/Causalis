@@ -31,6 +31,18 @@ import { buildBody, strideOf, type Built, type Pose } from "./creature.ts";
 import { dryAt, keepOut, villageGround, type Ground } from "./ground.ts";
 import { treesOf } from "./village.ts";
 import { travellerAt, type Road } from "./work.ts";
+import {
+  WILD_DAY,
+  wildBandAt,
+  wildBandSaid,
+  wildClock,
+  wildFled,
+  wildHerdSaid,
+  wildNight,
+  type WildBandNow,
+  type WildHunter,
+  type WildSaid,
+} from "./wildday.ts";
 
 export type Rgb = readonly [number, number, number];
 
@@ -191,6 +203,11 @@ type Pack = {
   readonly key: number;
   /** A scavenger's band follows another band (its index), for what it leaves; -1 none. */
   readonly follows: number;
+  /**
+   * A band of the land's hunters by its name in the wild's day (view/wildday.ts: its lineage and which of its bands), by
+   * which its days go on the world's clock in a town entered; absent: a band of the small hunters or of those that follow.
+   */
+  readonly band?: string;
 };
 
 /** The road's traffic (M78): porters, pack beasts, carts or lorries, by the era and the beasts of burden. */
@@ -473,6 +490,7 @@ export function faunaOf(plan: VillagePlan, cap: number, detail: number, ambient:
         offset: 1000 * u(60 + i, b),
         key: hashString(`${s.ref} ${b}`),
         follows: -1,
+        band: `${s.ref}#${b}`,
       });
     }
   });
@@ -743,8 +761,16 @@ const smooth = (a: number, b: number, x: number) => {
  * back to its grazing when the hunters have given up. A town's flock goes by the world's moment
  * `at` (seconds; Phase 46 M208): folded by night, driven out, grazing, brought in.
  */
-export function beastsAt(fauna: Fauna, s: number, out: BeastNow[], at?: number): number {
+export function beastsAt(
+  fauna: Fauna,
+  s: number,
+  out: BeastNow[],
+  at?: number,
+  wild?: string | null,
+): number {
   let n = 0;
+  // The wild's day (a town entered: `wild`, its town): its hunters' bands go out by the world's clock (view/wildday.ts).
+  const day = wild && at !== undefined ? wildDayOf(fauna, wild, at) : null;
   const next = (): BeastNow => {
     const o =
       out[n] ??
@@ -820,8 +846,36 @@ export function beastsAt(fauna: Fauna, s: number, out: BeastNow[], at?: number):
   }
   // The hunts: where each band is, and how its herd answers; a band that lives after
   // another's hunts watches them from afar and comes in to the kill when they have gone.
-  const bands = fauna.packs.map((p) => {
-    if (p.follows >= 0) return { p, ...trailAt(fauna.packs[p.follows]!, s) };
+  const bands = fauna.packs.map((p, k) => {
+    const now = day?.bands[k] ?? null,
+      lead = p.follows >= 0 ? (day?.bands[p.follows] ?? null) : null;
+    if (p.follows >= 0 && lead)
+      return {
+        p,
+        wild: null,
+        ...wildTrail(fauna.packs[p.follows]!, lead, day!.targets[p.follows]!),
+      };
+    if (p.follows >= 0) return { p, wild: null, ...trailAt(fauna.packs[p.follows]!, s) };
+    if (now && day) {
+      // (By the world's clock: the herd runs as the band runs at it, and comes back over the hours after.)
+      const target = day.targets[k]!,
+        b = bandAt(p, s, { now, herd: target }),
+        h = fauna.herds[target]!,
+        herd = middles[target]!,
+        run = now.state === "rush" ? now.next : now.last,
+        fled = run ? wildFled(run, at!) : 0,
+        way = run ? unit(p.key, run.day, 7) * 2 * Math.PI + Math.PI : 0,
+        fl = flocks[target],
+        flight = h.flight * (!fl ? 1 : fl.spread < 0.5 && !fl.driven ? 0.12 : 0.5);
+      herd.fx += flight * fled * Math.cos(way);
+      herd.fz += flight * fled * Math.sin(way);
+      herd.alert = Math.max(
+        herd.alert,
+        now.state === "stalk" ? smooth(0.5, 0.58, now.phi) : now.state === "rush" ? 1 : 0,
+      );
+      herd.running = herd.running || now.state === "rush";
+      return { p, wild: now, ...b };
+    }
     const b = bandAt(p, s),
       h = fauna.herds[p.herd]!,
       herd = middles[p.herd]!,
@@ -839,8 +893,66 @@ export function beastsAt(fauna: Fauna, s: number, out: BeastNow[], at?: number):
     // (Alarm comes over a herd, and leaves it, over a few seconds.)
     herd.alert = Math.max(herd.alert, smooth(0.5, 0.58, phi) * (1 - smooth(0.86, 0.95, phi)));
     herd.running = herd.running || (phi >= 0.72 && phi < 0.86);
-    return { p, ...b };
+    return { p, wild: null, ...b };
   });
+  /**
+   * Where a band that lives after the hunts of `lead` is in the wild's day: off to the side while the hunters are at
+   * their kill, in to it when they have fed, then off to where it watches their next from; where their run failed, it
+   * goes straight to that.
+   */
+  function wildTrail(lead: Pack, now: WildBandNow, target: number) {
+    const herd = still0(target),
+      angle = (c: number) => unit(lead.key, c, 7) * 2 * Math.PI,
+      kill = (c: number) => ({
+        x: herd.x - 18 * Math.cos(angle(c)),
+        z: herd.z - 18 * Math.sin(angle(c)),
+      }),
+      watch = (c: number) => {
+        const w = angle(c) + Math.PI / 2;
+        return { x: herd.x + WATCH * Math.cos(w), z: herd.z + WATCH * Math.sin(w) };
+      },
+      stand = (p: { x: number; z: number }, head: number) => ({
+        ...p,
+        gait: 0 as 0 | 1 | 2,
+        crouch: 0,
+        head,
+        yaw: Math.atan2(herd.x - p.x, herd.z - p.z),
+      }),
+      go = (from: { x: number; z: number }, to: { x: number; z: number }, k: number) => ({
+        x: from.x + (to.x - from.x) * smooth(0, 1, k),
+        z: from.z + (to.z - from.z) * smooth(0, 1, k),
+        gait: 1 as 0 | 1 | 2,
+        crouch: 0,
+        head: 0.3,
+        yaw: Math.atan2(to.x - from.x, to.z - from.z),
+      }),
+      rest = { phi: now.phi, angle: angle(now.next.day), last: angle(now.last?.day ?? 0) },
+      last = now.last,
+      onward = watch(now.next.day);
+    if (!last) return { ...stand(onward, 0), ...rest };
+    const dt = at! - last.at - WILD_DAY.rush,
+      from = watch(last.day),
+      walk = 1800;
+    if (!last.kill) {
+      if (dt < 3600) return { ...stand(from, 0), ...rest };
+      if (dt < 3600 + walk) return { ...go(from, onward, (dt - 3600) / walk), ...rest };
+      return { ...stand(onward, 0), ...rest };
+    }
+    const k = kill(last.day),
+      fed = WILD_DAY.feed,
+      done = Math.min(WILD_DAY.carcass, fed + walk + 2.5 * 3600);
+    if (dt < fed) return { ...stand(from, 0), ...rest };
+    if (dt < fed + walk) return { ...go(from, k, (dt - fed) / walk), ...rest };
+    if (dt < done) return { ...stand(k, 1), ...rest };
+    if (dt < done + walk) return { ...go(k, onward, (dt - done) / walk), ...rest };
+    return { ...stand(onward, 0), ...rest };
+  }
+  /** A herd's own ground, without its slow loop about it: what the wild's day reckons a hunt from, so a kill lies still. */
+  function still0(i: number): { x: number; z: number } {
+    const m = middles[i]!,
+      d = drift(i, s);
+    return { x: m.x - d.x + fauna.herds[i]!.home.x, z: m.z - d.z + fauna.herds[i]!.home.z };
+  }
   /**
    * Where a band that lives after the hunts of `lead` is at time `t0`: waiting off to the
    * side of the hunt (the side the hunters will not prowl next), in at the kill once they
@@ -896,11 +1008,13 @@ export function beastsAt(fauna: Fauna, s: number, out: BeastNow[], at?: number):
   }
 
   /** Where a band is at time `t` and how it holds itself, in its hunt's round. */
-  function bandAt(p: Pack, t0: number) {
+  function bandAt(p: Pack, t0: number, by?: { now: WildBandNow; herd: number }) {
     const t = t0 + p.offset,
-      cycle = Math.floor(t / p.period),
-      phi = t / p.period - cycle,
-      herd = drift(p.herd, t0),
+      cycle = by ? by.now.cycle : Math.floor(t / p.period),
+      // (The round before: in the wild's day, its last run's, whatever day that was.)
+      before = by ? (by.now.last?.day ?? cycle - 1) : cycle - 1,
+      phi = by ? by.now.phi : t / p.period - cycle,
+      herd = by ? still0(by.herd) : drift(p.herd, t0),
       angle = (c: number) => unit(p.key, c, 7) * 2 * Math.PI,
       a = angle(cycle),
       out = (c: number, d: number) => ({
@@ -921,7 +1035,7 @@ export function beastsAt(fauna: Fauna, s: number, out: BeastNow[], at?: number):
       head: number,
       yaw: number | null = null;
     if (phi < 0.5) {
-      const from = end(cycle - 1),
+      const from = end(before),
         k = smooth(0, 0.5, phi);
       x = from.x + (prowl.x - from.x) * k;
       z = from.z + (prowl.z - from.z) * k;
@@ -952,6 +1066,12 @@ export function beastsAt(fauna: Fauna, s: number, out: BeastNow[], at?: number):
       gait = 0;
       crouch = 0;
       head = 0.7;
+      // (In the wild's day: head down at what it brought down, then lying up till it goes out again.)
+      if (by?.now.state === "feed") head = 1;
+      else if (by) {
+        crouch = 1;
+        head = 0.4;
+      }
     }
     return {
       x,
@@ -963,7 +1083,7 @@ export function beastsAt(fauna: Fauna, s: number, out: BeastNow[], at?: number):
       yaw: yaw ?? Math.atan2(herd.x - x, herd.z - z),
       phi,
       angle: a,
-      last: angle(cycle - 1),
+      last: angle(before),
     };
   }
   // The herds' beasts.
@@ -1066,11 +1186,13 @@ export function beastsAt(fauna: Fauna, s: number, out: BeastNow[], at?: number):
         }),
         a = spot(c),
         z2 = spot(c + 1),
+        // (In the wild's day a herd lies up by night, each where it is in the herd, and is up at any alarm.)
+        lie = day && !fl && !h.game ? day.night * (1 - smooth(0.2, 0.5, m.alert)) : 0,
         k = smooth(0.7, 1, f),
         // (Alarmed, a herd bunches together.)
         tight = 1 - 0.35 * m.alert,
-        x = m.x + m.fx + (a.x + (z2.x - a.x) * k) * tight,
-        z = m.z + m.fz + (a.z + (z2.z - a.z) * k) * tight,
+        x = m.x + m.fx + ((a.x + (z2.x - a.x) * k) * (1 - lie) + b.dx * lie) * tight,
+        z = m.z + m.fz + ((a.z + (z2.z - a.z) * k) * (1 - lie) + b.dz * lie) * tight,
         o = next();
       o.species = h.species;
       o.id = i * 1000 + j;
@@ -1080,12 +1202,16 @@ export function beastsAt(fauna: Fauna, s: number, out: BeastNow[], at?: number):
         o.yaw = m.way ?? Math.atan2(m.fx, m.fz);
         o.pose.gait = 2;
         o.pose.head = 0;
+      } else if (lie > 0.5) {
+        o.yaw = b.phase * 6.28;
+        o.pose.gait = 0;
+        o.pose.head = 0.4;
       } else {
         o.yaw = Math.atan2(z2.x - a.x, z2.z - a.z);
-        o.pose.gait = f > 0.72 && f < 0.98 ? 1 : 0;
+        o.pose.gait = lie > 0 ? 0 : f > 0.72 && f < 0.98 ? 1 : 0;
         o.pose.head = m.alert > 0.5 ? 0 : o.pose.gait ? 0.25 : 1;
       }
-      o.pose.crouch = 0;
+      o.pose.crouch = !m.running && lie > 0.5 ? 1 : 0;
       o.pose.phase = s * stride * (o.pose.gait === 2 ? 2.2 : 1) * 2 * Math.PI + j * 1.3;
       n++;
     });
@@ -1114,20 +1240,51 @@ export function beastsAt(fauna: Fauna, s: number, out: BeastNow[], at?: number):
   // The hunters, a few paces apart, facing their way; the scavengers on their track.
   bands.forEach((b, i) => {
     // (They follow what they eat: gone with it. Z1.)
-    if (through[b.p.herd] === null) return;
+    if (through[day ? day.targets[i]! : b.p.herd] === null) return;
     const sp = fauna.species[b.p.species]!,
-      toward = b.yaw;
+      toward = b.yaw,
+      // (In the wild's day, what a band brought down lies where its run ended, and the band about it, till it is eaten.)
+      killed =
+        day && b.wild?.last?.kill && at! < b.wild.last.at + WILD_DAY.rush + WILD_DAY.carcass
+          ? b.wild.last
+          : null,
+      about = !!killed && b.wild!.cycle === killed.day && b.wild!.phi >= 0.84;
+    let prey = 0;
+    if (killed && day) {
+      const target = day.targets[i]!,
+        h = fauna.herds[target]!,
+        ground = still0(target),
+        a = unit(b.p.key, killed.day, 7) * 2 * Math.PI,
+        o = next();
+      prey = fauna.species[h.species]!.reach;
+      o.species = h.species;
+      o.x = ground.x - 18 * Math.cos(a);
+      o.z = ground.z - 18 * Math.sin(a);
+      o.yaw = a;
+      o.pose.gait = 0;
+      o.pose.head = 0;
+      o.pose.crouch = 1;
+      o.pose.phase = 0;
+      o.dead = true;
+      o.herd = target;
+      o.id = 800000 + i;
+      keepOut(fauna.ground, o, prey);
+      n++;
+    }
     for (let j = 0; j < b.p.members; j++) {
       // Each keeps its own place in the band (fixed on the ground, so a turn is no jump).
       const o = next(),
-        a = j * 2.399963 + unit(b.p.key, j, 9) * 6.283,
-        r = j ? 6 + 2 * j : 0;
+        a = about
+          ? (j * 2 * Math.PI) / b.p.members + unit(b.p.key, 0, 9) * 6.283
+          : j * 2.399963 + unit(b.p.key, j, 9) * 6.283,
+        r = about ? prey + sp.reach + 0.6 : j ? 6 + 2 * j : 0;
       o.species = b.p.species;
       o.id = 900000 + i * 100 + j;
       o.x = b.x + r * Math.cos(a);
       o.z = b.z + r * Math.sin(a);
       keepOut(fauna.ground, o, sp.reach);
-      o.yaw = toward;
+      // (About its kill, each faces it.)
+      o.yaw = about ? Math.atan2(-Math.cos(a), -Math.sin(a)) : toward;
       o.pose.gait = b.gait;
       o.pose.crouch = b.crouch;
       o.pose.head = b.head;
@@ -1258,4 +1415,211 @@ export function fishAt(fauna: Fauna, s: number, out: FishNow[]): number {
     n++;
   }
   return n;
+}
+
+/** The wild's day as a layout is drawn by it (a town entered): each band at this moment, the herd each hunts, the night. */
+type WildDayNow = {
+  readonly bands: readonly (WildBandNow | null)[];
+  readonly targets: readonly number[];
+  /** How far into its night's lying up the wild is (0: up; 1: lying), coming on and going over twenty minutes. */
+  readonly night: number;
+};
+const wildTargets = new WeakMap<Fauna, readonly number[]>();
+
+/**
+ * The herd each band hunts in the wild's day: a herd of the wild where any is drawn (the one it was laid out to hunt, or
+ * the first of the game), never the town's flock unless nothing else is there: its herders keep that.
+ */
+export function wildTargetsOf(fauna: Fauna): readonly number[] {
+  const known = wildTargets.get(fauna);
+  if (known) return known;
+  const isFlock = (i: number) => !!fauna.species[fauna.herds[i]!.species]?.flock,
+    game = fauna.herds.findIndex(
+      (h, i) =>
+        !isFlock(i) &&
+        ["grazer", "browser", "great beast"].includes(fauna.species[h.species]!.niche),
+    ),
+    out = fauna.packs.map((p) => (p.band && isFlock(p.herd) && game >= 0 ? game : p.herd));
+  fauna.packs.forEach((p, k) => {
+    if (p.follows >= 0) out[k] = out[p.follows]!;
+  });
+  wildTargets.set(fauna, out);
+  return out;
+}
+
+function wildDayOf(fauna: Fauna, town: string, at: number): WildDayNow {
+  const hour = (((at % 86_400) + 86_400) % 86_400) / 3600,
+    [from, to] = WILD_DAY.night,
+    ramp = 1 / 3,
+    night = wildNight(at)
+      ? Math.min(1, (hour >= from ? hour - from : hour + 24 - from) / ramp)
+      : Math.max(0, 1 - (hour >= to ? hour - to : 24) / ramp);
+  return {
+    bands: fauna.packs.map((p) => (p.band ? wildBandAt(town, p.band, at) : null)),
+    targets: wildTargetsOf(fauna),
+    night,
+  };
+}
+
+/** A hunting band of the wild's day as drawn about a town: which it is, of what, how many, and what it hunts. */
+export type WildBandDrawn = {
+  readonly pack: number;
+  readonly band: string;
+  readonly ref: string;
+  readonly name: string;
+  readonly members: number;
+  readonly prey: { readonly ref: string; readonly name: string; readonly flock: boolean };
+};
+
+/** The hunting bands drawn about a town whose days go by the wild's day. */
+export function wildBandsOf(fauna: Fauna): WildBandDrawn[] {
+  const targets = wildTargetsOf(fauna);
+  return fauna.packs.flatMap((p, k) => {
+    if (!p.band) return [];
+    const sp = fauna.species[p.species]!,
+      prey = fauna.species[fauna.herds[targets[k]!]!.species]!;
+    return [
+      {
+        pack: k,
+        band: p.band,
+        ref: sp.ref,
+        name: sp.name,
+        members: p.members,
+        prey: { ref: prey.ref, name: prey.name, flock: prey.flock },
+      },
+    ];
+  });
+}
+
+const capital = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+/** A herd said by its kind ("the grey tapir herd"; the town's own flock). */
+export const wildHerdWords = (sp: { name: string; flock: boolean }): string =>
+  sp.flock ? "the town's flock" : `the ${sp.name} herd`;
+
+/** How a beast stands in the web of eating about a town, for its mark and its card. */
+export type WildRole = "hunter" | "prey" | "follower" | "kept" | "road";
+export function wildRoleOf(sp: FaunaSpecies, b?: BeastNow): WildRole {
+  if (b && b.task) return "road";
+  if (sp.flock) return "kept";
+  if (sp.niche === "hunter" || sp.niche === "small hunter") return "hunter";
+  if (sp.niche === "scavenger") return "follower";
+  return "prey";
+}
+
+/** A beast of the wild said, with how it stands in the web and whom it hunts or is hunted by here (their lineages). */
+export type WildTold = WildSaid & { readonly role: WildRole; readonly with: readonly string[] };
+
+/**
+ * One of the beasts drawn about a town entered, said at the world's moment `at`: what it is at now and why, by the wild's
+ * day (its band's own days; the bands that hunt its herd). Null: none such.
+ */
+export function wildSaidOf(fauna: Fauna, b: BeastNow, at: number, town: string): WildTold | null {
+  const sp = fauna.species[b.species];
+  if (!sp) return null;
+  const role = wildRoleOf(sp, b),
+    bands = wildBandsOf(fauna),
+    targets = wildTargetsOf(fauna);
+  if (b.id >= 950000) {
+    if (sp.niche === "hunter" && fauna.prowler)
+      return {
+        role: "hunter",
+        now: capital(doingOf(sp, b.pose)),
+        why: "It is after the town's flock, and its herders stand against it",
+        with: [],
+      };
+    return {
+      role: "road",
+      now: capital(doingOf(sp, b.pose, b.task)),
+      why: "It works for the town",
+      with: [],
+    };
+  }
+  // (What a band brought down.)
+  if (b.id >= 800000 && b.id < 900000) {
+    const band = bands.find((x) => x.pack === b.id - 800000),
+      last = band ? wildBandAt(town, band.band, at).last : null;
+    return {
+      role: "prey",
+      now: "Lying where it was brought down",
+      why:
+        band && last
+          ? `The ${band.name} band ran it down at ${wildClock(last.at)} and feeds on it`
+          : "The hunters ran it down",
+      with: band ? [band.ref] : [],
+    };
+  }
+  if (b.id >= 900000) {
+    const k = Math.floor((b.id - 900000) / 100),
+      p = fauna.packs[k],
+      band = bands.find((x) => x.pack === k);
+    if (band)
+      return {
+        role,
+        ...wildBandSaid(town, band.band, at, wildHerdWords(band.prey), band.prey.flock),
+        with: [band.prey.ref],
+      };
+    const lead = p && p.follows >= 0 ? bands.find((x) => x.pack === p.follows) : undefined,
+      prey = p ? fauna.species[fauna.herds[targets[k]!]!.species] : undefined;
+    return {
+      role,
+      now: capital(
+        lead && sp.niche === "scavenger"
+          ? b.pose.gait
+            ? "on its way after the hunters"
+            : b.pose.head > 0.5
+              ? "feeding on what the hunters left"
+              : "watching the hunters from afar"
+          : doingOf(sp, b.pose),
+      ),
+      why: lead
+        ? `It lives on what the ${lead.name} band leaves of its kills`
+        : prey
+          ? `It hunts ${wildHerdWords(prey)}, about the fields' edges`
+          : "It hunts the small game of the fields",
+      with: lead ? [lead.ref] : prey ? [prey.ref] : [],
+    };
+  }
+  const h = fauna.herds[b.herd];
+  if (!h) return null;
+  if (sp.flock)
+    return {
+      role: "kept",
+      now: capital(doingOf(sp, b.pose)),
+      why: "It is of the town's flock, kept by its herders",
+      with: [],
+    };
+  const after: WildHunter[] = bands
+      .filter((x) => targets[x.pack] === b.herd)
+      .map((x) => ({ band: x.band, name: x.name, members: x.members })),
+    lesser = fauna.packs
+      .map((p, k) => ({ p, k }))
+      .filter((x) => !x.p.band && x.p.follows < 0 && targets[x.k] === b.herd)
+      .map((x) => fauna.species[x.p.species]!);
+  if (!after.length && lesser.length)
+    return {
+      role,
+      now: capital(doingOf(sp, b.pose)),
+      why:
+        b.pose.gait === 2
+          ? `The ${lesser[0]!.name} darted at it`
+          : `It feeds about the fields' edges; the ${lesser[0]!.name} hunts it there`,
+      with: lesser.map((x) => x.ref),
+    };
+  const feeds =
+    sp.niche === "browser"
+      ? "Browsing at the wood's edge"
+      : sp.niche === "seed-eater"
+        ? "Pecking about the fields"
+        : "Grazing";
+  return {
+    role,
+    ...wildHerdSaid(
+      town,
+      after,
+      at,
+      b.pose.gait === 1 ? "Wandering with the herd" : feeds,
+      !!h.pass,
+    ),
+    with: bands.filter((x) => targets[x.pack] === b.herd).map((x) => x.ref),
+  };
 }

@@ -96,4 +96,5 @@ export { bannerMs, forgetBanners } from "./page-art.ts";
 // (The town mode's chrome is read from its own modules by app/townplace.ts, a chunk fetched when a town is entered: only
 // its types are told here.)
 export type { PlaceCaption, PlaceTab, PlaceWeather } from "./place-hud.ts";
-export type { InspectHeight } from "./place-inspect.ts";
+export type { PlaceWildLive, PlaceWildRun } from "./place-wild.ts";
+export type { InspectHeight, PlaceInspector } from "./place-inspect.ts";

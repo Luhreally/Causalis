@@ -65,6 +65,7 @@ import { PLACED_SIZE, PlaceBodies } from "../view/placefolk.ts";
 import { GateFolk, type GateFolkPose } from "../view/gatefolk.ts";
 import { installWatch, type WatchFlow } from "./townwatch.ts";
 import { installFights, type FightFlow } from "./townfight.ts";
+import { installWild, type WildFlow } from "./townwild.ts";
 import { OVERLAY_SHADES, PlaceOverlayLayer, overlayColour, shadeOf } from "./townoverlay.ts";
 
 export type PlaceDeps = {
@@ -156,6 +157,23 @@ export type PlaceFlow = {
    * Those come to its gate as drawn (U11; the look tools): the parties told, how many are drawn now, where each drawn stands on
    * the screen with its party's page, and what posing them cost the frames since last asked (ms, frames).
    */
+  wild(): {
+    /** What its view tells beside the wild page shown (null: none shown). */
+    live: ReturnType<WildFlow["live"]>;
+    /** The beasts of the wild on the screen now: who each is, its lineage, where on the screen, how it stands in the web. */
+    seen: { id: number; ref: string; name: string; role: string; x: number; y: number; now: string }[];
+    /** The hunting bands drawn, each with what it hunts and where its first stands (metres; null: not about now). */
+    bands: {
+      name: string;
+      band: string;
+      pack: number;
+      prey: string;
+      members: number;
+      at: { x: number; z: number } | null;
+    }[];
+    /** The next run of any band, from now: when, how it ends, whose. */
+    next: ReturnType<WildFlow["nextRun"]>;
+  };
   gateFolk(): {
     visits: number;
     drawn: number;
@@ -478,6 +496,19 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       if (town) void d.reload(town);
     },
   });
+  /**
+   * The wild about it (app/townwild.ts): its hunters' bands go by the world's clock, a beast tapped opens its card, each
+   * run is told in the log. The log as its place last told it, kept to tell a run in as it is seen.
+   */
+  const wild: WildFlow = installWild({
+    village: d.village,
+    inspector,
+    town: () => town,
+    now: () => told?.t ?? null,
+    lookAt: (at) => lookAt(at),
+  });
+  let logTold: PlaceLogSheet | null = null,
+    logAt = 0;
   /** The look tools (U15): raiders or a brawl at the market brought to now, and the gate's parties asked again for them. */
   const townTry = (type: string, more: Record<string, unknown> = {}): Promise<boolean> =>
     town
@@ -933,12 +964,15 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       hud.lesson("neighbours");
     // (Its squads, U17.)
     if (ref?.startsWith("plcsq:")) hud.lesson("squads");
+    // (The wild about it: its list, or a beast's card.)
+    if (ref?.startsWith("plcwl:") || ref?.startsWith("plcwb:")) hud.lesson("wild");
+    wild.opened(ref);
     if (ref) hud.guideAside();
     stopInspect?.();
     stopInspect = null;
     if (
       ref &&
-      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|plce|plco|plcbr|plckl|plcju|plcnb|plcrd|plcmb|plcu|plcsq|folk|person):/.test(
+      !/^(plc|plcl|plci|plcg|plcb|plcw|plcy|plca|plcf|plcc|plcm|plcs|plcv|plch|plcn|plcq|plcz|plcx|plcd|plcr|plct|plck|plcj|plcp|plce|plco|plcbr|plckl|plcju|plcnb|plcrd|plcmb|plcu|plcsq|plcwl|plcwb|folk|person):/.test(
         ref,
       )
     ) {
@@ -979,7 +1013,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       return;
     }
     const id = placedId(ref);
-    if (/^plc([ligbwyafcmsvhnqzxdrtkjpeou]|br|sq):/.test(ref)) choose(null);
+    if (/^plc([ligbwyafcmsvhnqzxdrtkjpeou]|br|sq|wl|wb):/.test(ref)) choose(null);
     else if (id !== null) choose(id);
     // (Any page but one of its people opens at half the screen on a phone, U3: at a peek it was cut mid-sentence. Not over
     // a sheet open, whose place it would take, nor from an alert, whose words are told above a peek.)
@@ -1331,7 +1365,12 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       stopSheet = d.client.subscribe<PlaceLogSheet | null>(
         { type: "place.log", args: { ref } },
         SHEET_EVERY,
-        (s) => timed(() => s && hud.log(s)),
+        // (With the runs of the wild's hunters told in it, each on its day: app/townwild.ts.)
+        (s) =>
+          timed(() => {
+            logTold = s;
+            if (s) hud.log(wild.log(s));
+          }),
       );
     else
       stopSheet = d.client.subscribe<TownOffers | null>(
@@ -1460,6 +1499,8 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     d.loading?.hide();
     if (!town) return;
     const left = town;
+    wild.enter(null);
+    logTold = null;
     // (What it did by its orders told to its land before it is left.)
     if (told?.managed && (told.unsettled > 0 || told.sites.length > 0)) await settle();
     // (And what befell it while it was run, told once the god game's chrome is back.)
@@ -1519,6 +1560,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
     const plan = d.plan();
     if (!plan || d.scale() !== "village" || plan.native) return;
     town = plan.ref;
+    wild.enter(town);
     // (A drag over the town lets go of one the eye is kept with, and takes the ground.)
     d.rig.dragLetsGo = true;
     was = d.client.status?.speed ?? 0;
@@ -1680,6 +1722,11 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
   inspector.plan = d.plan;
   inspector.lotAt = (lot) => lotPoint(lot);
   inspector.onPage = (ref) => void d.pages.open(ref);
+  inspector.onWildGo = (spec) => {
+    letGo();
+    wild.goTo(spec);
+    eyeMoved = true;
+  };
   // (A section of a person's tab, read once as it is opened and again every few seconds while it stays: U4.)
   inspector.read = (of) =>
     town
@@ -1898,6 +1945,14 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
         } else void d.pages.open(person.page ?? person.ref);
         return true;
       }
+      // (A beast of the wild about it, or of its flock: its card, where no one of the town stands under the finger.)
+      const beast = wild.tap(x, y, TAP_REACH);
+      if (beast) {
+        if (mode === "watch" && !inspector.ref) eyeFirst = d.rig.view;
+        letGo();
+        inspect(beast);
+        return true;
+      }
       const thing = d.townThing(x, y);
       if (thing?.kind === "civic" || thing?.kind === "lot")
         inspect(placeLotRef(town, thing.kind === "civic" ? thing.at : thing.lot));
@@ -1914,6 +1969,12 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
       if (d.scale() !== "village" || (body && d.village.posed !== body)) return void leave();
       watch.frame();
       gateFrame();
+      wild.frame();
+      // (A run of the wild done since the log was last told: told in it as it is seen.)
+      if (hud.tab === "log" && logTold && performance.now() - logAt > 1000) {
+        logAt = performance.now();
+        hud.log(wild.log(logTold));
+      }
       const t0 = performance.now();
       marked();
       bubbled_();
@@ -1999,6 +2060,30 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
             lots: lotSpots(),
           }
         : null,
+    wild: () => {
+      const l = d.village.faunaLayer,
+        laid = l.laidNow(),
+        seen: ReturnType<PlaceFlow["wild"]>["seen"] = [];
+      if (laid)
+        for (const b of laid.beasts.slice(0, laid.n)) {
+          const t = l.wildTold(b.id),
+            s = t ? l.screenOf(b.id) : null;
+          if (t && s) seen.push({ id: b.id, ref: t.ref, name: t.name, role: t.role, ...s, now: t.now });
+        }
+      return {
+        live: wild.live(),
+        seen,
+        bands: l.wildBands().map((b) => ({
+          name: b.name,
+          band: b.band,
+          pack: b.pack,
+          prey: b.prey.name,
+          members: b.members,
+          at: b.at,
+        })),
+        next: wild.nextRun(),
+      };
+    },
     gateFolk: () => {
       const v = gate?.told ?? [],
         out = {

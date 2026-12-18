@@ -239,7 +239,7 @@ const EATS: Readonly<Record<string, string>> = {
 };
 
 /** What a kind eats, in a sentence: read off its body and the plants of this land. */
-function eatsLine(world: World, s: Species, cell: number): Line {
+export function eatsLine(world: World, s: Species, cell: number): Line {
   const g = homePlanet(world).generated,
     water = populationContext(world).medium === "water",
     grass = g.life.seedGrass[cell],
@@ -253,7 +253,7 @@ function eatsLine(world: World, s: Species, cell: number): Line {
 }
 
 /** What eats a kind on this land, in a sentence with its link. */
-function eatenLine(world: World, s: Species, cell: number): Line {
+export function eatenLine(world: World, s: Species, cell: number): Line {
   const ctx = populationContext(world),
     g = ctx.generated,
     w = wildsOf(ctx, cell),
@@ -280,7 +280,7 @@ function eatenLine(world: World, s: Species, cell: number): Line {
 }
 
 /** Where a kind lives on a land, read off what it is and what the land is. */
-function livesLine(world: World, s: Species, cell: number): string {
+export function livesLine(world: World, s: Species, cell: number): string {
   const ctx = populationContext(world),
     g = ctx.generated,
     water = ctx.medium === "water",
@@ -335,7 +335,7 @@ function comesLines(world: World, s: Species, cell: number): Line[] {
 }
 
 /** How many a land holds now, against what it has held. */
-function holdsWords(world: World, cell: number): string {
+export function holdsWords(world: World, cell: number): string {
   const ctx = populationContext(world),
     store = herdsOf(world),
     now = herdStock(ctx, cell),

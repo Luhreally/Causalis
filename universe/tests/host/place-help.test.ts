@@ -38,6 +38,9 @@ const SHEETS = ["people", "stocks", "work", "build", "dangers", "log"],
     "why",
     "levels",
     "beasts",
+    // (The wild about it: its list and a beast's card.)
+    "wilds",
+    "wild",
     "townpages",
     "desk",
     "chronicle",
@@ -79,8 +82,8 @@ test("every sheet, tab and page has its own words: what it is, and what you can 
   assert.equal(list.ref, placeTownRef(s.ref));
   assert.equal(
     list.pages.length,
-    14,
-    "the eight, the ground level by level, its neighbours (U15), its court (U14), its history, its allowed areas (U16) and its squads (U17)",
+    15,
+    "the eight, the ground level by level, its neighbours (U15), its court (U14), its history, its allowed areas (U16) and its squads (U17) and local wildlife",
   );
   const kinds = list.pages.map((p) => placeInspect(w, s.ref, p.ref)?.kind);
   assert.deepEqual(kinds, [
@@ -94,6 +97,7 @@ test("every sheet, tab and page has its own words: what it is, and what you can 
     "making",
     "civic",
     "beasts",
+    "wilds",
     "court",
     "history",
     "areas",
