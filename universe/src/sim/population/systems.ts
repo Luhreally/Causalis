@@ -639,10 +639,28 @@ const LIVABLE = new Map<string, boolean>();
  * CAPACITY_NOW: those of every ground the years had moved through stayed by key, 14 thousand at 1,500).
  */
 const LIVABLE_NOW: { at: string; by: Map<number, boolean> } = { at: "", by: new Map() };
+const LIVABLE_MADE: { at: string; medium: unknown; by: Map<number, boolean> } = {
+  at: "",
+  medium: null,
+  by: new Map(),
+};
 /** Whether the people can live in a place: unasked, as its ground stands now; asked `warm`, under the god's warming alone. */
 export function livableFor(ctx: PopulationContext, cell: number, warm?: number): boolean {
-  const shift = warm === undefined ? shiftNow(ctx.world) : null,
-    made = `${homePlanet(ctx.world).surfaceKey}:${ctx.medium}:${cell}`;
+  const shift = warm === undefined ? shiftNow(ctx.world) : null;
+  // (As the ground was made, unwarmed: by land, for the ground and medium asked last, without spelling a key at every ask.)
+  if (!shift?.key && !warm) {
+    const at = homePlanet(ctx.world).surfaceKey;
+    if (LIVABLE_MADE.at !== at || LIVABLE_MADE.medium !== ctx.medium) {
+      LIVABLE_MADE.at = at;
+      LIVABLE_MADE.medium = ctx.medium;
+      LIVABLE_MADE.by = new Map();
+    }
+    let ok = LIVABLE_MADE.by.get(cell);
+    if (ok === undefined)
+      LIVABLE_MADE.by.set(cell, (ok = livable(ctx.generated, cell, ctx.medium, 0, null)));
+    return ok;
+  }
+  const made = `${homePlanet(ctx.world).surfaceKey}:${ctx.medium}:${cell}`;
   if (shift?.key) {
     const at = `${homePlanet(ctx.world).surfaceKey}:${ctx.medium}:${shift.key}`;
     if (LIVABLE_NOW.at !== at) {

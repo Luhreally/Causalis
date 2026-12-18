@@ -752,6 +752,11 @@ export class DecisionLog {
     this.cold.tidy(most, rows);
   }
 
+  /** How many cold blocks a share of whose rows are forgotten wait to be written again (at the most). */
+  untidy(): number {
+    return this.cold.untidy();
+  }
+
   /** The causes a decision points at, as CauseRefs weighted by the factors' shares. */
   causesOf(id: Ref): CauseRef[] {
     const rec = this.get(id);

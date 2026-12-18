@@ -1657,6 +1657,14 @@ export class ColdDecisions {
     return [from, lo];
   }
 
+  /** How many blocks a share of whose rows are forgotten tidy would begin a writing at, at the most (it may join some). */
+  untidy(): number {
+    let n = 0;
+    for (const block of this.blocks)
+      if (block.rows !== 0 && block.dead * TIDY_DECISIONS >= block.rows) n++;
+    return n;
+  }
+
   /** Write again, at most `most`, the blocks a share of whose rows are forgotten: see ColdEvents.tidy. */
   tidy(most: number, rows: number): number {
     let done = 0;

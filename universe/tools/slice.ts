@@ -58,6 +58,7 @@ try {
     const r = (await page.evaluate(`CausalisSlice.run(${years})`)) as {
       perYear: number[];
       built: number;
+      spare: number;
     };
     const total = r.perYear.reduce((a, b) => a + b, 0),
       worst = Math.max(...r.perYear),
@@ -66,7 +67,7 @@ try {
       p95 = sorted[Math.floor(0.95 * sorted.length)]!,
       p99 = sorted[Math.min(sorted.length - 1, Math.floor(0.99 * sorted.length))]!;
     console.log(
-      `the world at ${throttle}× slower: built in ${r.built.toFixed(0)} ms; ${years} years in ${(total / 1000).toFixed(1)} s — a year takes ${(total / years).toFixed(0)} ms on average, 95th percentile ${p95.toFixed(0)} ms, 99th ${p99.toFixed(0)} ms, slowest ${worst.toFixed(0)} ms (year ${at})`,
+      `the world at ${throttle}× slower: built in ${r.built.toFixed(0)} ms; ${years} years in ${(total / 1000).toFixed(1)} s — a year takes ${(total / years).toFixed(0)} ms on average, 95th percentile ${p95.toFixed(0)} ms, 99th ${p99.toFixed(0)} ms, slowest ${worst.toFixed(0)} ms (year ${at}); ${(r.spare / 1000).toFixed(1)} s of the years' spare time spent as the worker spends it`,
     );
     if (p99 >= 1000 || worst >= 2000) {
       console.log(

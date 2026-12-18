@@ -3267,7 +3267,8 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
     }
     const cell = s.cell,
       k = knowers.get(cell) ?? knowerOf(cell),
-      city = !!cities.get(s.ref),
+      // (Whether it is a city, asked only where its year builds: most towns' years ask nothing of it.)
+      isCity = () => !!cities.get(s.ref),
       people = s.population,
       weighs =
         f.next === 0 || ((year + f.phase) % CIVIC_EVERY === 0 && !sparseOff(f, year, people));
@@ -3282,7 +3283,14 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
       const top = topIn(cell, k, people);
       let dry = wary.get(cell);
       if (dry === undefined) wary.set(cell, (dry = floodWary(world, cell, year)));
-      builder.rise(f, people, top, edgeLevel(top, city), designIn(cell), dry && f.next < DRY_MOST);
+      builder.rise(
+        f,
+        people,
+        top,
+        edgeLevel(top, isCity()),
+        designIn(cell),
+        dry && f.next < DRY_MOST,
+      );
     }
     const fallen = sacked.get(cell);
     if (fallen && ctx.settlements.kept(cell).every((o) => o.population <= people))
@@ -3293,7 +3301,7 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
         f,
         s,
         k,
-        city,
+        isCity(),
         () => !!beliefs.of(cell).faith,
         () => watersOf(ctx.generated, cell),
       );
@@ -3329,7 +3337,7 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
           f,
           people,
           top,
-          edgeLevel(top, city),
+          edgeLevel(top, isCity()),
           designIn(cell),
           dry && f.next < DRY_MOST,
           Math.max(1, every),
