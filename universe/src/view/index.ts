@@ -939,6 +939,7 @@ export {
   doingOf,
   faunaOf,
   wildBandsOf,
+  wildBandPresent,
   wildHerdWords,
   wildRoleOf,
   wildSaidOf,

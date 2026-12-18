@@ -1,6 +1,12 @@
 # Handoff
 
-For the December 15, 2026 preview build and the unresolved iPhone Safari refresh issue, see [the mobile handoff](docs/iphone-safari.md).
+## December 18, 2026 preview
+
+Integrated Claude’s town wildlife work (483fdd3b) and release 18 (2dac96a1) on universe/preview-all. Release changes cover simulation costs, history and hashing, leaving a town while water is loading, and browser tests. The earlier [iPhone Safari handoff](docs/iphone-safari.md) still applies. Spontaneous refreshes around year 437 on a physical iPhone remain unconfirmed after these changes.
+
+Enter a town and open Town → The wild about it. Use Go to when animals are present, then tap an animal or open a species from the list. The card shows Now, Why, food, predators and recent hunts. The town Log includes local runs. These are generated from the world clock for the view. They do not change world population or food stores.
+
+Mobile fixes preserve the tapped animal ID in inspector replies, lower the inspector on Go to, exclude kept animals from wild counts and filter runs by herd migration at hunt time. For the browser test, use an Earth save with a town near active herds. From universe run node tools/place-wild-look.ts --save path/to/world.save --shots path/to/shots and repeat with --webkit. The test fixture was gale 376 ~size small at year 150, town Tivuthar. Use node tools/stability-check.ts --public-preview for deployed checkpoint and touch checks. The public preview has its own save database.
 
 > **Where to start (2026-09-23):** "How the code is laid out" and "Working
 > rules" below are current as of sections 37 to 39: the tick, the

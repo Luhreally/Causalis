@@ -583,6 +583,7 @@ export class FaunaLayer {
         (b) =>
           !b.dead &&
           !b.task &&
+          !fauna.species[b.species]?.flock &&
           fauna.species[b.species]?.ref === ref &&
           (band === undefined || (b.id >= 900000 && Math.floor((b.id - 900000) / 100) === band)),
       )

@@ -1231,7 +1231,9 @@ export function placeInspect(world: World, town: string, ref: string): PlaceInsp
   if (ref.startsWith("plcwl:")) return placeWilds(world, place);
   if (ref.startsWith("plcwb:")) {
     const of = placeWildOf(ref);
-    return of ? placeWild(world, place, of.spec) : null;
+    const card = of ? placeWild(world, place, of.spec) : null;
+    // A tap includes an individual id. The inspector rejects replies for any other reference.
+    return card ? { ...card, ref } : null;
   }
   if (ref.startsWith("plcy:")) return placeLegends(world, place);
   if (ref.startsWith("plca:")) return placeGate(world, place, ref);

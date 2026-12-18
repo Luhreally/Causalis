@@ -1725,6 +1725,7 @@ export function installPlace(d: PlaceDeps): PlaceFlow {
   inspector.onWildGo = (spec) => {
     letGo();
     wild.goTo(spec);
+    if (!hud.desk && inspector.shown) inspector.setHeight("peek");
     eyeMoved = true;
   };
   // (A section of a person's tab, read once as it is opened and again every few seconds while it stays: U4.)

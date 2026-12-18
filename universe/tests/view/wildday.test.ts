@@ -12,6 +12,7 @@ import {
   faunaOf,
   wildBandAt,
   wildBandsOf,
+  wildBandPresent,
   wildFled,
   wildHunts,
   wildRound,
@@ -229,4 +230,14 @@ test("by the screen's own clock, as a town not entered is seen, nothing of the w
     a.slice(0, n).map((x) => [x.id, x.x, x.z]),
     b.slice(0, m).map((x) => [x.id, x.x, x.z]),
   );
+});
+
+test("a hunt belongs in the local log only while its herd is passing through", () => {
+  const band = wildBandsOf(faunaOf(plan, 80, 1, false))[0]!;
+  const migrant = { ...band, pass: { rank: 0.5, width: 0.15, way: [1, 0] as const } };
+  const days = Array.from({ length: 365 }, (_, d) => d * 86_400);
+  assert.ok(days.some(t => wildBandPresent(migrant, t)));
+  assert.ok(days.some(t => !wildBandPresent(migrant, t)));
+  assert.ok(days.every(t => wildBandPresent({ ...band, pass: undefined }, t)));
+  assert.ok(days.every(t => wildBandPresent({ ...migrant, pass: { ...migrant.pass, still: true } }, t)));
 });

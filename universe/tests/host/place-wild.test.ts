@@ -83,8 +83,8 @@ test("the wild about a town is listed off its land: what hunts, what is hunted, 
     assert.deepEqual(placeWildOf(on), { spec: k.spec, beast: 900000 });
     assert.deepEqual(
       { ...(placeInspect(w, town.ref, on) as PlaceInspectWild) },
-      { ...card },
-      "the same card whichever beast it was opened on",
+      { ...card, ref: on },
+      "the same species details with the tapped individual reference preserved",
     );
   }
   // (How many: the hunters by their own number, as the land's page counts them.)

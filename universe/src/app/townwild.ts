@@ -16,6 +16,7 @@ import type { PlaceInspector, PlaceWildLive, PlaceWildRun } from "../ui/index.ts
 import {
   WILD_DAY,
   wildClock,
+  wildBandPresent,
   wildHerdWords,
   wildHungerWords,
   wildHunts,
@@ -99,7 +100,7 @@ export function installWild(d: WildDeps): WildFlow {
       out: { b: (typeof bands)[number]; h: WildHunt }[] = [];
     for (const b of bands)
       for (const h of wildHunts(town, b.band, day - RUNS_BACK, day))
-        if (h.at + WILD_DAY.rush <= t) out.push({ b, h });
+        if (h.at + WILD_DAY.rush <= t && wildBandPresent(b, h.at)) out.push({ b, h });
     return out.sort((x, y) => y.h.at - x.h.at);
   };
 
@@ -250,7 +251,7 @@ export function installWild(d: WildDeps): WildFlow {
       for (const b of layer().wildBands()) {
         const day = Math.floor(t / DAY),
           h = wildHunts(town, b.band, day, day + WILD_DAY.epoch).find(
-            (x) => x.at - WILD_DAY.prowl > t && !(b.prey.flock && x.kill),
+            (x) => x.at - WILD_DAY.prowl > t && wildBandPresent(b, x.at) && !(b.prey.flock && x.kill),
           );
         if (h && (!best || h.at < best.at))
           best = { at: h.at, kill: h.kill && !b.prey.flock, pack: b.pack };

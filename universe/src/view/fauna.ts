@@ -1463,6 +1463,7 @@ function wildDayOf(fauna: Fauna, town: string, at: number): WildDayNow {
 
 /** A hunting band of the wild's day as drawn about a town: which it is, of what, how many, and what it hunts. */
 export type WildBandDrawn = {
+  readonly pass?: NonNullable<PlanFauna["pass"]>;
   readonly pack: number;
   readonly band: string;
   readonly ref: string;
@@ -1470,6 +1471,11 @@ export type WildBandDrawn = {
   readonly members: number;
   readonly prey: { readonly ref: string; readonly name: string; readonly flock: boolean };
 };
+
+/** Use the same migration window as beastsAt, including when reading a past log entry. */
+export function wildBandPresent(b: WildBandDrawn, at: number): boolean {
+  return !b.pass || passAt(b.pass, ((at / 86_400) % 365) / 365) !== null;
+}
 
 /** The hunting bands drawn about a town whose days go by the wild's day. */
 export function wildBandsOf(fauna: Fauna): WildBandDrawn[] {
@@ -1482,6 +1488,7 @@ export function wildBandsOf(fauna: Fauna): WildBandDrawn[] {
       {
         pack: k,
         band: p.band,
+        pass: fauna.herds[targets[k]!]!.pass,
         ref: sp.ref,
         name: sp.name,
         members: p.members,

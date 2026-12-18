@@ -11,6 +11,8 @@ import { chromium, webkit, type Page } from "playwright";
 import { loadWorld, rulesetId, seedFromText, type Ref } from "../src/kernel/index.ts";
 import { EARTH } from "../src/host/planet.ts";
 import { populationContext, wildsOf } from "../src/sim/index.ts";
+import { herdPass } from "../src/host/inspect/herds.ts";
+import { herdPassAt } from "../src/view/index.ts";
 import { livingIn } from "../src/gen/index.ts";
 import { hudRead, type HudRead } from "./hud-read.ts";
 
@@ -54,6 +56,7 @@ const bytes = readFileSync(saveFile),
               (x) => !w.lost.includes(x.index) && x.body !== null,
             );
           return (
+            herdPassAt(herdPass(world, s.cell), ((world.now / 86400) % 365) / 365) !== null &&
             w.hunters > 0.3 &&
             live.some((x) => x.niche === "hunter") &&
             live.some((x) => x.niche === "grazer")
@@ -222,7 +225,7 @@ try {
     hourNow = async () => ((((await placeT()) % 86400) + 86400) % 86400) / 3600,
     inspected = () =>
       k<{ ref: string | null; height: string; name: string }>(
-        "globalThis.causalis.place.inspected",
+        "globalThis.causalis.place.state().inspected",
       ),
     words = (selector: string) =>
       k<string>(
@@ -256,7 +259,7 @@ try {
     };
   await shot("1-entered");
   say(`bands drawn: ${JSON.stringify((await wild()).bands)}`);
-  check((await wild()).bands.length > 0, "a band of the land's hunters is drawn about the town");
+  check((await wild()).bands.some((b) => b.at !== null), "a band of the land's hunters is drawn about the town");
 
   // The day brought to mid-morning, to see by, then slowed.
   await pace(3600);
@@ -286,7 +289,7 @@ try {
   await reach(".place-wild-row.hunter .place-wild-go");
   await press(".place-wild-row.hunter .place-wild-go", "Go to on a hunter's row");
   await page.waitForTimeout(1800);
-  await k('globalThis.causalis.place.inspectHeight("peek")');
+  check((await inspected()).height === "peek", "Go to uncovers the animal on a phone");
   await page.waitForTimeout(600);
   await shot("4-gone-to-hunter");
   // A beast tapped on the ground: the nearest hunter in the open part of the screen.
@@ -361,6 +364,7 @@ try {
   const herd = await k<{ x: number; z: number } | null>(
     `(() => { const all = globalThis.causalis.faunaNow().filter((b) => (b.niche === "grazer" || b.niche === "browser") && !/pasture|flock/.test(b.doing)); return all.length ? { x: all[0].x, z: all[0].z } : null; })()`,
   );
+  check(!!herd, "a herd is present");
   if (herd) {
     await flyTo(herd, 7);
     await page.waitForTimeout(1500);
@@ -386,8 +390,9 @@ try {
   if (next) {
     await pace(3600);
     await until("the hour before the run", async () => (await placeT()) > next.at - 4500, 240000);
-    await pace(60);
+    await pace(600);
     await until("the band creeping up", async () => (await placeT()) > next.at - 900, 120000);
+    await pace(60);
     const at = await bandAt();
     if (at) await flyTo(at, 9);
     await page.waitForTimeout(1200);
