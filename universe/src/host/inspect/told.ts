@@ -106,7 +106,7 @@ const plain = (l: Line) => l.map((s) => (typeof s === "string" ? s : s.text)).jo
  * (`told:1204:bloc:pol:0:12`, by its head realm, as its page's ref). `realm` is whose: a realm's ref or an alliance's.
  */
 export function toldAsk(ref: string): { year: number; to: number; realm: string | null } | null {
-  const m = /^told:(-?\d+)(?:\.\.(-?\d+))?(?::((?:bloc:)?pol:.+))?$/.exec(ref);
+  const m = /^told:(-?\d+)(?:\.\.(-?\d+))?(?::((?:(?:bloc:)?pol|town):.+))?$/.exec(ref);
   if (!m) return null;
   const year = Number(m[1]),
     to = m[2] === undefined ? year : Math.max(year, Number(m[2]));
@@ -300,6 +300,8 @@ const COUNTED: Readonly<Record<SectionId, readonly (readonly [string, string, st
     ["held.reckoned", "such wrong was answered for", "such wrongs were answered for"],
   ],
   money: [
+    ["trade.cartel", "trade cartel event", "trade cartel events"],
+    ["money.cartel", "smuggling cartel event", "smuggling cartel events"],
     ["trade.crash", "market crashed", "markets crashed"],
     ["trade.slump", "realm's trade slumped", "realms' trade slumped"],
     ["credit.defaulted", "realm did not pay what it owed", "realms did not pay what they owed"],
@@ -503,7 +505,8 @@ function readerOf(world: World, subject: string | null): Reader {
     sets = new Map<number, ReadonlySet<string>>(),
     now = yearNow(world),
     bloc = isBloc(subject) ? blocYears(world, subject.slice(BLOC.length)) : null,
-    realm = bloc || isBloc(subject) ? null : subject,
+    town = subject?.startsWith("town:") ? populationContext(world).settlements.get(subject as Ref) : null,
+    realm = bloc || town || isBloc(subject) ? null : subject,
     inIt = (y: number): ReadonlySet<string> => {
       let set = sets.get(y);
       if (!set)
@@ -512,11 +515,13 @@ function readerOf(world: World, subject: string | null): Reader {
     },
     keep = (y: number) => {
       let k = keeps.get(y);
+      if (town) return (e:HistoryEvent) => cellOf(e.place) === town.cell || e.place === town.ref ||
+        e.subjects.some(s=>s===town.ref || cellOf(s)===town.cell);
       if (!k)
         keeps.set(y, (k = bloc ? keepOfBloc(world, bloc, y, inIt(y)) : keepOf(world, realm!, y)));
       return k;
     },
-    filtered = !!(realm || bloc);
+    filtered = !!(realm || bloc || town);
   return {
     realm,
     bloc,
@@ -1642,6 +1647,44 @@ export function toldPlace(type: string): { section: string; ruled: boolean; moti
   };
 }
 
+// Reuse the reader's per-year counts and representatives. No second scan of the event log.
+function periodPulse(world:World,r:Reader,from:number,to:number) {
+  type Bucket = { n:number; peak:number; high:number; event:HistoryEvent; trend:number[]; counts:Map<string,number> };
+  const groups=new Map<string,Bucket>();
+  for(let year=from;year<=to;year++){
+    const counts=r.counts(year), annual=new Map<string,number>();
+    for(const [kind,n] of counts.n){
+      const event=counts.best.get(kind);
+      if(!event) continue;
+      const id=kind.endsWith(".cartel") || kind.startsWith("underworld.") ? "networks" : sectionOf(event);
+      const group=groups.get(id) ?? {n:0,peak:year,high:0,event,trend:new Array<number>(to-from+1).fill(0),counts:new Map<string,number>()};
+      group.trend[year-from]!+=n;
+      group.counts.set(kind,(group.counts.get(kind)??0)+n);
+      group.n+=n;
+      const total=(annual.get(id)??0)+n;
+      annual.set(id,total);
+      if(total>group.high){group.high=total;group.peak=year;}
+      const score=(e:HistoryEvent)=>e.importance+(e.type.endsWith(".cartel")?6:0);
+      if(score(event)>score(group.event))group.event=event;
+      groups.set(id,group);
+    }
+  }
+  return [...groups].sort((a,b)=>b[1].n-a[1].n).map(([id,g])=>{
+    const e=g.event, sample=eventItem(world,e,-1);
+    const data=e.data as {good?:string;realms?:string[];share?:number;markup?:number;strength?:number}|null;
+    const detail=e.type==="trade.cartel" && data?.realms && data.good
+      ? " "+data.realms.join(", ")+" held "+data.share+"% of "+data.good+" production. The markup was "+data.markup+"%."
+      : e.type==="money.cartel" && data?.strength!=null ? " Smuggling network strength reached "+data.strength+"%." : "";
+    const edge=e.causes.filter(c=>c.weight>0).sort((a,b)=>b.weight-a.weight)[0];
+    const cause=edge ? world.events.get(edge.ref) : null;
+    const reason=cause && cause.id!==e.id ? eventItem(world,cause,-1) : undefined;
+    const context=id==="networks"
+      ? [sectionSentence("bodies",g.counts),sectionSentence("money",g.counts)].filter(Boolean).join(" ")
+      : sectionSentence(id,g.counts);
+    return {id,n:g.n,peak:g.peak,high:g.high,trend:g.trend,context,...(reason?{reason}:{}),sample:detail?{...sample,line:[...sample.line,detail]}:sample};
+  });
+}
+
 function sectionsOf(
   world: World,
   r: Reader,
@@ -2157,6 +2200,7 @@ export function yearTold(
     year = Math.max(0, Math.min(now, Math.round(ask.year))),
     to = Math.max(year, Math.min(now, Math.round(ask.to ?? year), year + TOLD_SPAN - 1)),
     realm = subjectOf(world, ask.realm),
+    local = !!realm?.startsWith("town:"),
     key = `${year}..${to}|${realm ?? ""}${ask.lead ? "|lead" : ""}`,
     stamp = stampOf(world);
   let kept = TOLD.get(world);
@@ -2191,7 +2235,7 @@ export function yearTold(
       top = cands[0] ?? null,
       // (Beside it, what else would lead a year of its own: of another kind, the greatest first.)
       beside: Cand[] = [];
-    const quiet = alone ? { headline: "", lines: [], land: null } : quietLines(world, r, year),
+    const quiet = alone || local ? { headline: "", lines: [], land: null } : quietLines(world, r, year),
       loud = !!top && top.t.worth >= LEAD_WORTH;
     if (loud)
       for (const c of cands.slice(1)) {
@@ -2245,7 +2289,7 @@ export function yearTold(
               r.bloc
                 ? "History keeps nothing that this alliance or its realms did or suffered in the year."
                 : realm
-                  ? "History keeps nothing that this realm did or suffered in the year."
+                  ? local ? "No local event was retained for this year." : "History keeps nothing that this realm did or suffered in the year."
                   : alone
                     ? "No one lives on this world, and nothing that befell it in the year is kept: with no one to tell it, a year here is its star's light, its seas and its weather."
                     : "History keeps no happening of this year, and its people were not counted in it.",
@@ -2300,7 +2344,7 @@ export function yearTold(
         ? { ref: realm, name: nameOf(world, realm), color: realmColor(realm) }
         : null,
     // (A realm's year beside its alliance's, and an alliance's beside its head realm's.)
-    allied = realm && !r.bloc ? realmBlocAt(world, realm, to) : "",
+    allied = realm && !local && !r.bloc ? realmBlocAt(world, realm, to) : "",
     leader = r.bloc ? r.bloc.headAt(to) || r.bloc.head : "",
     also = allied
       ? [{ words: "🪢 Its alliance's", ref: toldRef(year, to, `${BLOC}${allied}`) }]
@@ -2328,10 +2372,12 @@ export function yearTold(
       years,
       moreYears,
       sections: ask.lead ? [] : sectionsOf(world, r, year, to, used),
-      figures: alone || ask.lead ? [] : figuresOf(world, r, to, year),
-      map: ask.lead ? null : mapOf(world, r, year, to),
+      local,
+      pulse: ask.lead ? [] : periodPulse(world,r,year,to),
+      figures: alone || local || ask.lead ? [] : figuresOf(world, r, to, year),
+      map: ask.lead || local ? null : mapOf(world, r, year, to),
       partial: !!ask.lead,
-      less: lessOf(world, year, realm),
+      less: local ? null : lessOf(world, year, realm),
       art: world.hasStore("planet.home") ? worldArt(world) : null,
       ms: 0,
     },
@@ -2344,6 +2390,7 @@ export function yearTold(
 /** Whose a telling is, as asked: a realm the world knows, or an alliance whose years are kept (null: the world's). */
 function subjectOf(world: World, ask: string | null | undefined): string | null {
   if (!ask) return null;
+  if (ask.startsWith("town:")) return populationContext(world).settlements.get(ask as Ref) ? ask : null;
   if (isBloc(ask))
     return blocSubject(world, ask) && blocYears(world, ask.slice(BLOC.length)) ? ask : null;
   return politiesOf(world).get(ask as Ref) ? ask : null;
@@ -2574,7 +2621,7 @@ export function toldPage(world: World, ref: string): PageModel {
     kind: "year",
     icon: "🗓️",
     title: realm ? `${sentence(name)}: its year` : "The year told",
-    subtitle: bloc
+    subtitle: realm?.startsWith("town:") ? ["Events naming ",link(name,realm)," or recorded in its surrounding land."] : bloc
       ? ["What each year was to ", link(name, realm), ", and to the realms who stood in it then."]
       : realm
         ? ["What each year was to ", link(name, realm), "."]

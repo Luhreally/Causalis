@@ -47,6 +47,16 @@ try {
       await menu("begin-cell");
       await tap(".line-welcome .line-card-go");
       await p.waitForTimeout(500);
+      await tap(".line-tempo");
+      const held = await state();
+      assert.equal(held.speed, 0);
+      await p.waitForTimeout(700);
+      assert.equal((await state()).energy, held.energy);
+      await tap(".line-tempo");
+      for (const speed of [2, 0.5, 1]) {
+        await tap(".line-tempo:last-child");
+        assert.equal((await state()).speed, speed);
+      }
       const prior = await state();
       await p.mouse.move(340, 540);
       await p.mouse.down();

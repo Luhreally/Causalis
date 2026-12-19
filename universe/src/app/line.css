@@ -1099,3 +1099,16 @@ body.line-far .line-hud::before {
     bottom: calc(env(safe-area-inset-bottom, 0px) + 80px);
   }
 }
+
+.line-hud .line-tempo { padding: 2px; flex: 0 0 44px; font-size: 14px; }
+.line-hud.modal .line-tempo { display: none; }
+.line-year-pace { display:flex; gap:4px; flex-wrap:wrap; margin:8px 0; }
+.line-hud .line-year-pace button { flex:1; padding:6px; font-size:13px; }
+.line-year-pace button[aria-pressed=true], .line-hud .line-tempo[aria-pressed=true] {
+  background:#94f2db; color:#0e2340;
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  .line-card .line-joint { animation: line-swing var(--stride) ease-in-out 6; }
+}
+@keyframes line-swing { from { transform:rotate(-17deg) } to { transform:rotate(17deg) } }

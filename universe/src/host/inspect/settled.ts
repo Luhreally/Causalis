@@ -109,6 +109,7 @@ export function townPage(world: World, ref: string): PageModel {
   const stats: Stat[] = [
     stat("People", count(s.population), { why: s.event }),
     stat("Founded", `year ${s.founded}`, { why: s.event }),
+    stat("Local history", [link("This town and its land", `told:${Math.max(0,year-9)}..${year}:${s.ref}`)]),
     stat("Land", [landLink(world, s.cell)]),
   ];
   // What it is known for, read from its land's books and its own ground (Markets, first slice).

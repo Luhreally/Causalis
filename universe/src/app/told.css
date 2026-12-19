@@ -300,3 +300,48 @@ canvas.told-key {
     min-height: 44px;
   }
 }
+
+.period-brief {
+  margin:12px 0 18px;
+  padding:14px;
+  background:linear-gradient(120deg,#142c50,#10213c);
+  color:#eaf3ff;
+  border:1px solid #749cc078;
+  border-radius:12px;
+  overflow-wrap:anywhere;
+}
+.period-brief h3 { margin:0; color:#8af2d7; line-height:1.3; }
+.period-brief p { margin:6px 0; line-height:1.45; }
+.period-change { color:#bcd5f9; }
+.period-topics { display:flex; gap:6px; flex-wrap:wrap; margin:12px 0; }
+.told .period-topics button, .told .period-trace button, .told .period-peak {
+  text-align:left; white-space:normal; height:auto; max-width:100%; min-height:44px;
+  color:#e9f6ff; background:#213b61; border:1px solid #7795b880;
+  border-radius:7px; padding:8px; font-size:14px; line-height:1.35;
+  overflow-wrap:anywhere; text-shadow:none; touch-action:manipulation;
+}
+.told .period-topics button {
+  flex:auto;
+  background:linear-gradient(90deg,#6cbeef var(--share),transparent var(--share)) left bottom / 100% 3px no-repeat,#213b61;
+}
+.told .period-topics button[aria-pressed=true] { background:#96f3d9; color:#112741; }
+.period-trace { padding:2px 0; }
+.period-trace summary { cursor:pointer; color:#91e5ff; padding:12px 0; font-weight:bold; }
+.period-options,.period-path { display:grid; gap:6px; grid-template-columns:minmax(0,1fr); margin-bottom:6px; }
+.period-node { padding-left:10px; border-left:3px solid #78dec7; }
+.period-node small { color:#9be7d0; display:block; margin:3px 0; }
+.told .period-node button { background:#132744; width:100%; }
+@media(prefers-reduced-motion:no-preference){
+  .period-node:last-child, .period-detail .told-lead-line { animation: period-enter .22s ease-out; }
+}
+@keyframes period-enter { from {opacity:.3; transform:translateY(4px)} }
+
+.period-turn { font-weight:bold; color:#fff2c5; }
+.period-detail small { display:block; color:#b4d8ec; margin-top:7px; }
+.period-trend { display:flex; align-items:end; height:44px; gap:1px; border-bottom:1px solid #80a9ce; }
+.period-trend i { flex:1; background:#59b9e0; transform-origin:bottom; border-radius:2px 2px 0 0; }
+.period-trend .peak { background:#ffcd72; }
+@media(prefers-reduced-motion:no-preference){
+  .period-trend i { animation:period-grow .34s ease-out; }
+}
+@keyframes period-grow { from {transform:scaleY(0)} }

@@ -11178,6 +11178,11 @@ async function runPlanetPage(): Promise<void> {
       return f.enter(from);
     });
   exposed.line = { open: lineOpen };
+  if (params.has("descendants") && !loaded)
+    void firstPicture.then(()=>lineOpen("descendants")).catch(()=>{
+      saveWarningWords.textContent="Could not resume your descendants. Your original world is still in Saves.";
+      saveWarning.hidden=false;
+    });
   planetPanel.onLine = () => {
     palette.show(false);
     void lineOpen().catch((error) => {

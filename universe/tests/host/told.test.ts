@@ -323,3 +323,26 @@ test("every kind of event has its side of life by rule, and the kinds merged sin
     assert.equal(toldPlace(type).motif, motif, type);
   }
 });
+
+test("town and period summaries keep the selected scope and aggregate each year once", () => {
+  const town = populationContext(world).settlements.all()[0]!;
+  assert.ok(town);
+  assert.equal(toldAsk("told:0..60:" + town.ref)?.realm, town.ref);
+  for (const realm of [null, town.ref, politiesOf(world).all()[0]!.ref]) {
+    const t = yearTold(world, { year: 0, to: NOW, realm });
+    assert.equal(t.subject?.ref ?? null, realm);
+    assert.ok(t.pulse?.length);
+    if (realm === town.ref) {
+      assert.equal(t.local, true);
+      assert.equal(t.figures.length, 0);
+      assert.equal(t.map, null);
+    }
+    for (const g of t.pulse!) {
+      assert.equal(g.trend.length, NOW + 1);
+      assert.equal(g.trend.reduce((n,v) => n + v,0),g.n);
+      assert.equal(g.trend[g.peak], Math.max(...g.trend));
+      assert.ok(g.sample.ref);
+      if (g.reason) assert.ok(world.events.get(g.sample.ref as import("../../src/kernel/index.ts").Ref)?.causes.some(c=>c.ref===g.reason!.ref));
+    }
+  }
+});

@@ -419,6 +419,8 @@ export type LineShape = {
   readonly bigger?: number;
   readonly eyes?: number;
   readonly swift?: number;
+  readonly reach?: number;
+  readonly compact?: number;
 };
 export const SHAPE_MOST = 2;
 
@@ -439,8 +441,9 @@ export function shapeOf(
   const n = (x?: number) => Math.max(0, Math.min(SHAPE_MOST, Math.floor(x ?? 0))),
     x: Genome = {
       ...genome,
-      mass: genome.mass * 1.25 ** n(shape.bigger),
+      mass: genome.mass * 1.25 ** (n(shape.bigger) - n(shape.compact)),
       eyes: Math.min(6, genome.eyes + 2 * n(shape.eyes)),
+      neck: Math.min(1, genome.neck + 0.2 * n(shape.reach)),
       tail: Math.min(1, genome.tail + 0.2 * n(shape.swift)),
     };
   const made = told(name, x, way, lineEnv(g, my), lifeWorld(g), genome, g);
@@ -448,6 +451,8 @@ export function shapeOf(
   const words = [
     n(shape.bigger) ? `larger ×${n(shape.bigger)}` : "",
     n(shape.eyes) ? `keener ×${n(shape.eyes)}` : "",
+    n(shape.compact) ? `lighter ×${n(shape.compact)}` : "",
+    n(shape.reach) ? `longer neck ×${n(shape.reach)}` : "",
     n(shape.swift) ? `swifter ×${n(shape.swift)}` : "",
   ].filter(Boolean);
   return words.length
@@ -821,21 +826,25 @@ export function bandOf(
           .all()
           .filter((p) => p.total() > 0)
           .sort((a, b) => b.total() - a.total() || a.cell - b.cell);
-  for (const p of lands.slice(0, 12)) {
-    if (!landCamps(world, p.cell).length) continue;
+  let fallback: ReturnType<typeof bandOf> = null;
+  for (const p of lands) {
+    const camps = landCamps(world, p.cell);
+    if (!camps.length) continue;
     const cell = p.cell,
       seed = g.life.seedGrass;
     let near = seed[cell]! >= 0;
     for (let k = g.grid.offsets[cell]!; k < g.grid.offsets[cell + 1]! && !near; k++)
       near = seed[g.grid.neighbours[k]!]! >= 0;
-    return {
+    const candidate = {
       cell,
-      id: asked ? i! : 0,
+      id: asked ? i! : camps[0]!.id,
       grain: near || provinceCapacity(ctx, cell).farm > 0,
       sows: p.knowsCultivation,
     };
+    if(asked || candidate.grain || candidate.sows)return candidate;
+    fallback ??= candidate;
   }
-  return null;
+  return fallback;
 }
 
 /**

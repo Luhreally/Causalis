@@ -1,0 +1,128 @@
+import { preview } from "vite";
+import { chromium, webkit } from "playwright";
+import assert from "node:assert/strict";
+
+const live = process.argv.includes("--public-preview");
+const server = live ? null : await preview({ preview: { port: 5491, strictPort: false } });
+const base = server?.resolvedUrls.local[0] ?? "https://luhreally.github.io/Causalis/preview/";
+try {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch();
+    try {
+      const p = await browser.newPage({
+        viewport: { width: 430, height: 932 },
+        isMobile: true,
+        hasTouch: true,
+        deviceScaleFactor: 3,
+      });
+      const errors = [];
+      p.on("pageerror", (e) => errors.push(e.message));
+      p.setDefaultTimeout(60000);
+      const state = () => p.evaluate(() => globalThis.causalis.lineMode.state());
+      const tap = (sel) => p.locator(sel).first().tap();
+      const menu = async (id) => {
+        await tap(".menu-open");
+        await tap('[data-menu="' + id + '"]');
+      };
+      await p.goto(base + "?universe=earth&seed=first%20light&hold=1&layout=new");
+      await p.waitForFunction(() => globalThis.causalis?.drawn?.() > 0);
+      await p.waitForURL(/load=/);
+      await menu("begin-cell");
+      await tap(".line-welcome-at");
+      if (process.argv.includes("--descendants")) {
+        await tap('[data-start="now"]');
+        await p
+          .getByText(/Make it so · evolve/)
+          .first()
+          .tap();
+        await p.getByText(/Lead your descendants/).tap();
+        await p.waitForURL(/descendants=1/);
+        await p.waitForFunction(
+          () => globalThis.causalis?.lineMode?.state()?.standing === "band",
+          null,
+          { timeout: 90000 },
+        );
+        await p.waitForFunction(() => !location.search.includes("descendants"));
+        const saved = await p.evaluate(
+          async () => (await globalThis.causalis.client.query({ type: "saga.list" }))[0].data,
+        );
+        assert.ok(saved.body && saved.ancestry && saved.atBand);
+        console.log(engine.name(), "descendants", saved.body.name, saved.bodies.length);
+        assert.deepEqual(errors, []);
+        continue;
+      }
+      await tap('[data-start="stars"]');
+      await p.waitForFunction(
+        () =>
+          globalThis.causalis.lineMode.state().standing === "rising" &&
+          document.querySelector(".line-year-pace"),
+      );
+      await tap(".line-year-pace button:first-child");
+      await p.getByText("Resume", { exact: true }).first().waitFor();
+      await p.waitForTimeout(1500);
+      const year = () =>
+        p.evaluate(async () => (await globalThis.causalis.client.query({ type: "now" })).t);
+      const held = await year();
+      await p.waitForTimeout(1100);
+      assert.equal(await year(), held);
+      await tap(".line-year-pace button:last-child");
+      for (let i = 0; i < 90; i++) {
+        await p.waitForTimeout(2000);
+        const s = await state();
+        console.log(
+          s.standing,
+          s.hand.length,
+          await p
+            .locator(".line-layer")
+            .innerText()
+            .then((t) => t.slice(0, 130)),
+          errors,
+        );
+        if (s.standing === "stars") break;
+      }
+      assert.equal((await state()).standing, "stars");
+      await tap(".line-payoff .line-card-go");
+      await p.waitForFunction(() => globalThis.causalis.lineMode.state().page === "story:stars");
+      const stars = await p.evaluate(() => globalThis.causalis.lineMode.storyStars());
+      console.log(engine.name(), stars.realm, stars.wants, stars.path.done, stars.path.of);
+      assert.ok(stars.realm);
+      await p.getByText("Advance toward launch", { exact: true }).tap();
+      await p.getByText("Stop", { exact: true }).first().tap();
+      await p.waitForFunction(
+        () =>
+          globalThis.causalis.lineMode.state().page === "story:year" ||
+          document.querySelector(".line-payoff") !== null,
+      );
+      await p.waitForTimeout(3500);
+      await p.reload();
+      await p.waitForFunction(() => globalThis.causalis?.drawn?.() > 0);
+      await menu("begin-cell");
+      await p.getByText("Go on with it", { exact: true }).tap();
+      await p.waitForFunction(() => globalThis.causalis.lineMode.state().page === "story:stars");
+      assert.equal(
+        await p.evaluate(() => globalThis.causalis.lineMode.storyStars().realm.ref),
+        stars.realm.ref,
+      );
+      console.log(engine.name(), "restored", stars.realm.name);
+      await p.evaluate(() => globalThis.causalis.lineMode.wake());
+      await p.evaluate(() => globalThis.causalis.open("told:0..99"));
+      await tap(".period-trace summary");
+      await tap(".period-walk");
+      await p.locator(".period-node").nth(1).waitFor();
+      await p.waitForFunction(() => !document.querySelector(".period-walk").disabled);
+      console.log(
+        engine.name(),
+        await p
+          .locator(".period-brief")
+          .first()
+          .innerText()
+          .then((t) => t.slice(0, 400)),
+      );
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  await server?.close();
+}

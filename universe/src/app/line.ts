@@ -1,3 +1,4 @@
+import { LineClock, yearPace } from "../ui/line-time.ts";
 // Live a Line (asked 2026-11-27, the owner's defaults approved): the world's life lived by hand from its first cell, a
 // mode of its own fetched only when it is entered (app/main.ts lineOpen). Entered from the planet's bar (Begin as a cell) or
 // from a line of the tree of life (Live this line), it holds the world's clock where it stands, puts the god game's chrome
@@ -157,6 +158,7 @@ export type LineFlow = {
 /** A saga as the page keeps it (host/saga.ts keeps it as it is given). */
 type SagaData = {
   readonly v: 2;
+  ancestry?: Traits[];
   cell?: {
     x: number; y: number; energy: number; heading: number;
     ate: number; engulfed: number; bask: boolean; steered: number;
@@ -326,6 +328,7 @@ const andWords = (xs: readonly string[]): string =>
 
 export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow {
   const hud = new LineHud(d.hud),
+    clock = new LineClock(hud.element),
     loading = new Loading(d.hud),
     pages = new LinePages((ref) => pageOf(ref)),
     guide = new LineGuide(hud.coach, hud.guideButton, hud.element);
@@ -845,7 +848,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (resume) {
       saga = resume.data;
       sagaId = resume.id;
-      const line = lineAt(saga.first, saga.digest, sagaId, saga.gens, (at) => gatesNow(at), facts);
+      const line = saga.ancestry ?? lineAt(saga.first, saga.digest, sagaId, saga.gens, (at) => gatesNow(at), facts);
       traits = line.at(-1)!;
       my = saga.my;
     } else {
@@ -929,8 +932,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           : "Food sheds from the lit water above you: keep near it, and swim into the specks",
       );
     leaveBody();
-    if (saga.stage === "body" && saga.body) startBody();
-    else if (done) stageDone();
+    if (saga.stage === "body" && saga.body && !saga.atBand && !saga.led?.risen) startBody();
+    else if (done && !saga.body && !saga.atBand && !saga.led?.risen) stageDone();
   };
 
   // —— What opens over the drop ———————————————————————————————————————————————————————————————————————————————————————
@@ -1283,6 +1286,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ],
           [
             key("☀️ Wake", () => void flow.wake(), true),
+            ...(saga?.body ? [key("Found a new world with this line",()=>void makeItSo())] : []),
             key("📜 Your world's story", () => void openStory("story:village")),
           ],
           "help:band",
@@ -1411,8 +1415,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       .query<CampNear | null>({ type: "camp.near", args: { cell: at.land.cell, id: at.land.id } })
       .catch(() => null);
     if (!info) {
-      hud.say("Its band's camp is gone from your world now: lead a band anew", false);
-      return false;
+      layer(card("The old camp is gone",["Your people have moved on. You can find a new camp or follow the land through history."],[key("Find a band",()=>void startBand()),key("Follow the land",()=>void openStory("story:village"),true),key("Wake",()=>void flow.wake(),true)],"help:band"));
+      return true;
     }
     if (beast) beast.leave();
     living = false;
@@ -1901,7 +1905,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     let years = 0,
       w: LineStory | null = null;
     try {
-      while (years < SETTLE_YEARS) {
+      const pace = yearPace(progress);
+      while (years < SETTLE_YEARS && await pace(() => !on)) {
         await passOne();
         years++;
         w = await d.client.query<LineStory | null>({ type: "line.story", args });
@@ -1929,7 +1934,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     settled = v.name;
     guide.did("village");
     noises.play("rise");
-    void keepSaga();
+    void d.checkpoint();
     layer(
       stepPayoff(
         "rising",
@@ -1991,7 +1996,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     let years = 0,
       w: LineStory | null = null;
     try {
-      while (years < RISE_YEARS) {
+      const pace = yearPace(progress);
+      while (years < RISE_YEARS && await pace(() => !on)) {
         await passOne();
         years++;
         w = await d.client.query<LineStory | null>({ type: "line.story", args });
@@ -2024,7 +2030,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       saga.atBand = null;
     }
     earnSparks(2, "its realm risen");
-    void keepSaga();
+    void d.checkpoint();
     layer(
       stepPayoff(
         "realm",
@@ -2277,7 +2283,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     let met: LineStars["ships"][number] | undefined,
       years = 0;
     try {
-      while (years < most && !stopRun && !met) {
+      const pace = yearPace(progress);
+      while (years < most && !stopRun && !met && await pace(() => stopRun || !on)) {
         await passOne();
         years++;
         const st = await d.client.query<LineStars | null>({ type: "line.stars", args });
@@ -2300,6 +2307,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       );
       return;
     }
+    void d.checkpoint();
     const shown = met.lands ? worldPicture(met.lands.portrait) : null,
       ship = met.land;
     noises.play("grow");
@@ -2535,7 +2543,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     layer(progress);
     running = true;
     try {
-      while (years < RISE_YEARS && !stop) {
+      const pace = yearPace(progress);
+      while (years < RISE_YEARS && !stop && await pace(() => stop || !on)) {
         await passOne();
         years++;
         if (years % AGE_EVERY && years < RISE_YEARS) continue;
@@ -2564,12 +2573,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!saga || saga.realm?.kept) return;
     hud.say("Your world is kept in your saves first, as it is now…", true);
     const params = new URLSearchParams(location.search);
-    await d.client
+    const backup = await d.client
       .save(
         `${params.get("universe") ?? "earth"}:${params.get("seed") ?? "first light"}:before your realm's years`,
       )
-      .catch(() => undefined);
-    saga.realm = { year: -1, said: null, last: [], ...saga.realm, kept: true };
+      .catch(() => null);
+    saga.realm = { year: -1, said: null, last: [], ...saga.realm, kept: !!backup };
+    if(!backup){ hud.say("Could not save a backup before ruling.", false); return; }
     hud.say("Your world as it was is kept in your saves.", true);
   };
   const decide = async (i: number) => {
@@ -2608,7 +2618,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
    */
   const passAge = async () => {
     const was = storyCouncil;
-    if (!saga || !was || !saga.realm?.said) return;
+    if (!saga || !was || (!saga.realm?.said && !realmMet())) return;
     await keepBeforeRule();
     const args = storyArgs(),
       stage0 = await d.client.query<WorldStage>({ type: "world.stage" }).catch(() => null),
@@ -2673,9 +2683,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     await tell();
     const t0 = performance.now();
     let simMs = 0;
-    while (years < AGE_YEARS && !stop) {
+    const pace = yearPace(progress);
+    while (years < AGE_YEARS && !stop && await pace(() => stop || !on)) {
       const y0 = performance.now();
-      await passOne().catch(() => undefined);
+      try { await passOne(); } catch { hud.say("The world could not advance. Try again.", false); break; }
       simMs += performance.now() - y0;
       years++;
       line.textContent = `The year ${yearNow()}: ${years} ${years === 1 ? "year" : "years"} passed. ${was.name} lives its years.`;
@@ -2711,11 +2722,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     storyStars = st ?? storyStars;
     const ruled = (saga.ruled ??= { words: 0, kinds: [], years: 0 }),
       before = realmMet();
-    ruled.years++;
+    if (years === 0) { await openStory("story:year"); return; }
+    ruled.years += years;
     saga.realm = { ...saga.realm!, said: null, last: [] };
     // (An age ruled earns its realm a spark: what its people get better at.)
-    earnSparks(1, "an age ruled");
-    void keepSaga();
+    if (years>=5 || turned.length) earnSparks(1, "an age ruled");
+    void d.checkpoint();
     await openStory("story:year");
     if (toOthers) {
       await openStory("stars:others");
@@ -2854,7 +2866,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!saga || !was) return;
     await keepBeforeRule();
     layer(card("A year passes…", [`${was.name} lives its year.`], [], "help:year"));
-    await passOne().catch(() => undefined);
+    try { await passOne(); } catch {
+      await openStory("story:year");
+      hud.say("The year did not advance. Try again.", false);
+      return;
+    }
     await openStory("story:year");
     const now = storyCouncil;
     if (!now) return;
@@ -3157,6 +3173,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!b || !saga) return;
     offered = null;
     shaping = false;
+    shapedFrom = null;
     saga.stage = "body";
     my = Math.min(my, bodiesAt());
     saga.my = my;
@@ -3165,9 +3182,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     saga.bodies = [
       { my, name: b.name, way: b.way, mass: b.genome.mass, reasons: b.reasons, died: null },
     ];
-    void keepSaga();
     layer(null);
     startBody();
+    void d.checkpoint();
     hud.say(`Your line has a body: ${b.name}, ${massText(b.genome.mass)}`);
   };
   /** The line's body put into its age's living world (its shallows, while it lives in the water). */
@@ -3277,21 +3294,30 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
    */
   const shapeCard = (
     i: number,
-    shape: { bigger?: number; eyes?: number; swift?: number },
+    shape: { bigger?: number; eyes?: number; swift?: number; reach?: number; compact?: number },
     then: () => void,
   ) => {
     const y = offered?.[i];
     if (!y || !saga) return;
     shaping = true;
-    const sparks = saga.sparks ?? 0,
-      opt = (id: "bigger" | "eyes" | "swift", label: string, words: string) => {
+    let busy = false;
+    const sparks = (saga.sparks ?? 0) - Object.values(shape).reduce((a,b)=>a+b,0),
+      opt = (id: keyof typeof shape, label: string, words: string) => {
         const n = shape[id] ?? 0,
           k = key(`${label} · ✨1`, () => void spend(id));
-        k.disabled = sparks < 1 || n >= 2;
+        k.disabled = sparks < 1 || n >= 2 ||
+          (id === "reach" && Number(y.genome.neck) >= 1) ||
+          (id === "swift" && Number(y.genome.tail) >= 1) ||
+          (id === "eyes" && Number(y.genome.eyes) >= 6) ||
+          (id === "compact" && !!shape.bigger) || (id === "bigger" && !!shape.compact);
         k.title = n >= 2 ? "Twice is the most" : words;
         return k;
       },
-      spend = async (id: "bigger" | "eyes" | "swift") => {
+      spend = async (id: keyof typeof shape) => {
+        if (busy || !saga || !sparks || offered?.[i] !== y) return;
+        busy = true;
+        const controls = [...box.querySelectorAll("button")].filter(b=>!b.disabled);
+        for (const b of controls) b.disabled = true;
         const next = { ...shape, [id]: (shape[id] ?? 0) + 1 },
           base = shapedFrom ?? y,
           made = await d.client
@@ -3300,6 +3326,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               args: { genome: base.genome, way: base.way, my, name: base.name, shape: next },
             })
             .catch(() => null);
+        busy = false;
+        for (const b of controls) b.disabled = false;
+        if (!on || offered?.[i] !== y || !shaping) return;
         if (!made || !offered) {
           hud.say(
             "Its world's physics would not bear that body: another way, or go on in it as it is",
@@ -3308,8 +3337,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           return;
         }
         shapedFrom ??= y;
-        offered[i] = made;
-        saga!.sparks = Math.max(0, (saga!.sparks ?? 0) - 1);
+        offered[i] = { ...made, ...(base.node !== undefined ? { node: base.node } : {}) };
         noises.play("pop");
         shapeCard(i, next, then);
       };
@@ -3317,13 +3345,23 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       "Shape your young",
       [
         `✨ ${sparks} ${sparks === 1 ? "spark" : "sparks"}, earned by your bodies' deeds (a dare met, an age earned). Spend them on the one you chose, as its world's physics allow:`,
-        `${y.name[0]!.toUpperCase()}${y.name.slice(1)} · ${massText(y.genome.mass)} · ${y.genome.eyes} eyes · tail ${Math.round(Number(y.genome.tail ?? 0) * 100)}%`,
+        `${y.name[0]!.toUpperCase()}${y.name.slice(1)} · ${massText(y.genome.mass)} · ${y.genome.eyes} eyes · neck ${Math.round(Number(y.genome.neck ?? 0)*100)}% · tail ${Math.round(Number(y.genome.tail ?? 0) * 100)}%`,
       ],
       [
         opt("bigger", "🏋️ Larger", "A quarter heavier: harder for a hunter to take, more to feed"),
+        opt("compact", "🪶 Lighter", "One fifth lighter, with a smaller body to feed"),
+        opt("reach", "🦒 Longer neck", "Extend the neck by one fifth of its range"),
         opt("eyes", "👁️ Keener", "Two eyes more: it sees a hunter, and food, from farther"),
         opt("swift", "💨 Swifter", "A longer tail to drive it: quicker away, and to its food"),
+        ...(shapedFrom ? [key("Undo changes", () => {
+          if (!offered || !shapedFrom || !saga || busy) return;
+          offered[i] = shapedFrom;
+          shapedFrom = null;
+          shapeCard(i, {}, then);
+        }, true)] : []),
         key("Go on in it", () => {
+          if (!saga || busy || offered?.[i] !== y) return;
+          saga.sparks = Math.max(0, sparks);
           shapedFrom = null;
           shaping = false;
           then();
@@ -3394,6 +3432,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     guide.did("young");
     noises.play("grow");
     if (my <= 0) {
+      if (!handing) void d.checkpoint();
       leaveBody();
       guide.did("now");
       const first = saga.bodies[0]!;
@@ -3415,7 +3454,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             "Your world's people live in bands now. Lead one: feed it, see the seed it drops come up, and teach its land to sow. What comes of its land is your line's story.",
           ],
           [
-            key("✨ Make it so", () => void makeItSo(), true),
+            key("✨ Make it so · evolve my people", () => void makeItSo(), true),
             key("⛺ Lead a band", () => void startBand()),
           ],
           "help:body",
@@ -3928,7 +3967,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     }
     if (ref === "line" && s && f) {
       const list = el("ol", "line-gens");
-      const line = lineAt(s.first, s.digest, sagaId, s.gens, (at) => gatesNow(at), f);
+      const line = s.ancestry ?? lineAt(s.first, s.digest, sagaId, s.gens, (at) => gatesNow(at), f);
       line.forEach((x, i) => {
         const li = el("li");
         li.append(L(`Generation ${i + 1}: ${x.size.toFixed(1)} µm, ${wayWord(x)} ›`, `gen:${i}`));
@@ -3948,7 +3987,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     }
     if (ref.startsWith("gen:") && s && f) {
       const i = Number(ref.slice(4)),
-        line = lineAt(s.first, s.digest, sagaId, s.gens, (at) => gatesNow(at), f),
+        line = s.ancestry ?? lineAt(s.first, s.digest, sagaId, s.gens, (at) => gatesNow(at), f),
         x = line[i],
         g = i > 0 ? s.gens[i - 1] : undefined;
       if (!x)
@@ -4315,6 +4354,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
 
   // (Wake, or Make it so: once the line has come anywhere, both are offered; the world it was lived in is kept either way.)
   hud.onWake = () => {
+    if (hud.layer.querySelector(".line-year-pace")) { hud.say("Finish or stop the year advance first.",false); return; }
     if (!saga || !(saga.gens.length || saga.body)) return void flow.wake();
     const asked = card(
       "Wake, or make it so?",
@@ -4404,6 +4444,31 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       them = `${p.size} kg, handling things with their ${p.hold}`,
       // (Named by the hand: said so, so a name and a kind that differ read as meant; else named as the world names them.)
       kind = rises.named ? `named for your line: ${p.clade} of ${them}` : them;
+    // Transfer only the biological history to a fresh world. Keep the old
+    // world's politics, settlements, IDs and saves entirely separate.
+    const leadDescendants = async () => {
+      if (!saga?.body || !facts) return;
+      try {
+        const target = universe+":"+made.seed+":auto";
+        if ((await d.client.saves()).some(x=>x.name===target)) {
+          layer(card("This world already has a save",["Continue the saved world to protect its history."],
+            [key("Open saved world",()=>{ location.search="?"+new URLSearchParams({universe,seed:made.seed,load:target,hold:"1"}); }),
+             key("Back",()=>layer(risen),true)],"help:makeso"));
+          return;
+        }
+        const history=saga.ancestry ?? lineAt(saga.first,saga.digest,sagaId,saga.gens,at=>gatesNow(at),facts);
+        const next:SagaData={
+          v:2,digest:"",began:0,from:null,fromName:saga.fromName,stage:"body",my:0,
+          first:saga.first,gens:saga.gens,ancestry:history,body:saga.body,bodies:saga.bodies,
+          gathered:saga.gathered,ate:saga.ate,deaths:saga.deaths,way:saga.way,sparks:saga.sparks,
+          named:saga.named,hand:saga.hand
+        };
+        sessionStorage.setItem("causalis.descendants",JSON.stringify({target,next}));
+        location.search="?"+new URLSearchParams({universe,seed:made.seed,hold:"1",descendants:"1"});
+      } catch {
+        hud.say("Could not carry the line across. Your original world is saved.",false);
+      }
+    };
     const risen = card(
       rises.risen
         ? `Your line rises: the ${p.name}`
@@ -4417,7 +4482,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             `Your line${rises.lineClade ? `, of the ${rises.lineClade},` : ""} lives on to now; but it could not rise to thought here: ${rises.why ?? "that kind could not, on this world"}.`,
             `Its people rise as before: the ${p.name}, ${them}.`,
           ],
-      [key("🌍 Open the new world", open)],
+      [key("🌍 Open the new world", open), ...(rises.risen ? [key("⛺ Lead your descendants",()=>void leadDescendants(),true)] : [])],
       "help:makeso",
     );
     // (Risen: one of them drawn as the god game draws a world's people, beside the forebear the hand lived; else the forebear.)
@@ -5277,6 +5342,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       words.textContent = `Your line is lived on for you, as it would have gone: now ${handWords[at] ?? at}…`;
       if (!(await godsHand())) break;
     }
+    if (saga && on) void d.checkpoint();
     // (Where the hand stops: the stage's own start, its card as a player coming to it sees it.)
     if (hud.layer.firstElementChild === progress) layer(null);
   };
@@ -5355,6 +5421,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
   hud.onKey = (code) => {
     if (code === "Escape") {
+      if (hud.layer.querySelector(".line-year-pace")) return true;
       if (hud.layer.firstElementChild === pages.element) pages.onClose();
       else if (hud.modal && !choosing && !ended && !offered) layer(null);
       return true;
@@ -5367,7 +5434,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
   d.stage.onUpdate((dt) => {
     if (!on) return;
-    frame(dt);
+    const rate = clock.scale;
+    if (!rate && !hud.modal) { hud.takePressed(); return; }
+    frame(hud.modal ? dt : Math.min(dt, 0.1) * rate);
     farTop();
   });
   // —— The later stages' own top (H1, the third fun audit): on the realm's, its year's and its stars' pages, the top tells
@@ -5477,6 +5546,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     async enter(from, back) {
       if (on || entering) return;
       returning = null;
+      shapedFrom = null;
+      clock.reset();
       entering = true;
       loading.show(
         {
@@ -5507,7 +5578,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           d.client.query<GenesisPlan>({ type: "genesis" }),
           d.client.query<LineFacts>({
             type: "line.facts",
-            args: from && from !== "band" ? { ref: from } : {},
+            args: from && from !== "band" && from !== "descendants" ? { ref: from } : {},
           }),
           d.client.query<{ id: number; data: SagaData }[]>({ type: "saga.list" }),
         ]);
@@ -5543,6 +5614,25 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               "help:mode",
             ),
           );
+        } else if (from === "descendants") {
+          const params=new URLSearchParams(location.search);
+          const incoming=JSON.parse(sessionStorage.getItem("causalis.descendants")??"null");
+          if (incoming?.target!==params.get("universe")+":"+params.get("seed")+":auto" ||
+              incoming?.next?.v!==2 || !incoming.next.body || !incoming.next.ancestry?.length)
+            throw new Error("No matching lineage");
+          const data:SagaData={...incoming.next,digest:f.digest};
+          saga=data;
+          sagaId=0;
+          traits=data.ancestry!.at(-1)!;
+          my=0;
+          await keepSaga(true);
+          await startBand();
+          if(await d.checkpoint()){
+            sessionStorage.removeItem("causalis.descendants");
+            const url=new URL(location.href);
+            url.searchParams.delete("descendants");
+            history.replaceState(history.state,"",url);
+          }
         } else if (from === "band" || from?.startsWith("camp:")) {
           // (The tribe asked for at once, or a camp's own band from its page: the band led, the cells let be.)
           await begin(null, null);
@@ -5700,6 +5790,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           under: beast?.under ?? null,
           hunted: beast?.hunted() ?? null,
           zoom: hud.zoom,
+          speed: clock.scale,
           standing: standing(),
           hand: saga?.hand ?? [],
         };

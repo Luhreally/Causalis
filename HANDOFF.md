@@ -1,5 +1,13 @@
 # Handoff
 
+## Campaign and game-wide history
+
+The globe date, realm and bloc years, and town Local history use the same period inspector. Counts use retained events, grouped by subject and year. They measure frequency. The headline uses the existing importance and rarity ranking. Town scope includes the surrounding land. Cause paths read one generation per request and stop at missing records or repeated nodes. Strongest follows up to six edges per tap. No history processing was added to simulation ticks.
+
+Live a Line has a local pause and half, normal and double speed. Multi-year transitions have a separate year-boundary pace. Ship rides retain their own controls. Make it so can start a new world at the evolved people's band when that lineage rises. The original save is preserved. The transfer uses same-tab session storage until checkpointed. The existing Lead a band action follows the current world's people. Space progress uses actual world technology and production.
+
+After npm run build, use node tools/cell-mobile.mjs, node tools/journey-mobile.mjs, and the latter with --descendants. Both scripts support --public-preview. The journey test uses assisted stage progression, opens the space programme, starts and stops advancement, reloads the realm, then checks the main world's history. A voyage has a separate host test. No uninterrupted unassisted interstellar run or physical iPhone test yet. Species motion uses joint animation in the body previews.
+
 ## Cell and mobile powers follow-up
 
 The new globe menu now exposes Begin as a cell and God powers. The possession Gifts sheet supports scrolling and reopening it cancels a pending cast. Cell changes cover steering, food guidance, division, Help, offspring selection and the nest timer. World checkpoints flush the active line including cell position, energy, traits, temporary conditions and challenge progress. The surrounding microbes regenerate.

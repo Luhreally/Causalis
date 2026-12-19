@@ -1,3 +1,4 @@
+import { periodPanel, tracePanel } from "./period.ts";
 // A year told (asked 2026-11-19: "whats a good way to like absorb everything thats going on like a summary of the year"): the
 // page's tool. A headline and a few sentences of what the year was, its picture, the numbers that moved, the year's map, and
 // what each side of life saw, each line a way to its happening's page. Back and on a year keep the reader where they were, in
@@ -154,7 +155,7 @@ export function drawTold(
 
   const leadPart = (lead: ToldLead, i: number, t: YearTold): HTMLElement => {
     const s = part(`lead${i}`, "told-lead");
-    s.append(el(i ? "h4" : "h3", "told-headline", lead.headline));
+    if(i || !t.pulse?.length) s.append(el(i ? "h4" : "h3", "told-headline", lead.headline));
     if (lead.vignette && t.art) {
       const v = lead.vignette,
         art = t.art,
@@ -166,7 +167,12 @@ export function drawTold(
       c.dataset.motif = v.motif;
       s.append(c);
     }
-    for (const l of lead.lines) s.append(lineOf(l, "told-lead-line"));
+    for (const l of lead.lines) {
+      const text = l.line.map(x=>typeof x==="string"?x:x.text).join("");
+      if (lead.lines.length>1 && text.replace(/[.]$/,"")===lead.headline.replace(/[.]$/,"")) continue;
+      s.append(lineOf(l, "told-lead-line"));
+    }
+    if(lead.ways) s.append(tracePanel(lead.ways.ref,ctx));
     const ways = (title: string, items: readonly ToldItem[], cls: string) => {
       if (!items.length) return;
       const more = el("details", `told-ways ${cls}`),
@@ -210,7 +216,7 @@ export function drawTold(
                     "muted told-note",
                     i
                       ? "History holds nothing yet that names it as its cause."
-                      : "History holds no happening behind it: it began with those who did it.",
+                      : "No earlier event was retained. Trace the causes to check decisions and conditions.",
                   ),
                 ]),
           );
@@ -325,7 +331,10 @@ export function drawTold(
       lineInto(p, sec.text, ctx.open);
       s.append(p);
     }
-    for (const item of sec.items) s.append(lineOf(item, "told-line"));
+    for (const item of sec.items) {
+      s.append(lineOf(item, "told-line"));
+      if (item.ref?.startsWith("ev:")) s.append(tracePanel(item.ref,ctx));
+    }
     if (sec.more) {
       const more = el(
         "button",
@@ -378,6 +387,7 @@ export function drawTold(
     if (!at.part) return;
     const all = [...body.querySelectorAll<HTMLElement>("[data-part]")],
       order = [
+        "brief",
         "lead0",
         "lead1",
         "lead2",
@@ -457,6 +467,7 @@ export function drawTold(
       ...(t.also ?? []).map((a) => chip(a.words, false, () => ctx.open(a.ref))),
     );
     const parts: (HTMLElement | null)[] = [];
+    parts.push(periodPanel(t,ctx,lineOf,y=>void read(y,y,null)));
     t.leads.forEach((l, i) => parts.push(leadPart(l, i, t)));
     if (t.less && !t.partial) {
       const less = el("p", "told-less");
@@ -519,7 +530,7 @@ export function drawTold(
         body.append(
           el("p", "muted told-note told-coming", "Its years, numbers and map are being read…"),
         );
-        at = where();
+        at = at || (scroller().scrollTop > 0 ? where() : null);
       }
       t = await ask<YearTold>("told.read", { year: y, to: end, realm });
     } catch {

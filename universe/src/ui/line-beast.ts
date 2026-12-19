@@ -46,9 +46,16 @@ export function beastPicture(
   svg.setAttribute("height", String(h));
   svg.setAttribute("aria-hidden", "true");
   svg.classList.add("line-beast-pic");
+  // Joint positions come from the same body plan as the silhouette.
+  svg.style.setProperty("--stride", Math.max(0.45, Math.min(1.8, 0.76 * Math.pow(Math.max(0.01,b.size),0.12))) + "s");
+  const joint=(x:number,y:number,odd=0)=>({
+    class:"line-joint",
+    style:"transform-origin:"+x+"px "+y+"px;animation-direction:"+(odd%2 ? "alternate-reverse":"alternate"),
+  });
   // Its tail behind, its legs below, its body in its segments, its neck and head before.
   if (b.tail > 0.05)
     add("path", {
+      ...joint(cx-bodyW/2,cy),
       d: `M ${cx - bodyW / 2} ${cy} q ${-w * 0.12} ${-h * 0.05} ${-w * (0.08 + 0.2 * b.tail)} ${h * 0.08}`,
       fill: "none",
       stroke: tone("tail", skin),
@@ -58,6 +65,7 @@ export function beastPicture(
   for (let i = 0; i < Math.min(4, b.legs); i++) {
     const x = cx - bodyW * 0.35 + (i * bodyW * 0.7) / Math.max(1, Math.min(4, b.legs) - 1 || 1);
     add("line", {
+      ...joint(x,cy+bodyH*0.4,i),
       x1: x,
       y1: cy + bodyH * 0.4,
       x2: x,
@@ -81,11 +89,13 @@ export function beastPicture(
   }
   for (let i = 0; i < Math.min(2, b.fins); i++)
     add("path", {
+      ...joint(cx-bodyW*0.1+i*bodyW*0.3, cy+bodyH*0.3,i),
       d: `M ${cx - bodyW * 0.1 + i * bodyW * 0.3} ${cy + bodyH * 0.3} l ${-w * 0.06} ${h * 0.14} l ${w * 0.1} ${-h * 0.04} Z`,
       fill: tone("fins", "#7fb6c8"),
     });
   for (let i = 0; i < Math.min(2, b.wings); i++)
     add("path", {
+      ...joint(cx-bodyW*0.05+i*bodyW*0.2, cy-bodyH*0.4,i),
       d: `M ${cx - bodyW * 0.05 + i * bodyW * 0.2} ${cy - bodyH * 0.4} l ${-w * 0.14} ${-h * 0.28} l ${w * 0.2} ${h * 0.18} Z`,
       fill: tone("wings", "#d8cfb8"),
       opacity: 0.9,

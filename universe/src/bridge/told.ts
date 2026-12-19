@@ -119,6 +119,18 @@ export type ToldMap = {
 };
 
 export type YearTold = {
+  /** Existing events, counted once within the selected subject and period. */
+  readonly pulse?: readonly {
+    id: string;
+    n: number;
+    peak: number;
+    high: number;
+    sample: ToldItem;
+    trend: number[];
+    context: string;
+    reason?: ToldItem;
+  }[];
+  readonly local?: boolean;
   /** The year told, or a run's first and last. */
   readonly year: number;
   readonly to: number;
