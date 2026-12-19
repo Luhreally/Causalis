@@ -5,8 +5,8 @@ import { generateHomeWorld } from "../../src/gen/index.ts";
 import { CLADES, EARTHLIKE } from "../../src/rules/index.ts";
 import { buildBody, coatOf, figureOf, posed, type BeastPart } from "../../src/view/index.ts";
 
-// B0 of the life plan: Earth's beasts and people pinned, drawn exactly as they were before every body was drawn
-// from its parts (B1). The beasts: every lineage first light ever had, built at every detail and posed standing,
+// Earth reference poses with rounded bodies, inset hips and gait-dependent bob.
+// The beasts: every lineage first light ever had, built at every detail and posed standing,
 // walking and running; the people: every kind's plain figure (no look of its own, as Earth's apes are drawn).
 
 const g = generateHomeWorld(seedFromText("first light"), EARTHLIKE, 32);
@@ -18,7 +18,7 @@ function digest(xs: number[]): string {
   return `${hashString(s) >>> 0}:${xs.length}`;
 }
 
-test("first light's beasts are drawn as they were", () => {
+test("first light's beasts match the reference poses", () => {
   const out: number[] = [],
     parts: BeastPart[] = [];
   for (const s of g.life.species) {
@@ -66,5 +66,5 @@ test("every kind's plain figure is drawn as it was", () => {
   assert.equal(digest(out), EARTH_FIGURES);
 });
 
-const EARTH_BEASTS = "3978190297:135492";
+const EARTH_BEASTS = "2888284235:135492";
 const EARTH_FIGURES = "1326412574:2017";

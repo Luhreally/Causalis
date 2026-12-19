@@ -1122,3 +1122,36 @@ body.line-far .line-hud::before {
 .line-foot:has(.line-food:not([hidden])) :is(.line-now-said, .line-stick-hint) {
   bottom: calc(env(safe-area-inset-bottom, 0px) + 114px);
 }
+
+.line-skyline { position: relative; border-radius: 12px; overflow: hidden; margin: 6px auto; }
+.line-skyline canvas { display: block; width: 100%; }
+.line-skyline span { position: absolute; top: 6px; left: 8px; font-size: 13px; padding: 4px 8px; background: #101930dc; border-radius: 7px; }
+.line-council-jump { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.line-council-jump button { font-size: 13px; padding: 4px 8px; }
+.line-council:focus { outline: 2px solid #ffd572; outline-offset:-2px; }
+.line-council-gauges { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 14px; }
+.line-council-gauges progress,.line-transit progress { display: block; width: 100%; accent-color: #6bedce; height: 14px; }
+.line-council-gauges div:last-child progress { accent-color: #ff9966; }
+.line-transit { padding: 8px; border-radius: 8px; background:#0b1d3a; }
+.line-star-course { stroke:#9ff7eb; stroke-width:1.5; stroke-dasharray:4 5; pointer-events:none; }
+.line-star-eta { font-size: 13px; fill: #fbfeff; stroke:#0b1631; stroke-width:3px; paint-order:stroke; pointer-events:none; }
+.line-star-box { background:radial-gradient(ellipse at 33% 68%,#41336577,transparent 62%),radial-gradient(ellipse at 72% 33%,#10546788,transparent 52%),#070d22; }
+@media (prefers-reduced-motion:no-preference) {
+  .line-star-course { animation: voyage-route 1.1s linear infinite; }
+  @keyframes voyage-route { to { stroke-dashoffset:-18; } }
+}
+@media (max-width:700px),(max-height:520px) {
+  .line-coach { padding: 2px 5px; }
+  .line-coach-head { flex-wrap: nowrap; gap: 3px; }
+  .line-coach-title { min-width:0; font-size:12px; }
+  .line-hud .line-coach-head button { padding: 4px 6px; font-size:12px; }
+  .line-coach-words { max-height:19vh; overflow:auto; }
+  .line-stick-hint { max-width: 43vw; }
+}
+
+.line-landing {flex-wrap:wrap}
+.line-landing > span {flex:1 1 110px}
+.line-rotate {display:grid;justify-items:center;color:inherit;background:#12274a;border:1px solid #538fb7;border-radius:14px;padding:4px}
+.line-scan {flex-basis:100%;order:3}
+.line-scan summary {padding:12px 0;color:#92eaff;cursor:pointer}
+.line-ride progress {width:100%;accent-color:#58e8cf}

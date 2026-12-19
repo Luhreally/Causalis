@@ -1,7 +1,7 @@
 // Cars and lines in a town (R1): what a household keeps, standing at their door by night, going the way they walk of a morning, by where they work by day;
 // what goes a line through the town with those on their way aboard, seen at its windows. Drawn in a few batches by colour, put again each frame: no new mesh.
 import * as pc from "playcanvas";
-import { InstancedBatch, boxMesh, keptMesh } from "./batch.ts";
+import { InstancedBatch, boxMesh, cylinderMesh, keptMesh } from "./batch.ts";
 import { nearFadeMaterial } from "./nearfade.ts";
 import type { VillagePlan } from "../bridge/index.ts";
 import {
@@ -53,7 +53,7 @@ const PACE = 42;
 const ON_PX = 7;
 const NEAR_PX = 20;
 
-type Slot = { batch: InstancedBatch; data: number[] };
+type Slot = { wheel: boolean; batch: InstancedBatch; data: number[] };
 
 export class TownTraffic {
   private readonly stage: Stage;
@@ -95,9 +95,10 @@ export class TownTraffic {
     let s = this.slots.get(k);
     if (!s) {
       s = {
+        wheel: c === TYRE,
         batch: new InstancedBatch(
           this.stage,
-          this.box,
+          c === TYRE ? cylinderMesh(this.stage, 0.5, 1, 10) : this.box,
           [c[0], c[1], c[2]],
           48,
           this.root,
@@ -108,6 +109,19 @@ export class TownTraffic {
       this.slots.set(k, s);
     }
     const M = this.scale;
+    if (c === TYRE) {
+      s.data.push(
+        x * M,
+        (this.under + y + sy / 2) * M,
+        z * M,
+        sy * M,
+        sx * M,
+        sy * M,
+        yaw + Math.PI / 2,
+        Math.PI / 2,
+      );
+      return;
+    }
     s.data.push(x * M, (this.under + y + sy / 2) * M, z * M, sx * M, sy * M, sz * M, yaw, 0);
   }
 
@@ -162,6 +176,22 @@ export class TownTraffic {
       if (wheeled) this.wheels(x, z, yaw, CAR.wide, CAR.long, lift);
       this.put(body, x, lift, z, CAR.wide, CAR.tall * 0.6, CAR.long, yaw);
       this.put(GLASS, x, lift + CAR.tall * 0.6, z, CAR.wide * 0.86, CAR.top, CAR.long * 0.5, yaw);
+      if (now.riding) {
+        for (const side of [-1, 1]) {
+          const dx = side * CAR.wide * 0.32,
+            dz = CAR.long * 0.505;
+          this.put(
+            WINDOW,
+            x + Math.sin(yaw) * dz + Math.cos(yaw) * dx,
+            lift + 0.24,
+            z + Math.cos(yaw) * dz - Math.sin(yaw) * dx,
+            0.34,
+            0.18,
+            0.09,
+            yaw,
+          );
+        }
+      }
       this.cars.push({ index: o.index, x, z, yaw, riding: now.riding });
     }
     if (rides.lines.length) {
@@ -193,7 +223,7 @@ export class TownTraffic {
         old.destroy();
         s.batch = new InstancedBatch(
           this.stage,
-          this.box,
+          s.wheel ? cylinderMesh(this.stage, 0.5, 1, 10) : this.box,
           key,
           Math.ceil(n * 1.4),
           this.root,
@@ -208,7 +238,7 @@ export class TownTraffic {
     }
   }
 
-  /** Four wheels under what stands at x, z: a dark block at each corner, reaching up under its body. */
+  /** Four wheels under what stands at x, z: a tyre at each corner, reaching up under its body. */
   private wheels(
     x: number,
     z: number,

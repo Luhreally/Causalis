@@ -57,8 +57,12 @@ try {
           .filter({ hasText: /🏹 Hunt|🎯 Follow chase/ });
         console.log(engine.name(), await p.locator(".line-card").innerText());
         if (await button.isEnabled()) {
+          const kills = await p.evaluate(() => globalThis.causalis.lineMode.band().kills);
           await button.tap();
-          await p.waitForFunction(() => globalThis.causalis.lineMode.band().following >= 0);
+          await p.waitForFunction((before) => {
+            const b = globalThis.causalis.lineMode.band();
+            return b.following >= 0 || b.kills > before;
+          }, kills);
         } else await p.getByText("Back", { exact: true }).tap();
         assert.deepEqual(errors, []);
         continue;
@@ -140,6 +144,10 @@ try {
       console.log(engine.name(), "restored", stars.realm.name);
       await p.evaluate(() => globalThis.causalis.lineMode.wake());
       await p.evaluate(() => globalThis.causalis.open("told:0..99"));
+      const scrub = p.locator(".period-scrub").first();
+      await scrub.waitFor();
+      await scrub.fill("0");
+      assert.match(await p.locator(".period-peak").first().innerText(), /Open 0 /);
       await tap(".period-trace summary");
       await tap(".period-walk");
       await p.locator(".period-node").nth(1).waitFor();

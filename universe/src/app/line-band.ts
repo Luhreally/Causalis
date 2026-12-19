@@ -83,6 +83,8 @@ const BAND_KEPT = [
   "t",
 ] as const;
 const LED_KEPT = [
+  "party",
+  "fishing",
   "trips",
   "tripDay",
   "tripHours",
@@ -126,6 +128,22 @@ export class LineBand {
   private bodies: CampNear["plan"]["lineages"][number]["body"][] = [];
   /** Where the hand looks (m). */
   following = -1;
+  zoom = 1;
+  private distance = 1;
+
+  tap(x: number, y: number) {
+    const m = this.meadow!,
+      b = this.band!,
+      id = this.scene.pick(m, x, y, 28);
+    if (id === null) return null;
+    const q = m.beasts.find((o) => o.id === id)!;
+    const name = m.kinds[q.kind]!.name;
+    const why = orderHunt(b, m, id);
+    if (why)
+      return { words: name + " · " + (m.kinds[q.kind]!.tame ? "your flock" : why), good: false };
+    this.following = id;
+    return { words: "Tracking " + name + " · drag to release", good: true };
+  }
   readonly look = { x: 0, z: 0 };
   stick = { x: 0, y: 0 };
   private owed = 0;
@@ -167,6 +185,7 @@ export class LineBand {
     this.meadow = meadow;
     this.band = band;
     this.led = new LedBand(band, grain);
+    this.distance = 1;
     this.following = -1;
     freshTracks(band, meadow);
     this.bodies = info.plan.lineages.map((l) => l.body);
@@ -227,9 +246,15 @@ export class LineBand {
       }
     }
     this.scene.update(m, this.bodies);
-    this.folk.update(b, this.time, m);
+    this.folk.update(b, this.time, m, this.led.party);
     const here = Math.hypot(this.look.x - b.camp.x, this.look.z - b.camp.z) < 10;
+    const prey = b.quarry < 0 ? undefined : m.beasts.find((q) => q.id === b.quarry);
+    const party = this.led.party;
     this.marks.update({
+      prey: prey
+        ? { x: prey.x, z: prey.z, r: Math.max(1.45, m.kinds[prey.kind]!.length * 0.77) }
+        : null,
+      party: party?.ids.length ? b.people.filter((p) => party.ids.includes(p.id)) : [],
       look: { x: this.look.x, z: this.look.z, can: !b.going && !here },
       // (The camps left behind: where seed was dropped, but the one they are at.)
       hearths: this.led.seed.filter((s) => Math.hypot(s.x - b.camp.x, s.z - b.camp.z) >= 6),
@@ -259,7 +284,13 @@ export class LineBand {
       fields: this.led.fields.map((f) => ({ x: f.x, z: f.z, r: f.r, ripe: (b.day - f.sown) / 3 })),
     });
     const cam = this.stage.camera;
-    cam.setPosition(this.look.x * M, UP, this.look.z * M + BACK);
+    this.distance +=
+      ((this.following >= 0 ? 0.72 : 0.94) * this.zoom - this.distance) * (1 - Math.exp(-5 * dt));
+    cam.setPosition(
+      this.look.x * M,
+      UP * this.distance,
+      this.look.z * M + BACK * this.distance * 1.2,
+    );
     cam.lookAt(this.look.x * M, 0, this.look.z * M);
   }
 

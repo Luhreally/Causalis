@@ -56,7 +56,8 @@ export class InstancedBatch {
       slots = Math.min(this.capacity, 2 ** Math.ceil(Math.log2(n)));
     this.matrices = new Float32Array(slots * 16);
     this.buffer = new pc.VertexBuffer(old.device, old.format, slots, {
-      usage: pc.BUFFER_DYNAMIC, data: this.matrices,
+      usage: pc.BUFFER_DYNAMIC,
+      data: this.matrices,
     });
     this.instance.setInstancing(this.buffer, this.instance.cull);
     old.destroy();
@@ -200,7 +201,8 @@ export class InstancedBatch {
     // (A great batch is given a fresh store before it is written: written into the store the frame before is still drawing
     // from, the driver waits for that frame to be drawn, and a land's towns, laid again as the year turns, held a phone's
     // frame a second and more so: 2026-11-20. Its old store goes when that frame is done with it.)
-    if (n * 64 >= ORPHAN_BYTES) gl.bufferData(gl.ARRAY_BUFFER, this.matrices.byteLength, gl.DYNAMIC_DRAW);
+    if (n * 64 >= ORPHAN_BYTES)
+      gl.bufferData(gl.ARRAY_BUFFER, this.matrices.byteLength, gl.DYNAMIC_DRAW);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.matrices, 0, n * 16);
   }
 
@@ -661,13 +663,51 @@ export function facetedMesh(
   return mesh;
 }
 
+/** Rounded, tapered limb or torso in the existing joint frame. Keep end faces
+ * broad enough for a flexed knee and a neck to meet their neighbours. */
+function organicPart(stage: Stage): pc.Mesh {
+  const positions: number[] = [],
+    normals: number[] = [],
+    indices: number[] = [];
+  const sides = stage.phone ? 6 : 8;
+  for (const [z, r, slope] of [
+    [-0.5, 0.29, -0.95],
+    [-0.24, 0.5, -0.16],
+    [0.23, 0.49, 0.18],
+    [0.5, 0.3, 0.95],
+  ] as const) {
+    for (let j = 0; j < sides; j++) {
+      const a = (j * 2 * Math.PI) / sides,
+        x = Math.cos(a),
+        y = Math.sin(a) * (sides === 6 ? 1.1547 : 1),
+        inv = 1 / Math.hypot(x, y, slope);
+      positions.push(x * r, y * r, z);
+      normals.push(x * inv, y * inv, slope * inv);
+    }
+  }
+  for (let i = 0; i < sides * 3; i++) {
+    const j = (i + 1) % sides === 0 ? i + 1 - sides : i + 1;
+    indices.push(i, j, j + sides, i, j + sides, i + sides);
+  }
+  const end = sides * 3;
+  for (let j = 1; j < sides - 1; j++) indices.push(0, j + 1, j, end, end + j, end + j + 1);
+  const mesh = new pc.Mesh(stage.device);
+  mesh.setPositions(positions);
+  mesh.setNormals(normals);
+  mesh.setIndices(indices);
+  mesh.update();
+  return mesh;
+}
+
 /** The meshes beasts are built of, one for each of their shapes (view/creature.ts BEAST_SHAPES), kept for each stage. */
 const BEAST_MESHES = new WeakMap<Stage, pc.Mesh[]>();
-export function beastMeshes(stage: Stage, box: pc.Mesh): readonly pc.Mesh[] {
+export function beastMeshes(stage: Stage, _box: pc.Mesh): readonly pc.Mesh[] {
   let kept = BEAST_MESHES.get(stage);
   if (!kept) {
-    kept = BEAST_SHAPES.map((s, i) => (i === 0 ? box : keptMesh(facetedMesh(stage, s))));
+    kept = BEAST_SHAPES.map((s, i) =>
+      keptMesh(i === 0 ? organicPart(stage) : facetedMesh(stage, s)),
+    );
     BEAST_MESHES.set(stage, kept);
   }
-  return kept[0] === box ? kept : [box, ...kept.slice(1)];
+  return kept;
 }

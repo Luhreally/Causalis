@@ -345,3 +345,8 @@ canvas.told-key {
   .period-trend i { animation:period-grow .34s ease-out; }
 }
 @keyframes period-grow { from {transform:scaleY(0)} }
+
+.period-trend { cursor: pointer; }
+.period-trend i.selected { background: #91ffe4; outline: 2px solid #fff; min-height: 3px; }
+.period-scrub { display: block; width: 100%; margin: 0; min-height: 44px; accent-color: #85f5d6; }
+.period-detail .period-peak { display: block; margin: 6px 0; }

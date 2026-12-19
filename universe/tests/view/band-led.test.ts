@@ -351,3 +351,27 @@ test("a land without game supports daily trips, with time and supply costs and n
   assert.equal(l.trips, 2);
   assert.ok(b.food > before + 2);
 });
+
+test("fishing reserves pond food once and brings the crew home without a hunt", () => {
+  const m = newMeadow(PLAN, 2, PLAN.seed),
+    b = newBand(m, 14, "the Ana", PLAN.seed, 8),
+    l = lead(b, true);
+  const p = m.pond!;
+  b.camp.x = p.x - p.r - 10;
+  b.camp.z = p.z;
+  const k = m.kinds[m.beasts[0]!.kind]!;
+  m.kinds[m.beasts[0]!.kind] = { ...k, feed: "swim", tame: false };
+  p.food = 0.2;
+  assert.match(l.fish(b, m)!, /recover/);
+  p.food = 1;
+  assert.equal(l.fish(b, m), null);
+  assert.equal(p.food, 0.7);
+  assert.ok(l.party?.ids.length);
+  assert.ok(l.forage(b, false));
+  live(b, m, 4.1 / 24);
+  assert.ok(l.party?.returning);
+  live(b, m, 3.1 / 24);
+  assert.equal(l.party, null);
+  assert.equal(l.fishing, false);
+  assert.equal(l.trips, 1);
+});

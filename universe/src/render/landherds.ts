@@ -310,7 +310,7 @@ export class LandHerdsLayer {
     this.batches.set(key, {
       batch: new InstancedBatch(
         this.stage,
-        shape ? beastMeshes(this.stage, this.box)[shape]! : this.box,
+        beastMeshes(this.stage, this.box)[shape]!,
         rgb,
         capacity,
         this.root,

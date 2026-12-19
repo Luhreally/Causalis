@@ -191,8 +191,10 @@ export function posedLooked(b: Built, look: BeastLook, pose: Pose, out: BeastPar
     sprawls = (look.limbs === "sprawl" || look.limbs === "arch") && p.legs > 2,
     bob =
       pose.gait === 2 || (p.moves === "hop" && moving)
-        ? 0.12 * H * Math.abs(Math.sin(pose.phase))
-        : 0,
+        ? 0.12 * H * Math.sin(pose.phase) ** 2
+        : moving && !slither
+          ? H * (swim || fly ? 0.066 : 0.032) * (1 - Math.cos(pose.phase * 2))
+          : 0,
     sink = pose.crouch * b.leg * 0.35 + (p.moves === "burrow" ? b.leg * 0.35 : 0),
     belly =
       (fly || swim
@@ -569,8 +571,8 @@ export function posedLooked(b: Built, look: BeastLook, pose: Pose, out: BeastPar
       }
       const a = swing * Math.sin(ph),
         lift = moving && !fly ? (pose.gait === 2 ? 1.1 : 0.8) * Math.max(0, -Math.cos(ph)) : 0,
-        x = side * (W / 2 - Math.min(W, 0.09 * L) * 0.6) * (1 + 0.25 * look.splay),
-        hipY = fly ? belly + H * 0.3 : belly + H * 0.2,
+        x = side * W * 0.27 * (1 + 0.2 * look.splay),
+        hipY = fly ? belly + H * 0.3 : belly + H * 0.42,
         reach = fly ? b.leg + H * 0.3 : Math.max(0.02, hipY),
         thick =
           Math.min(W * 0.28, 0.05 * L + 0.02) * (p.size > 2000 ? 1.6 : 1) * (fly ? 0.5 : stout);
@@ -608,7 +610,7 @@ export function posedLooked(b: Built, look: BeastLook, pose: Pose, out: BeastPar
         hipY - (upper / 2) * Math.cos(ua),
         along - (upper / 2) * Math.sin(ua),
         thick * 1.45,
-        upper + thick * 0.5,
+        upper + thick * 0.9,
         thick * 1.3,
         ua,
         legTone,

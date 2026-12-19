@@ -397,8 +397,10 @@ export function posed(b: Built, pose: Pose, out: BeastPart[]): number {
     moving = pose.gait > 0,
     bob =
       pose.gait === 2 || (p.moves === "hop" && moving)
-        ? 0.12 * H * Math.abs(Math.sin(pose.phase))
-        : 0,
+        ? 0.12 * H * Math.sin(pose.phase) ** 2
+        : moving && !slither
+          ? H * (swim || fly ? 0.066 : 0.032) * (1 - Math.cos(pose.phase * 2))
+          : 0,
     sink = pose.crouch * b.leg * 0.35,
     // (A crawler's body hangs low between its legs.)
     belly = (fly || swim ? 0 : many ? b.leg * 0.55 : b.leg) - sink + bob,
@@ -547,8 +549,8 @@ export function posed(b: Built, pose: Pose, out: BeastPart[]): number {
       const a = swing * Math.sin(ph),
         // (The foot tucks back as the leg swings forward.)
         lift = moving && !fly ? (pose.gait === 2 ? 1.1 : 0.8) * Math.max(0, -Math.cos(ph)) : 0,
-        x = side * (W / 2 - Math.min(W, 0.09 * L) * 0.6),
-        hipY = fly ? belly + H * 0.3 : belly + H * 0.2,
+        x = side * (W * 0.31),
+        hipY = fly ? belly + H * 0.3 : belly + H * 0.36,
         reach = fly ? b.leg + H * 0.3 : Math.max(0.02, hipY),
         thick =
           Math.min(W * 0.28, 0.05 * L + 0.02) *

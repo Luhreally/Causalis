@@ -3,7 +3,7 @@
 // come up on one of them. Our own simple look, laid in the meadow's frame (render/meadow.ts: 0.1 units a metre), all of it
 // on the ground (y 0), none on water: the band camps on dry ground only (view/band.ts campGround).
 import * as pc from "playcanvas";
-import { InstancedBatch, ballMesh, coneMesh, cylinderMesh } from "./batch.ts";
+import { ringMesh, InstancedBatch, ballMesh, coneMesh, cylinderMesh } from "./batch.ts";
 import type { Stage } from "./stage.ts";
 
 const M = 0.1,
@@ -17,6 +17,8 @@ const M = 0.1,
   HOMES = 10;
 
 export type BandMarks = {
+  prey: { x: number; z: number; r: number } | null;
+  party: readonly { x: number; z: number }[];
   /** Where the hand looks (m), and whether an order can go there. */
   readonly look: { x: number; z: number; can: boolean };
   /** The camps left behind (m). */
@@ -43,6 +45,8 @@ export type BandMarks = {
 };
 
 export class LineBandMarks {
+  private readonly hunt: InstancedBatch;
+  private readonly gathering: InstancedBatch;
   private readonly ring: InstancedBatch;
   private readonly ringOff: InstancedBatch;
   private readonly stones: InstancedBatch;
@@ -54,6 +58,9 @@ export class LineBandMarks {
   constructor(stage: Stage, parent: pc.Entity) {
     const ball = ballMesh(stage, 0.5, 6),
       rod = cylinderMesh(stage, 0.5, 1, 5);
+    const rim = ringMesh(stage, 0.85, 1, 28);
+    this.hunt = new InstancedBatch(stage, rim, [1, 0.33, 0.08], 1, parent);
+    this.gathering = new InstancedBatch(stage, rim, [0.21, 0.98, 0.88], 2, parent);
     this.ring = new InstancedBatch(stage, ball, [1, 0.86, 0.32], RING, parent);
     this.ringOff = new InstancedBatch(stage, ball, [0.62, 0.62, 0.66], RING, parent);
     this.stones = new InstancedBatch(stage, ball, [0.3, 0.28, 0.26], STONES * HEARTHS, parent);
@@ -88,6 +95,20 @@ export class LineBandMarks {
   }
 
   update(d: BandMarks): void {
+    this.hunt.set(d.prey ? 1 : 0, (_, o) => {
+      const q = d.prey!;
+      o[0] = q.x * M;
+      o[1] = 0.064;
+      o[2] = q.z * M;
+      o[3] = o[5] = q.r * M * (1 + 0.045 * Math.sin(4 * d.t));
+    });
+    this.gathering.set(d.party.length, (i, o) => {
+      const p = d.party[i]!;
+      o[0] = p.x * M;
+      o[1] = 0.063;
+      o[2] = p.z * M;
+      o[3] = o[5] = 0.102;
+    });
     // The spot looked at: a ring of beads on the ground, turning; grey where no order can go.
     const r = 2.4 * M,
       bead = 0.35 * M,

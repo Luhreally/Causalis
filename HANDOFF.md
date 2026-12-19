@@ -1,5 +1,13 @@
 # Handoff
 
+## Mobile stage visuals and main-world history
+
+Published via the preview branch and preview.yml. Cell has membrane motion and a wake. Creature taps use the transformed meadow camera to pick targets. Steering or an action cancels a chase. Band supports tap hunting, pinch zoom, and visible gathering crews. Food offers fishing at a pond with wild swimmers and enough food within 36 m of camp, starting by 11. It shares the daily trip limit and saves the party and fishing flag. Village through realm have contextual skylines and council indicators. Space adds routes, travel progress, rotating landing portraits and environment scans.
+
+In the main game open history across multiple years, choose a topic and scrub the chart to open a year. Shared animal rendering uses rounded instanced parts and adjusted poses (updated earth-looks reference), plus meadow surface shading, vehicle details and ship wakes capped at 24 ships. No new global year tick scan. These are presentation and local interaction changes. The history explorer still depends on recorded events and links.
+
+Checks from universe include npm run build, npm run typecheck, node tools/journey-mobile.mjs with and without --hunt, node tools/line-look.ts --only phone --frames 90, tests/view/band-led.test.ts, tests/view/earth-looks.test.ts and tests/perf/line.test.ts. Playwright WebKit on Windows can omit the WebGL layer from page screenshots even when the canvas contains the scene. Verify long play separately on a real iPhone. Baseline lint has 23 findings.
+
 ## Live a Line · Lead a band
 
 Hunt prioritizes the current chase, then eligible wild game near the ring, then game within 64 m of camp. A drag releases the tracking camera. The led camp checks for a visitor on entry, arrival and the 07:30 hunting hour. The local fauna, species and meadow caps still apply. No new work runs on global year ticks.

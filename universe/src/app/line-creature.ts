@@ -397,6 +397,7 @@ export class LineCreature {
     }
     this.scene.reset();
     this.scene.visible = true;
+    this.chase = null;
     this.meadow = m;
     const k = m.kinds.findIndex((x) => x.ref === LINE_REF),
       b = youngest(m, k, null);
@@ -423,7 +424,7 @@ export class LineCreature {
     // (The eye stands off by the body's own drawn size, however small: a worm of grams is seen as a worm is, close to it,
     // and the lens's near and far planes are set to that scale each frame: frame().)
     this.eye.height = Math.max(0.004, this.scene.sizeOf(LINE_REF) ?? held.k.length * 0.6);
-    this.eye.pitch = BEAST_EYE.pitch;
+    this.eye.pitch = BEAST_EYE.pitch + 0.075;
     this.eye.distance = BEAST_EYE.distance;
     this.eye.behind(held.b.heading, true);
     this.lift = 0;
@@ -431,6 +432,30 @@ export class LineCreature {
   }
 
   /** A step of the time owed: the stick and the act set on the one held, the world stepped. */
+  private chase: { id: number; until: number } | null = null;
+  tap(x: number, y: number) {
+    const m = this.meadow,
+      h = m && meadowHeld(m);
+    if (!m || !h) return;
+    const id = this.scene.pick(m, x, y, 30),
+      q = m.beasts.find((o) => o.id === id);
+    if (!q || q === h.b) return;
+    this.chase = null;
+    const k = m.kinds[q.kind]!,
+      d = Math.round(Math.hypot(q.x - h.b.x, q.z - h.b.z)),
+      offers = meadowOffers(m);
+    if (prey(h.k, k) && q.doing !== "coming" && offers.some((o) => o.act === "spring")) {
+      this.chase = { id: q.id, until: m.t + 10 };
+      return "Chasing " + k.name + " · steer to cancel";
+    }
+    const act = prey(k, h.k) ? "bolt" : q.kind === h.b.kind ? "call" : null;
+    const index = offers.findIndex((o) => o.act === act && o.can);
+    if (index >= 0) {
+      this.pressed = index;
+      return offers[index]!.label + " · " + k.name;
+    }
+    return k.name + " · " + q.doing + " · " + d + " m";
+  }
   frame(dt: number, paused: boolean): void {
     const m = this.meadow;
     if (!m) return;
@@ -442,6 +467,7 @@ export class LineCreature {
         const h = m.hand;
         if (h) {
           if (this.pressed !== null) {
+            this.chase = null;
             const o = meadowOffers(m)[this.pressed];
             h.act = o?.act ?? null;
             // (Eat pressed by a plant-eater at a kill or under a bush: that side meal, not the grass.)
@@ -474,11 +500,39 @@ export class LineCreature {
           h.mz = ahead * Math.cos(yaw) + right * Math.sin(yaw);
           // (It runs only when told to (the thumb far past the rim, or Shift): walking is how it gets about.)
           h.run = !!this.stick.run;
+          if (this.chase) {
+            const target = this.chase,
+              held = meadowHeld(m),
+              q = m.beasts.find((o) => o.id === target.id);
+            if (
+              !held ||
+              !q ||
+              m.t >= target.until ||
+              Math.hypot(h.mx, h.mz) > 0.05 ||
+              q.doing === "coming"
+            )
+              this.chase = null;
+            else {
+              const dx = q.x - held.b.x,
+                dz = q.z - held.b.z,
+                d = Math.hypot(dx, dz);
+              if (d < 3.8 + (held.k.length + m.kinds[q.kind]!.length) * 0.5) {
+                h.focus = q.id;
+                h.act = "spring";
+                this.chase = null;
+              } else {
+                h.mx = dx / d;
+                h.mz = dz / d;
+                h.run = true;
+              }
+            }
+          }
         }
         const had = h?.young ?? 0;
         if (h) this.sideStep(h, MEADOW_STEP);
         this.kinStep(MEADOW_STEP);
         stepMeadow(m);
+        if (h?.focus !== undefined) delete h.focus;
         this.hunt(MEADOW_STEP);
         this.woo(MEADOW_STEP, had);
         this.homeStep(MEADOW_STEP);
@@ -497,7 +551,9 @@ export class LineCreature {
       this.lift += (up - this.lift) * (1 - Math.exp(-Math.min(0.1, dt) / 0.3));
       // (Drawn near no closer than half again the body's own length; stood off farther than the zoom alone, to see a pack.)
       this.eye.distance =
-        BEAST_EYE.distance * (this.zoom < 1 ? 0.5 + 0.5 * this.zoom : this.zoom ** 1.5);
+        BEAST_EYE.distance *
+        (this.stage.phone ? 0.93 : 0.85) *
+        (this.zoom < 1 ? 0.5 + 0.5 * this.zoom : this.zoom ** 1.5);
       this.eye.update(held.b.x, held.b.z, null, dt, this.lift);
       // (The lens to the body's scale, in the meadow's units (0.1 a metre): its near plane a twentieth of the way to the
       // body, never past the stage's own 0.1; its far plane where the meadow and its sky end, so depth keeps its grain.)
@@ -1285,7 +1341,11 @@ export class LineCreature {
   hadYoung(): boolean {
     const h = this.meadow?.hand;
     // (A young one of the nest is shown once it has come out of it.)
-    if (!h || h.young <= this.young || (!h.ended && this.nest && this.nest.eggs < 3 && this.nest.t < LAY))
+    if (
+      !h ||
+      h.young <= this.young ||
+      (!h.ended && this.nest && this.nest.eggs < 3 && this.nest.t < LAY)
+    )
       return false;
     this.young = h.young;
     this.borne++;

@@ -157,7 +157,24 @@ export class LineGuide {
       show,
       hide,
     );
-    this.coach.replaceChildren(head, el("p", "line-coach-words", next.words));
+    const words = el("p", "line-coach-words", next.words);
+    if (window.matchMedia("(max-width: 700px), (max-height: 520px)").matches) {
+      const more = el("button", "line-guide-detail", "＋");
+      more.setAttribute("aria-label", "Lesson instructions");
+      const toggle = (open: boolean) => {
+        words.hidden = !open;
+        more.setAttribute("aria-expanded", String(open));
+        more.textContent = open ? "−" : "＋";
+      };
+      more.onclick = () => toggle(!!words.hidden);
+      show.onclick = () => {
+        toggle(true);
+        this.show(next.show);
+      };
+      toggle(false);
+      head.insertBefore(more, show);
+    }
+    this.coach.replaceChildren(head, words);
   }
 
   /** What a lesson speaks of, lit for a few seconds. */

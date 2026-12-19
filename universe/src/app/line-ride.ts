@@ -359,7 +359,10 @@ export class ShipRide {
     box.classList.add("line-payoff", "line-ride");
     const tally = el("dl", "line-tally");
     for (const [k, w] of rows) tally.append(el("dt", "", k), el("dd", "", w));
-    box.querySelector(".line-card-head")!.after(tally);
+    const progress = document.createElement("progress");
+    progress.value = this.share(v, 0);
+    progress.setAttribute("aria-label", "Voyage completed");
+    box.querySelector(".line-card-head")!.after(progress, tally);
     if (this.told.length) {
       const log = el("ul", "line-ride-told");
       for (const t of this.told.slice(-2)) log.append(el("li", "", `${t.year}: ${t.words}.`));

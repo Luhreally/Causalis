@@ -225,9 +225,43 @@ export function periodPanel(
           if (n === g.high) bar.className = "peak";
           strip.append(bar);
         }
+        const slider = el("input", "period-scrub") as HTMLInputElement;
+        slider.type = "range";
+        slider.min = "0";
+        slider.max = String(g.trend.length - 1);
+        slider.step = "1";
+        slider.setAttribute("aria-label", "Explore " + name(g.id) + " by year");
+        const pick = el("button", "period-peak");
+        const select = (i: number) => {
+          slider.value = String(i);
+          strip.querySelector(".selected")?.classList.remove("selected");
+          strip.children[i]?.classList.add("selected");
+          const year = t.year + i,
+            events = g.trend[i] ?? 0;
+          slider.setAttribute("aria-valuetext", "Year " + year + ", " + count(events) + " events");
+          pick.textContent =
+            "Open " + year + " · " + count(events) + (events === 1 ? " event" : " events");
+          pick.onclick = () => go(year);
+        };
+        slider.oninput = () => select(Number(slider.value));
+        strip.onclick = (e) => {
+          const bounds = strip.getBoundingClientRect();
+          select(
+            Math.max(
+              0,
+              Math.min(
+                g.trend.length - 1,
+                Math.floor(((e.clientX - bounds.left) * g.trend.length) / bounds.width),
+              ),
+            ),
+          );
+        };
+        select(Math.max(0, Math.min(g.trend.length - 1, g.peak - t.year)));
         detail.append(
           strip,
+          slider,
           el("small", undefined, "Year " + t.year + " → " + t.to + " · peak in " + g.peak),
+          pick,
         );
       }
       if (g.reason)
@@ -237,7 +271,7 @@ export function periodPanel(
         line(g.sample, "told-lead-line"),
       );
       if (g.sample.ref) detail.append(tracePanel(g.sample.ref, ctx));
-      if (t.year !== t.to) {
+      if (t.year !== t.to && g.trend.length <= 1) {
         const link = el(
           "button",
           "period-peak",

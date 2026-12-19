@@ -53,7 +53,7 @@ export class DepthLayer {
             this.stage,
             this.mesh,
             l.color,
-            EACH,
+            EACH * 3,
             this.root,
             flatMaterial(l.color, 0.2, 0, 0),
           ),
@@ -81,12 +81,22 @@ export class DepthLayer {
         return { x, y, z: -BEHIND - Math.abs(u(5)) * 6 };
       };
       const s = l.size * K;
-      b.core.set(EACH, (i, out) => {
-        const p = at(i);
+      b.core.set(EACH * 3, (j, out) => {
+        const i = Math.floor(j / 3),
+          part = j % 3,
+          p = at(i);
+        // A dim pair of vesicles moves inside each drifting membrane.
+        if (part) {
+          const a = t * 0.32 + i + part * 2.5;
+          p.x += s * 0.31 * Math.cos(a);
+          p.y += s * 0.21 * Math.sin(a);
+          p.z += s * 0.21;
+        }
         out[0] = p.x;
         out[1] = p.y;
         out[2] = p.z;
-        out[3] = out[4] = out[5] = s;
+        out[3] = s * (part ? 0.28 : 1.13);
+        out[4] = out[5] = s * (part ? 0.31 : 0.87);
         out[6] = out[7] = 0;
       });
       b.halo.set(EACH, (i, out) => {

@@ -603,6 +603,8 @@ export class LandTraffic {
   private readonly meshes: Readonly<Record<Mesh, pc.Mesh>>;
   private readonly batches = new Map<string, Slot>();
   private carriers: Carrier[] = [];
+  private wakes?: InstancedBatch;
+  private wakeData = new Float32Array(24 * 3);
   /** How far they have gone, real seconds while the clock ran. */
   private gone = 0;
   /** The ground they went on when last moved (for where one of them is). */
@@ -836,6 +838,7 @@ export class LandTraffic {
     this.last = wall;
     if (!running && this.drawn) return;
     this.drawn = true;
+    let ships = 0;
     for (const b of this.batches.values()) b.n = 0;
     for (const c of this.carriers) {
       const head = c.start + c.pace * this.gone;
@@ -849,6 +852,12 @@ export class LandTraffic {
           cos = Math.cos(at.yaw),
           base = c.floats ? 0.01 : (this.undersea ? floorAt : onLand)(g, at.x, at.z) + c.lift,
           slots = c.slots[k]!;
+        if (!k && c.floats && ships < 24) {
+          const i = ships++ * 3;
+          this.wakeData[i] = at.x;
+          this.wakeData[i + 1] = at.z;
+          this.wakeData[i + 2] = at.yaw;
+        }
         car.parts.forEach((p, j) => {
           const b = slots[j]!;
           if (b.n >= b.batch.capacity) return;
@@ -866,6 +875,28 @@ export class LandTraffic {
         });
       });
     }
+    if (ships)
+      this.wakes ??= new InstancedBatch(
+        this.stage,
+        this.meshes.box,
+        [0.66, 0.88, 0.94],
+        48,
+        this.root,
+      );
+    this.wakes?.set(ships * 2, (i, o) => {
+      const j = (i >> 1) * 3,
+        a = this.wakeData[j + 2]!,
+        side = i % 2 ? 1 : -1,
+        angle = a + 0.32 * side;
+      o[0] = this.wakeData[j]! - 0.19 * Math.sin(angle);
+      o[1] = 0.009;
+      o[2] = this.wakeData[j + 1]! - 0.19 * Math.cos(angle);
+      o[3] = 0.012;
+      o[4] = 0.004;
+      o[5] = 0.21 + 0.03 * Math.sin(this.gone * 5 + j);
+      o[6] = angle;
+      o[7] = 0;
+    });
     for (const b of this.batches.values()) {
       const d = b.data;
       b.batch.set(b.n, (i, o) => {
@@ -897,6 +928,7 @@ export class LandTraffic {
   }
 
   clear(): void {
+    this.wakes?.set(0, () => {});
     this.carriers = [];
     for (const b of this.batches.values()) {
       b.batch.set(0, () => {});
@@ -906,6 +938,7 @@ export class LandTraffic {
   }
 
   destroy(): void {
+    this.wakes?.destroy();
     for (const b of this.batches.values()) b.batch.destroy();
     this.batches.clear();
   }

@@ -25,7 +25,15 @@ import {
   type PartShape,
   type Task,
 } from "../view/index.ts";
-import { InstancedBatch, boxMesh, capsuleMesh, coneMesh, cylinderMesh, keptMesh } from "./batch.ts";
+import {
+  InstancedBatch,
+  ballMesh,
+  boxMesh,
+  capsuleMesh,
+  coneMesh,
+  cylinderMesh,
+  keptMesh,
+} from "./batch.ts";
 import { billboard, glowMaterial } from "./glow.ts";
 import { grassCapOf, grassDrawn } from "./meadow.ts";
 import { flatMaterial, type Rgb, type Stage } from "./stage.ts";
@@ -154,7 +162,12 @@ export class BandLayer {
     fire.emissive = new pc.Color(1, 0.52, 0.12);
     fire.update();
     this.flames = batch(cone, [1, 0.5, 0.1], 3, fire);
-    this.smoke = batch(box, [0.62, 0.62, 0.64], 8, flatMaterial([0.62, 0.62, 0.64], 0.55));
+    this.smoke = batch(
+      ballMesh(stage, 0.5, 4),
+      [0.62, 0.62, 0.64],
+      8,
+      flatMaterial([0.62, 0.62, 0.64], 0.26),
+    );
     this.kill = batch(box, [0.5, 0.3, 0.26], 1);
     this.workStone = batch(box, [0.46, 0.44, 0.42], 1);
     this.flakes = batch(box, [0.42, 0.38, 0.34], 64);
@@ -225,7 +238,12 @@ export class BandLayer {
    * The band as it stands at screen time `s` (null: none drawn), on its meadow (what lies on the
    * ground lies on its grass).
    */
-  update(b: BandState | null, s: number, m: MeadowState | null = null): void {
+  update(
+    b: BandState | null,
+    s: number,
+    m: MeadowState | null = null,
+    party?: { ids: number[]; returning: boolean } | null,
+  ): void {
     const fig = this.figure;
     if (!b || !fig) {
       this.root.enabled = false;
@@ -308,7 +326,10 @@ export class BandLayer {
     });
     // What they carry, on their backs.
     for (const what of ["food", "meat", "bundle"] as const) {
-      const laden = awake.filter((p) => p.carrying === what);
+      const laden = awake.filter(
+        (p) =>
+          p.carrying === what || (what === "food" && party?.returning && party.ids.includes(p.id)),
+      );
       this.loads[what].set(laden.length, (j, out) => {
         const p = laden[j]!,
           k = size(p),

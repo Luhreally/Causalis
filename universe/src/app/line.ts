@@ -1336,7 +1336,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           `The ${info.people}: a band of ${info.size}`,
           [
             `You lead a band of your world's people, camped in ${where}. They live their own day: out gathering and hunting, home by dusk, asleep by night.`,
-            "Hunt tracks wild game automatically. Drag to look away. Open 🧺 Food to send foragers or follow a chase. Fed well, the band has children.",
+            "Tap wild game or press Hunt. Orange marks prey, turquoise marks foragers. Drag to look away. Open 🧺 Food to send foragers or follow a chase. Fed well, the band has children.",
             ...(lineWay() === "together"
               ? [
                   `✨ What your line carried: its bodies kept together (${saga?.way?.pack ?? 0} at most with one, ${saga?.way?.friends ?? 0} of other kinds), and its people keep together too: a feast for the bands about costs them a day of food, not two.`,
@@ -1684,19 +1684,27 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       hour < 7.5 ||
       hour >= 18 ||
       !b.people.some((p) => p.hunter);
-    const trip = (long: boolean) => {
-      const button = key(long ? "🥾 Long trek" : "🧺 Forage", () => {
-        const why = l.forage(b, long);
+    const fishWhy = l.fishBlocked(b, band.meadow);
+    const trip = (long: boolean, fish = false) => {
+      const button = key(fish ? "Fish" : long ? "🥾 Long trek" : "🧺 Forage", () => {
+        const why = fish ? l.fish(b, band!.meadow!) : l.forage(b, long);
         if (!why) {
           foodButton.dataset.tripSave = "saving";
-          void d.checkpoint().then(ok => { foodButton.dataset.tripSave = ok ? "saved" : "failed"; });
+          void d.checkpoint().then((ok) => {
+            foodButton.dataset.tripSave = ok ? "saved" : "failed";
+          });
         }
         finish(
-          why ?? (long ? "Foragers set out for five hours" : "Foragers set out for two hours"),
+          why ??
+            (fish
+              ? "Fishers set out for seven hours"
+              : long
+                ? "Foragers set out for five hours"
+                : "Foragers set out for two hours"),
           !why,
         );
       });
-      button.disabled = !!l.tripBlocked(b, long);
+      button.disabled = fish ? !!fishWhy : !!l.tripBlocked(b, long);
       return button;
     };
     const place = target
@@ -1720,9 +1728,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             " days of food in store",
           b.kill ? "Hunters are cutting up their catch." : place,
           l.tripHours > 0
-            ? "Foragers return in " + l.tripHours.toFixed(1) + " hours."
+            ? (l.fishing ? "Fishers return in " : "Foragers return in ") +
+              l.tripHours.toFixed(1) +
+              " hours."
             : (l.tripBlocked(b, false) ??
               "Forage for 2 hours for 1.25 days of food, or spend 1 day of food on a 5-hour trek for 3.5 days. Gatherer training raises both yields."),
+          ...(l.tripHours ? [] : [fishWhy ?? "Fish for 7 hours for 2.75 days of food."]),
           "One expedition a day. Return by 18:00. Hunts and trips both advance your goals.",
           lineWay() === "together"
             ? "Social lineage · Feasts cost one day of food."
@@ -1735,7 +1746,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             (b.kills ? "✓" : "○") +
             " hunt to earn an extra council order each year when your village rises.",
         ],
-        [hunt, trip(false), trip(true), key("Back", () => layer(null), true)],
+        [hunt, trip(false), trip(true), trip(false, true), key("Back", () => layer(null), true)],
         "help:band",
       ),
     );
@@ -1774,6 +1785,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       band.stick = hud.stick();
       if (band.stick.x || band.stick.y) moved = true;
     } else hud.takePressed();
+    band.zoom=hud.zoom;
     band.frame(dt, paused || hud.modal);
     const provisions = band.led?.pendingMeals ?? 0;
     if (band.led) band.led.pendingMeals = 0;
@@ -1895,7 +1907,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       };
     hud.offers(offers);
     hud.health(1, 0);
-    hud.hintWords(moved ? "" : "Drag here to look about");
+    hud.hintWords(moved ? "" : "Tap game to hunt · pinch to zoom");
   };
   /** Teaching the land to sow: what it does said first; the world kept, then taught. */
   const sowCard = () => {
@@ -2306,10 +2318,35 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       const lands = st.stars.find((x) => x.ref === star)?.lands;
       if (!lands) return null;
       const box = el("div", "line-landing");
-      box.append(
-        worldPicture(lands.portrait),
-        el("span", "", `Where a ship would come down: ${lands.words}`),
-      );
+      const globe = worldPicture(lands.portrait),
+        spin = el("button", "line-rotate");
+      let turn = 0;
+      spin.setAttribute("aria-label", "Rotate destination world");
+      const rotate = () => drawPortrait(globe, lands.portrait, 104, 104, turn);
+      spin.onclick = () => {
+        turn += Math.PI;
+        rotate();
+      };
+      rotate();
+      spin.append(globe, el("small", "", "↻ Rotate"));
+      const p = lands.portrait;
+      if (p.kind === "world") {
+        const scan = el("details", "line-scan");
+        scan.append(
+          el("summary", "", "Surface scan"),
+          el(
+            "span",
+            "",
+            [
+              p.air ? "Atmosphere" : "Airless",
+              p.sea > 0 ? "Seas" : "Dry surface",
+              p.ice > 0 ? "Polar ice" : "Ice-free",
+            ].join(" · "),
+          ),
+        );
+        box.append(scan);
+      }
+      box.append(spin, el("span", "", `Where a ship would come down: ${lands.words}`));
       return box;
     },
     run: (text: string) => {
@@ -4643,6 +4680,20 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               ? "help:body"
               : "help:cell",
     );
+  hud.onSceneTap = (x, y) => {
+    if (hud.modal || ended || !clock.scale) return;
+    if (living && !leading) {
+      const info = beast?.tap(x, y);
+      if (info) hud.say(info, true);
+      return;
+    }
+    if (!leading || !band?.band) return;
+    const result = band.tap(x, y);
+    if (result) {
+      hud.say(result.words, result.good);
+      if (result.good) guide.did("hunt");
+    }
+  };
   hud.onName = () => (leading ? void openStory("story:band") : openPage(living ? "body" : "cell"));
   hud.onGuide = () => (hud.modal ? layer(null) : layer(guide.panel(() => layer(null))));
   /** What now, by the step being earned: its next goal, and how it is met (null: none left, or no step). */
@@ -6086,6 +6137,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               trips: l.trips,
               tripHours: l.tripHours,
               following: band!.following,
+              kills: b.kills,
               born: l.born,
               lost: l.lost,
               grass: l.grass,

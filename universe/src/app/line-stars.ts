@@ -37,6 +37,16 @@ export function starMap(
     role: "img",
     "aria-label": "The stars about home, and your realm's ships",
   });
+  // Each destination has a true position. The faint backdrop is decorative and inert.
+  let dust = "";
+  for (let i = 0; i < 108; i++)
+    dust +=
+      "M" +
+      Math.floor(Math.sin(i * 8.29) * 191) +
+      " " +
+      Math.floor(Math.sin(i * 17.39) * 124) +
+      "h1";
+  svg.append(make("path", { d: dust, stroke: "#a3ddff", opacity: 0.44, "pointer-events": "none" }));
   // (A fisheye about home: a star's place drawn at d / (d + k) of the way to the edge, k the middle distance of the stars
   // in reach, so the near stars stand apart and the far ones (a lane's, an old colony's) still fit, nearer the rim.)
   const RX = W / 2 - HIT,
@@ -66,7 +76,7 @@ export function starMap(
     svg.append(t);
   }
   const settled = new Set(st.ships.filter((s) => s.arrived).map((s) => s.star)),
-    ships: { land: string; x: number; y: number }[] = [];
+    ships: { land: string; x: number; y: number; angle: number; years: number }[] = [];
   // —— The ships: a line from where each sailed to where it goes, a dot where it is now.
   for (const sh of st.ships) {
     const [x0, y0] = at(sh.from),
@@ -82,7 +92,14 @@ export function starMap(
         class: sh.arrived ? "line-star-way come" : "line-star-way",
       }),
     );
-    if (!sh.arrived) ships.push({ land: sh.land, x: x0 + (x1 - x0) * f, y: y0 + (y1 - y0) * f });
+    if (!sh.arrived)
+      ships.push({
+        angle: (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI,
+        years: Math.max(0, sh.arrives - st.year),
+        land: sh.land,
+        x: x0 + (x1 - x0) * f,
+        y: y0 + (y1 - y0) * f,
+      });
   }
   // —— Home.
   svg.append(make("circle", { r: 6, class: "line-star-home" }));
@@ -95,6 +112,17 @@ export function starMap(
     drawn.add(s.ref);
     const [x, y] = at(s.at),
       g = make("g", { class: "line-star", "data-star": s.ref });
+    if (picked === s.ref) {
+      svg.append(make("line", { x1: 0, y1: 0, x2: x, y2: y, class: "line-star-course" }));
+      const eta = make("text", {
+        x: x + (x < 0 ? 18 : -18),
+        y: y - 10,
+        "text-anchor": x < 0 ? "start" : "end",
+        class: "line-star-eta",
+      });
+      eta.textContent = s.years + " yr";
+      svg.append(eta);
+    }
     g.append(
       make("circle", {
         cx: x,
@@ -128,9 +156,16 @@ export function starMap(
     const g = make("g", { class: "line-star-ship-at", "data-ship": sh.land });
     g.append(
       make("circle", { cx: sh.x, cy: sh.y, r: 9, class: "line-star-ship-ring" }),
-      make("circle", { cx: sh.x, cy: sh.y, r: 4, class: "line-star-ship" }),
+      make("path", {
+        d: "M9 0 L-6 -5 L-3 0 L-6 5 Z",
+        transform: "translate(" + sh.x + " " + sh.y + ") rotate(" + sh.angle + ")",
+        class: "line-star-ship",
+      }),
     );
     const hit = make("circle", { cx: sh.x, cy: sh.y, r: HIT, class: "line-star-hit" });
+    const title = make("title", {});
+    title.textContent = "Board ship · " + sh.years + " years to arrival";
+    g.append(title);
     hit.addEventListener("click", () => onRide(sh.land));
     g.append(hit);
     svg.append(g);

@@ -188,6 +188,7 @@ export type MeadowHand = {
   mx: number;
   mz: number;
   run: boolean;
+  focus?: number;
   act: MeadowHeldAct | null;
   eat: number;
   bolt: number;
@@ -1123,6 +1124,7 @@ function springOn(
     bd = Infinity;
   for (const o of s.beasts) {
     const ok = s.kinds[o.kind]!;
+    if (s.hand?.focus !== undefined && o.id !== s.hand.focus) continue;
     if (o === b || dead.has(o.id) || o.doing === "coming" || !prey(k, ok)) continue;
     const d = Math.hypot(o.x - b.x, o.z - b.z) - (k.length + ok.length) * 0.5;
     if (d < 4 && d < bd) {

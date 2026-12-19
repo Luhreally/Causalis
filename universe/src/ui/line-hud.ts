@@ -99,6 +99,7 @@ export class LineHud {
   /** The fingers on the scene now (a phone's), and the pinch begun when a second came down: their spread then, the eye's. */
   private readonly fingers = new Map<number, { x: number; y: number }>();
   private pinchFrom: { d: number; z: number } | null = null;
+  onSceneTap: (x: number, y: number) => void = () => {};
   onWake: () => void = () => {};
   onHelp: () => void = () => {};
   onName: () => void = () => {};
@@ -203,10 +204,12 @@ export class LineHud {
     this.stripHelp.onclick = () => this.onStripHelp();
     this.clock.onclick = () => this.onGoals();
     // The stick: where the thumb comes down in its zone, a knob pushed as far as it is dragged.
+    let tap = false;
     this.zone.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       if (this.held || this.fingers.size > 1 || e.button !== 0) return;
       if (e.isTrusted) this.zone.setPointerCapture(e.pointerId);
+      tap = true;
       this.held = { id: e.pointerId, x0: e.clientX, y0: e.clientY };
       this.base.hidden = false;
       this.base.style.transform = `translate(${e.clientX - STICK_R}px, ${e.clientY - STICK_R}px)`;
@@ -219,13 +222,21 @@ export class LineHud {
         dy = e.clientY - this.held.y0,
         l = Math.hypot(dx, dy),
         k = l > STICK_R ? STICK_R / l : 1;
+      if (l > 8) tap = false;
       this.push = { x: (dx * k) / STICK_R, y: (dy * k) / STICK_R };
       this.dash = l > STICK_R * RUN_PAST;
       this.knob.classList.toggle("run", this.dash);
       this.knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
     };
     const up = (e: PointerEvent) => {
-      if (this.held && e.pointerId === this.held.id) this.release();
+      if (this.held && e.pointerId === this.held.id) {
+        const hit =
+          tap &&
+          e.type === "pointerup" &&
+          Math.hypot(e.clientX - this.held.x0, e.clientY - this.held.y0) < 9;
+        this.release();
+        if (hit) this.onSceneTap(e.clientX, e.clientY);
+      }
     };
     this.zone.addEventListener("lostpointercapture", up);
     this.element.addEventListener("pointermove", move);

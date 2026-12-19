@@ -106,6 +106,53 @@ const myWords = (my: number) =>
  * A page of the line's story. `link` makes a link to another of the mode's pages; `go` a button that leaves the mode for
  * the god game's own page of a thing of the world.
  */
+/** A compact illustration of the settlement's scale. This is not a street map.
+ * Paint once when the page opens, using population, market status and unrest. */
+function skyline(w: LineStory, people: number, market: boolean, unrest = 0) {
+  const box = el("div", "line-skyline"),
+    canvas = el("canvas") as HTMLCanvasElement;
+  canvas.width = 800;
+  canvas.height = 184;
+  const c = canvas.getContext("2d")!;
+  c.scale(2, 2);
+  const sky = c.createLinearGradient(0, 0, 0, 92);
+  sky.addColorStop(0, unrest > 0.5 ? "#69304c" : "#243569");
+  sky.addColorStop(1, unrest > 0.5 ? "#fa764e" : "#ffa773");
+  c.fillStyle = sky;
+  c.fillRect(0, 0, 400, 92);
+  c.fillStyle = "#ffdd97";
+  c.beginPath();
+  c.arc(333, 31, 17, 0, 2 * Math.PI);
+  c.fill();
+  for (let j = 0; j < 3; j++) {
+    c.fillStyle = ["#815672", "#514568", "#312f51"][j]!;
+    for (let x = 0; x < 400; x += 2)
+      c.fillRect(x, 48 + 8 * j + 9 * Math.sin(x * 0.03 + j) + 4 * Math.sin(x * 0.088), 2, 60);
+  }
+  const n = Math.min(32, Math.max(4, Math.round(Math.log2(people + 1) * 1.65)));
+  for (let i = 0; i < n; i++) {
+    const x = 200 + (i % 2 ? 1 : -1) * i * 5.85,
+      y = 70 + ((i * 11) % 14),
+      h = 8 + ((i * 17 + 7) % (market ? 29 : 12));
+    c.fillStyle = i % 2 ? "#24263d" : "#161e35";
+    c.fillRect(x - 8, y - h, 16, h);
+    c.beginPath();
+    c.moveTo(x - 10, y - h);
+    c.lineTo(x, y - h - 7);
+    c.lineTo(x + 10, y - h);
+    c.fill();
+    c.fillStyle = "#ffca77";
+    for (let k = 5; k < h; k += 7) c.fillRect(x - 4, y - k, 3, 3);
+  }
+  c.fillStyle = "#121d34";
+  c.fillRect(0, 79, 400, 13);
+  box.append(
+    canvas,
+    el("span", "", "Year " + w.year + " · " + people.toLocaleString("en") + " people"),
+  );
+  return box;
+}
+
 export function storyPage(
   ref: string,
   s: StoryOf,
@@ -224,6 +271,7 @@ export function storyPage(
           : []),
         ...(w?.village
           ? [
+              skyline(w, w.village.people, false),
               fact("Founded", `${w.village.name}, in the year ${w.village.founded}`),
               fact("People", `${w.village.people.toLocaleString()}`),
               go(`🏘️ Go and see ${w.village.name}`, w.village.ref),
@@ -243,6 +291,7 @@ export function storyPage(
         "its town",
         w?.town
           ? [
+              skyline(w, w.town.people, true),
               fact("Its market town", w.town.name),
               fact("People", `${w.town.people.toLocaleString()}`),
               go(`🏙️ Go and see ${w.town.name}`, w.town.ref),
@@ -260,6 +309,7 @@ export function storyPage(
         "its realm",
         w?.realm
           ? [
+              skyline(w, w.people, !!w.town),
               fact("Held by", w.realm.name),
               fact("Since", `the year ${w.realm.founded}, ${w.realm.lands} lands now`),
               go(`👑 Go and see ${w.realm.name}`, w.realm.ref),
@@ -288,6 +338,7 @@ export function storyPage(
         ]);
       const t = c.tally,
         parts: HTMLElement[] = [
+          skyline(w, t.people, !!w.town, t.unrest),
           fact("Ruled by", `${c.ruler}, ${c.title}`),
           fact(
             "Its people",
@@ -295,11 +346,21 @@ export function storyPage(
           ),
           fact("Its place", `${t.rank} of the ${t.of} realms it meets`),
           fact("Its host", `${t.host.toLocaleString("en")} under arms`),
-          fact(
-            "Its ruler's standing",
-            `${Math.round(t.standing * 100)} in a hundred; its lands' unrest ${Math.round(t.unrest * 100)} in a hundred`,
-          ),
         ];
+      const gauges = el("div", "line-council-gauges");
+      for (const [label, value] of [
+        ["Standing", t.standing],
+        ["Unrest", t.unrest],
+      ] as const) {
+        const column = el("div", "", label + " · " + Math.round(100 * value) + "%");
+        const bar = el("progress") as HTMLProgressElement;
+        bar.max = 1;
+        bar.value = value;
+        bar.setAttribute("aria-label", label);
+        column.append(bar);
+        gauges.append(column);
+      }
+      parts.push(gauges);
       if (s.year.last.length) parts.push(fact("Last year", s.year.last.join("; ")));
       parts.push(
         para(
@@ -308,9 +369,26 @@ export function storyPage(
             : "One word a year: choose what your realm does, then let the year pass. Each costs what it says.",
         ),
       );
+      const jump = el("div", "line-council-jump");
+      parts.push(jump);
       c.choices.forEach((ch, i) => {
         // (Each a block of its own: what it is, what it would cost or why not, and its key.)
         const box = el("div", ch.can ? "line-council" : "line-council cannot");
+        const shortcut = el(
+          "button",
+          "",
+          ch.icon +
+            " " +
+            { build: "Build", law: "Law", court: "Diplomacy", fight: "War", peace: "Peace" }[
+              ch.kind
+            ],
+        );
+        shortcut.onclick = () => {
+          box.scrollIntoView({ block: "center" });
+          box.tabIndex = -1;
+          box.focus({ preventScroll: true });
+        };
+        jump.append(shortcut);
         // (The way its people's band went with its neighbours, a feast or a raid, marks the council's like word.)
         const feasts = (s.neighbours ?? []).filter((n) => n.met === "feast").length,
           raids = (s.neighbours ?? []).filter((n) => n.met === "raid").length,
@@ -330,7 +408,7 @@ export function storyPage(
             : []),
           el("div", "line-council-cost", ch.words),
           rule(
-            ch.can ? "Do it" : "It cannot be done now",
+            ch.can ? "Order · " + ch.label : "Unavailable",
             i,
             ch.can && (!s.year.said || (s.year.more ?? 0) > 0),
           ),
@@ -451,7 +529,23 @@ export function storyPage(
           ),
           send("Take the ask back", r.ref, null),
         );
-      for (const sh of st.ships)
+      for (const sh of st.ships) {
+        if (!sh.arrived) {
+          const trip = el(
+            "div",
+            "line-transit",
+            sh.people.toLocaleString("en") +
+              " aboard · " +
+              Math.max(0, sh.arrives - st.year) +
+              " years left",
+          );
+          const progress = el("progress") as HTMLProgressElement;
+          progress.max = Math.max(1, sh.arrives - sh.departed);
+          progress.value = Math.max(0, st.year - sh.departed);
+          progress.setAttribute("aria-label", "Voyage progress");
+          trip.append(progress);
+          parts.push(trip);
+        }
         parts.push(
           fact(
             sh.arrived ? "Come down" : `Under way, arriving in the year ${sh.arrives}`,
@@ -465,6 +559,7 @@ export function storyPage(
               ]
             : [go(sh.arrived ? "🏙️ Go and see the colony" : "🚀 Go and see the ship", sh.land)]),
         );
+      }
       if (st.stars.length) {
         parts.push(
           para(

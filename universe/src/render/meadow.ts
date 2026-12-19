@@ -29,7 +29,15 @@ import {
   type GroundSeason,
   type MeadowState,
 } from "../view/index.ts";
-import { InstancedBatch, beastMeshes, boxMesh, coneMesh, cylinderMesh, keptMesh } from "./batch.ts";
+import {
+  InstancedBatch,
+  ballMesh,
+  beastMeshes,
+  boxMesh,
+  coneMesh,
+  cylinderMesh,
+  keptMesh,
+} from "./batch.ts";
 import { flatMaterial, type Rgb, type Stage } from "./stage.ts";
 
 /** Units a metre of the meadow, as the village's. */
@@ -303,11 +311,16 @@ export class MeadowScene {
   readonly root = new pc.Entity("meadow");
   private readonly stage: Stage;
   private readonly box: pc.Mesh;
-  private readonly cone: pc.Mesh;
   private readonly cyl: pc.Mesh;
   private readonly ground: pc.Entity;
   private readonly pond: pc.Entity;
-  private readonly grass: InstancedBatch[];
+  private readonly turf: pc.Mesh;
+  private readonly tufts: InstancedBatch;
+  private readonly shadows: InstancedBatch;
+  private grassColors: readonly Rgb[] = LOOKS.quiet!.grass;
+  private readonly verts: Float32Array;
+  private readonly colors: Uint8Array;
+  private readonly divisions: number;
   private readonly trunks: InstancedBatch;
   private readonly crowns: InstancedBatch;
   private readonly fallen: InstancedBatch;
@@ -367,7 +380,6 @@ export class MeadowScene {
   constructor(stage: Stage) {
     this.stage = stage;
     this.box = keptMesh(boxMesh(stage));
-    this.cone = keptMesh(coneMesh(stage, 0.5, 1, 7));
     this.cyl = keptMesh(cylinderMesh(stage, 0.5, 1, 10));
     const { cols, rows, size } = MEADOW_CELLS;
     this.ground = new pc.Entity("ground");
@@ -378,11 +390,59 @@ export class MeadowScene {
     this.ground.setLocalScale(cols * size * M + 1.2, 0.1, rows * size * M + 1.2);
     this.ground.setLocalPosition(0, -0.05, 0);
     this.root.addChild(this.ground);
-    this.grass = LOOKS.quiet!.grass.map(
-      (c) => new InstancedBatch(stage, this.box, c, cols * rows, this.root),
+    // A shared grid interpolates grass density across cell boundaries. Only
+    // height and colour change on the slower vegetation clock.
+    const n = (this.divisions = stage.phone ? 2 : 3),
+      stride = cols * n + 1,
+      count = stride * (rows * n + 1);
+    this.verts = new Float32Array(3 * count);
+    this.colors = new Uint8Array(4 * count);
+    const normals = new Float32Array(3 * count),
+      indices: number[] = [];
+    for (let j = 0; j < count; j++) {
+      const x = j % stride,
+        z = Math.floor(j / stride);
+      this.verts[j * 3] = (x / n - cols / 2) * size * M;
+      this.verts[j * 3 + 2] = (z / n - rows / 2) * size * M;
+      normals[j * 3 + 1] = 1;
+      if (x < stride - 1 && z < rows * n)
+        indices.push(j, j + stride, j + 1, j + 1, j + stride, j + stride + 1);
+    }
+    this.turf = new pc.Mesh(stage.device);
+    this.turf.setPositions(this.verts);
+    this.turf.setNormals(normals);
+    this.turf.setColors32(this.colors);
+    this.turf.setIndices(indices);
+    this.turf.update();
+    const mat = flatMaterial([1, 1, 1]),
+      turf = new pc.Entity("pasture");
+    mat.diffuseVertexColor = true;
+    mat.update();
+    turf.addComponent("render", { meshInstances: [new pc.MeshInstance(this.turf, mat)] });
+    this.root.addChild(turf);
+    this.tufts = new InstancedBatch(
+      stage,
+      coneMesh(stage, 0.5, 1, 3),
+      LOOKS.quiet!.grass[2],
+      cols * rows * 3,
+      this.root,
+    );
+    this.shadows = new InstancedBatch(
+      stage,
+      this.cyl,
+      [0.07, 0.095, 0.065],
+      144,
+      this.root,
+      flatMaterial([0.07, 0.095, 0.065], 0.32),
     );
     this.trunks = new InstancedBatch(stage, this.cyl, LOOKS.quiet!.bark, 64, this.root);
-    this.crowns = new InstancedBatch(stage, this.cone, LOOKS.quiet!.leaf, 64, this.root);
+    this.crowns = new InstancedBatch(
+      stage,
+      ballMesh(stage, 0.5, 4),
+      LOOKS.quiet!.leaf,
+      192,
+      this.root,
+    );
     this.fallen = new InstancedBatch(stage, this.box, [0.5, 0.36, 0.3], 128, this.root);
     this.pond = new pc.Entity("pool");
     this.pond.addComponent("render", {
@@ -633,6 +693,18 @@ export class MeadowScene {
           for (let j = 0; j < FLOATS; j++) out[j] = a[o + j]!;
         });
       }
+    this.shadows.set(s.beasts.length, (i, out) => {
+      const b = s.beasts[i]!,
+        k = s.kinds[b.kind]!,
+        length = k.length * M;
+      out[0] = b.x * M;
+      out[2] = b.z * M;
+      out[1] = grassDrawn(s.grass[meadowCellAt(b.x, b.z)] ?? 0, this.grassCap) + 0.001;
+      out[3] = length * 0.51;
+      out[4] = 0.001;
+      out[5] = length * 0.91;
+      out[6] = b.heading;
+    });
     this.markAll(s, me);
     this.ring.enabled = !!lit;
     if (lit) {
@@ -685,7 +757,8 @@ export class MeadowScene {
       };
     paint(this.ground, dirt);
     paint(this.pond, water);
-    this.grass.forEach((b, i) => b.recolor(ground(life(look.grass[i]!))));
+    this.grassColors = look.grass.map((c) => ground(life(c)));
+    this.tufts.recolor(this.grassColors[2]!);
     this.trunks.recolor(look.bark);
     this.crowns.recolor(sea ? seasonLeaf(life(look.leaf), sea) : life(look.leaf));
     const p = s.pond;
@@ -703,31 +776,61 @@ export class MeadowScene {
     this.grassCap = this.grassFresh ? want : this.grassCap + (want - this.grassCap) * 0.35;
     if (this.drawn.size) this.grassFresh = false;
     CAPS.set(this.root, this.grassCap);
-    const { size } = MEADOW_CELLS,
-      cap = this.grassCap,
-      bands: number[][] = [[], [], [], []];
-    for (let i = 0; i < s.grass.length; i++) {
-      const g = s.grass[i]!;
-      if (s.pond) {
-        const m = cellMiddle(i);
-        if (Math.hypot(m.x - s.pond.x, m.z - s.pond.z) < s.pond.r - 1) continue;
-      }
-      bands[g < 0.2 ? 0 : g < 0.45 ? 1 : g < 0.7 ? 2 : 3]!.push(i);
+    const { cols, rows, size } = MEADOW_CELLS,
+      n = this.divisions,
+      stride = cols * n + 1;
+    for (let j = 0; j < this.colors.length / 4; j++) {
+      const x = Math.max(0, Math.min(cols - 1, (j % stride) / n - 0.5)),
+        z = Math.max(0, Math.min(rows - 1, Math.floor(j / stride) / n - 0.5)),
+        a = Math.floor(x),
+        b = Math.floor(z),
+        u = x - a,
+        v = z - b,
+        l = b * cols + a,
+        r = b * cols + Math.ceil(x),
+        d = (Math.ceil(z) - b) * cols,
+        g =
+          (1 - v) * (s.grass[l]! * (1 - u) + s.grass[r]! * u) +
+          v * (s.grass[l + d]! * (1 - u) + s.grass[r + d]! * u),
+        px = this.verts[3 * j]!,
+        pz = this.verts[3 * j + 2]!,
+        shore = s.pond
+          ? Math.max(
+              0,
+              Math.min(1, (Math.hypot(px / M - s.pond.x, pz / M - s.pond.z) - s.pond.r + 1) / 2),
+            )
+          : 1,
+        variation = 0.94 + 0.04 * Math.sin(px * 4 + pz * 2) + 0.06 * Math.sin(j * 17.23),
+        tint = Math.min(2.999, Math.max(0, g * shore * 3.3 + variation - 0.95)),
+        i = Math.floor(tint);
+      this.verts[3 * j + 1] = grassDrawn(g, this.grassCap) * shore;
+      for (let c = 0; c < 3; c++)
+        this.colors[4 * j + c] = Math.min(
+          255,
+          255 *
+            variation *
+            (this.grassColors[i]![c]! * (1 - tint + i) + this.grassColors[i + 1]![c]! * (tint - i)),
+        );
+      this.colors[4 * j + 3] = 255;
     }
-    bands.forEach((list, k) => {
-      this.grass[k]!.set(list.length, (j, out) => {
-        const i = list[j]!,
-          m = cellMiddle(i),
-          h = grassDrawn(s.grass[i]!, cap);
-        out[0] = m.x * M;
-        out[1] = h / 2;
-        out[2] = m.z * M;
-        // (Cell to cell, edge to edge: a seam between them showed the ground through as a dark grid, like a mesh's.)
-        out[3] = size * M;
-        out[4] = h;
-        out[5] = size * M;
-        out[6] = 0;
-      });
+    this.turf.setPositions(this.verts);
+    this.turf.setColors32(this.colors);
+    this.turf.update();
+    this.tufts.set(cols * rows * 3, (j, o) => {
+      const i = Math.floor(j / 3),
+        m = cellMiddle(i),
+        a = i * 2.399,
+        x = m.x + Math.cos(a) * size * 0.38,
+        z = m.z + Math.sin(a * 3) * size * 0.36,
+        h = grassDrawn(s.grass[i]!, this.grassCap),
+        wet = s.pond && Math.hypot(x - s.pond.x, z - s.pond.z) < s.pond.r + 0.5;
+      o[0] = x * M + ((j % 3) - 1) * 0.012;
+      o[1] = h;
+      o[2] = z * M;
+      o[3] = o[5] = wet ? 0 : h * 0.59;
+      o[4] = h * (1.25 + (j % 3) * 0.39);
+      o[6] = a;
+      o[7] = ((j % 3) - 1) * 0.43;
     });
     const shrubs = s.shrubs;
     this.trunks.set(shrubs.length, (i, out) => {
@@ -739,17 +842,20 @@ export class MeadowScene {
       out[4] = sh.r * M * 0.7;
       out[5] = sh.r * M * 0.18;
     });
-    this.crowns.set(shrubs.length, (i, out) => {
+    this.crowns.set(shrubs.length * 3, (j, out) => {
+      const i = Math.floor(j / 3),
+        side = (j % 3) - 1;
       const sh = shrubs[i]!,
         // (Browsed bare, its crown thin and small.)
         w = sh.r * M * (0.5 + 0.9 * sh.leaf),
         h = sh.r * M * (0.8 + 1.1 * sh.leaf);
       out[0] = sh.x * M;
-      out[1] = sh.r * M * 0.55 + h / 2;
+      out[0] += side * w * 0.34;
+      out[1] = sh.r * M * 0.55 + h * (side ? 0.36 : 0.57);
       out[2] = sh.z * M;
-      out[3] = w;
-      out[4] = h;
-      out[5] = w;
+      out[2] += side * w * 0.22 * Math.cos(i);
+      out[3] = out[5] = w * (side ? 0.71 : 1);
+      out[4] = h * (side ? 0.59 : 0.92);
       out[6] = i;
     });
   }
@@ -811,6 +917,7 @@ export class MeadowScene {
     for (const b of s.beasts) {
       const k = s.kinds[b.kind]!;
       p.set(b.x * M, k.length * M * 0.25 + drawnUp(s, b), b.z * M);
+      this.root.getWorldTransform().transformPoint(p, p);
       cam.worldToScreen(p, out);
       const d = (out.x - x) ** 2 + (out.y - y) ** 2;
       if (out.z > 0 && d < bd) {
@@ -827,7 +934,9 @@ export class MeadowScene {
     if (!b) return null;
     const k = s.kinds[b.kind]!,
       out = this.stage.camera.camera!.worldToScreen(
-        new pc.Vec3(b.x * M, k.length * M * 0.25 + drawnUp(s, b), b.z * M),
+        this.root
+          .getWorldTransform()
+          .transformPoint(new pc.Vec3(b.x * M, k.length * M * 0.25 + drawnUp(s, b), b.z * M)),
       );
     return out.z > 0 ? { x: out.x, y: out.y } : null;
   }

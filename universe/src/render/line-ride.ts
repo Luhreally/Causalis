@@ -62,6 +62,8 @@ export class RideScene {
   private hull: pc.Entity | null = null;
   private flame: pc.Entity | null = null;
   private readonly specks: InstancedBatch;
+  private readonly corona: pc.Entity;
+  private readonly belt: InstancedBatch;
   private readonly ahead: pc.Entity;
   private readonly behind: pc.Entity;
   private readonly made: { mesh: pc.Mesh; material: pc.Material }[] = [];
@@ -110,6 +112,14 @@ export class RideScene {
       this.root.addChild(e);
       return e;
     };
+    this.corona = ball([0.16, 0.078, 0.032]);
+    this.belt = new InstancedBatch(
+      stage,
+      boxMesh(stage),
+      [0.39, 0.44, 0.51],
+      stage.phone ? 36 : 72,
+      this.root,
+    );
     this.ahead = ball([1, 0.92, 0.7]);
     this.behind = ball([1, 0.85, 0.55]);
     this.root.enabled = false;
@@ -185,6 +195,23 @@ export class RideScene {
       s0 = near(Math.max(0, Math.min(1, 1 - k)) * 0.6);
     this.ahead.setLocalPosition(6, 4, STAR_AT);
     this.ahead.setLocalScale(s1, s1, s1);
+    this.corona.setLocalPosition(6, 4, STAR_AT);
+    const halo = s1 * (1.52 + 0.06 * Math.sin(this.t * 2));
+    this.corona.setLocalScale(halo, halo, halo);
+    // Peripheral debris as the destination comes into view. No navigational targets.
+    this.belt.set(k > 0.54 ? this.belt.capacity : 0, (i, o) => {
+      const a = unit(i, 7) * Math.PI * 2 + this.t * 0.025,
+        r = 11 + unit(i, 8) * 15,
+        size = (0.14 + 0.6 * unit(i, 9)) * Math.min(1, (k - 0.54) * 5);
+      o[0] = 6 + Math.cos(a) * r;
+      o[1] = 4 + Math.sin(a) * r * 0.28 + Math.cos(a) * r * 0.22;
+      o[2] = STAR_AT - 22 + Math.sin(a) * r * 0.82;
+      o[3] = size;
+      o[4] = size * 0.57;
+      o[5] = size * 0.83;
+      o[6] = a;
+      o[7] = i + this.t * 0.1;
+    });
     this.behind.setLocalPosition(-8, -3, -STAR_AT);
     this.behind.setLocalScale(s0, s0, s0);
     if (this.flame) {
@@ -225,6 +252,7 @@ export class RideScene {
   }
 
   destroy(): void {
+    this.belt.destroy();
     this.specks.destroy();
     this.root.destroy();
     for (const m of this.made) {

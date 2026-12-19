@@ -32,6 +32,11 @@ export class CellJuice {
   private readonly halo: InstancedBatch;
   private readonly dark: InstancedBatch;
   private readonly crumbs: InstancedBatch;
+  private readonly wake: InstancedBatch;
+  private readonly membrane: InstancedBatch;
+  private readonly trail = new Float32Array(18 * 3);
+  private trailSize = 0;
+  private lastTrail = -1;
   private readonly ring: InstancedBatch;
   private bursts: Burst[] = [];
   private look = { x: 1, y: 0 };
@@ -52,6 +57,8 @@ export class CellJuice {
           this.root,
           flatMaterial(color, opacity, 0.5, 0.3),
         );
+    this.wake = batch([0.53, 0.97, 1], 36, 0.46);
+    this.membrane = batch([0.43, 0.92, 1], 1, 0.21);
     this.whites = batch([0.97, 0.98, 1], 2);
     this.pupils = batch([0.05, 0.06, 0.12], 2);
     this.pale = batch([0.88, 0.95, 1], 64, 0.85);
@@ -113,6 +120,37 @@ export class CellJuice {
     this.t += dt;
     const ax = Math.cos(heading),
       ay = -Math.sin(heading);
+    // Store a short path in drop coordinates so the wake turns with the swimmer.
+    if (
+      Math.hypot(at.x - this.at.x, at.y - this.at.y) > d * 3 ||
+      Math.abs(d - this.at.d) > d * 0.45
+    )
+      this.trailSize = 0;
+    if (this.t - this.lastTrail > 0.032) {
+      this.lastTrail = this.t;
+      this.trail.copyWithin(3, 0, this.trail.length - 3);
+      this.trail[0] = at.x;
+      this.trail[1] = at.y;
+      this.trail[2] = heading;
+      this.trailSize =
+        going > 0.08 ? Math.min(18, this.trailSize + 1) : Math.max(0, this.trailSize - 2);
+    }
+    this.wake.set(this.trailSize * 2, (i, o) => {
+      const j = i >> 1,
+        h = this.trail[j * 3 + 2]!,
+        u = j / 18,
+        side = (i % 2 ? 1 : -1) * d * (0.28 + u * 0.42 + 0.06 * Math.sin(this.t * 12 - j));
+      o[0] = this.trail[j * 3]! - Math.cos(h) * d * 0.36 + Math.sin(h) * side;
+      o[1] = this.trail[j * 3 + 1]! + Math.sin(h) * d * 0.36 + Math.cos(h) * side;
+      o[2] = at.z - d * 0.1;
+      o[3] = o[4] = o[5] = d * (1 - u) * 0.093;
+    });
+    this.membrane.set(1, (_, o) => {
+      o[0] = at.x;
+      o[1] = at.y;
+      o[2] = at.z;
+      o[3] = o[4] = o[5] = d * (1.13 + 0.03 * Math.sin(this.t * 4) + 0.14 * this.chew);
+    });
     this.at = { ...at, d, ax, ay };
     this.chew = Math.max(0, this.chew - dt * 4);
     // Squash and stretch: long along its way as it goes, round again as it stops; a bulge at each bite.

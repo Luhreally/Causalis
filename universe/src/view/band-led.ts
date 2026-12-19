@@ -13,6 +13,7 @@ import {
   wildGame,
   bandHour,
   stepBand,
+  type GatheringParty,
   type BandPerson,
   type BandState,
 } from "./band.ts";
@@ -185,7 +186,51 @@ export class LedBand {
   fields: { x: number; z: number; r: number; sown: number; yields: number }[] = [];
   private readonly leaf: number[] = [];
 
+  party: GatheringParty | null = null;
   pendingMeals = 0;
+  fishing = false;
+  fishBlocked(b: BandState, m: MeadowState): string | null {
+    const pond = m.pond;
+    if (
+      !pond ||
+      !m.beasts.some((q) => {
+        const k = m.kinds[q.kind]!;
+        return k.feed === "swim" && !k.tame;
+      })
+    )
+      return "No wild fish here";
+    if (pond.food < 0.3) return "Let the pond recover";
+    if (Math.hypot(pond.x - b.camp.x, pond.z - b.camp.z) - pond.r > 36)
+      return "Camp within 36 m of shore to fish";
+    return this.tripBlocked(b, false) ?? (bandHour(b) + 7 > HOME ? "Start fishing by 11:00" : null);
+  }
+  fish(b: BandState, m: MeadowState): string | null {
+    const why = this.fishBlocked(b, m);
+    if (why) return why;
+    const p = m.pond!,
+      dx = b.camp.x - p.x,
+      dz = b.camp.z - p.z,
+      r = (p.r + 1.8) / Math.max(0.01, Math.hypot(dx, dz));
+    this.party = this.crew(b, p.x + r * dx, p.z + r * dz);
+    if (!this.party.ids.length) {
+      this.party = null;
+      return "Wait for a free gatherer";
+    }
+    p.food -= 0.3;
+    this.fishing = true;
+    this.longTrip = false;
+    this.tripDay = b.day;
+    this.tripHours = 7;
+    return null;
+  }
+  private crew(b: BandState, x: number, z: number): GatheringParty {
+    const ids = b.people
+      .filter((p) => p.kin === "grown" && !p.hunter && !p.carrying && !p.making)
+      .sort((a, c) => Math.hypot(a.x - x, a.z - z) - Math.hypot(c.x - x, c.z - z))
+      .slice(0, 2)
+      .map((p) => p.id);
+    return { ids, x, z, returning: false };
+  }
   trips = 0;
   tripDay = -1;
   tripHours = 0;
@@ -257,7 +302,33 @@ export class LedBand {
       }
     }
     const kills = b.kills;
-    stepBand(b, m);
+    if (this.tripHours > 0 && !this.party) {
+      const r = this.longTrip ? 19 : 8;
+      let score = -Infinity,
+        x = b.camp.x,
+        z = b.camp.z;
+      for (let i = 0; i < 16; i++) {
+        const a = (i * Math.PI) / 8,
+          px = b.camp.x + r * Math.cos(a),
+          pz = b.camp.z + r * Math.sin(a);
+        if (Math.abs(px) > MEADOW_W / 2 - 3 || Math.abs(pz) > MEADOW_H / 2 - 3) continue;
+        const pond = m.pond;
+        if (pond && Math.hypot(px - pond.x, pz - pond.z) < pond.r + 3) continue;
+        const value = m.shrubs.reduce(
+          (best, sh) => Math.max(best, sh.leaf / (1 + Math.hypot(sh.x - px, sh.z - pz))),
+          0,
+        );
+        if (value > score) {
+          x = px;
+          z = pz;
+          score = value;
+        }
+      }
+      this.party = this.crew(b, x, z);
+    }
+    if (this.party)
+      this.party.returning = this.tripHours <= (this.fishing ? 3 : this.longTrip ? 2 : 0.9);
+    stepBand(b, m, this.party);
     this.pendingMeals += b.kills - kills;
     if (this.grass) m.shrubs.forEach((s, i) => (s.leaf = this.leaf[i] ?? s.leaf));
     // (Armfuls of the grass's seed eaten by the fire: some of it dropped there.)
@@ -275,16 +346,20 @@ export class LedBand {
       this.tripHours = Math.max(0, this.tripHours - (MEADOW_STEP * 24) / BAND_DAY);
       if (this.tripHours < 1e-8) {
         this.tripHours = 0;
+        this.party = null;
         this.trips++;
         this.pendingMeals++;
-        const food = (this.longTrip ? 3.5 : 1.25) * (1 + BETTER_BY * (b.better?.gather ?? 0));
+        const food =
+          (this.fishing ? 2.75 : this.longTrip ? 3.5 : 1.25) *
+          (1 + BETTER_BY * (b.better?.gather ?? 0));
         b.food += food;
         b.news.push(
-          "Foragers returned with " +
+          (this.fishing ? "Fishers returned with " : "Foragers returned with ") +
             food.toFixed(1) +
             " days of food." +
             (this.trips === 2 ? " Shared stores unlocked for feasts." : ""),
         );
+        this.fishing = false;
       }
     }
     if (

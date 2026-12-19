@@ -641,7 +641,8 @@ export function bandQuarry(m: MeadowState, beast: Beast): boolean {
  * what the hour and the band's needs set them to; the hunters after their quarry; what was
  * brought home put by and eaten; the camp moved on when the land about it is bare.
  */
-export function stepBand(b: BandState, m: MeadowState): void {
+export type GatheringParty = { ids: number[]; x: number; z: number; returning: boolean };
+export function stepBand(b: BandState, m: MeadowState, party?: GatheringParty | null): void {
   const dt = MEADOW_STEP,
     r = b.rnd;
   b.t += dt;
@@ -753,6 +754,17 @@ export function stepBand(b: BandState, m: MeadowState): void {
       p.doing = "moving";
       const spot = seatOf(b, p, 3.2, b.going);
       if (!goTo(p, spot.x, spot.z, WALK * (p.kin === "old" ? 0.8 : 1), 1)) pace = p.speed;
+    } else if (party && party.ids.includes(p.id)) {
+      // The led expedition replaces ordinary work. Its yield is credited once
+      // by LedBand, never again as an individual armful.
+      const target = party.returning ? b.camp : party,
+        angle = p.seat;
+      if (goTo(p, target.x + Math.cos(angle) * 1.4, target.z + Math.sin(angle) * 1.4, WALK, 0.55)) {
+        p.doing = party.returning ? "resting" : "gathering";
+      } else {
+        p.doing = party.returning ? "carrying" : "walking";
+        pace = p.speed;
+      }
     } else if (p.id === kindler && !p.carrying) {
       // Making the fire at the fresh camp: the bow drill's string sawn back and forth, the stick
       // spun in the hands, or a stone struck on pyrite, until the tinder catches.
