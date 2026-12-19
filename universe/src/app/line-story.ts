@@ -366,7 +366,10 @@ export function storyPage(
       const r = st.realm,
         parts: HTMLElement[] = [];
       if (st.wants.length) {
-        parts.push(rule("Advance toward launch", "age", !!s.council),fact("Next decision", link("Open the council ›","story:year")));
+        parts.push(
+          rule("Advance toward launch", "age", !!s.council),
+          fact("Next decision", link("Open the council ›", "story:year")),
+        );
         parts.push(
           fact(
             st.ships.length ? "Its next ship" : "Not at the stars yet",

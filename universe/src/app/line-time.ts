@@ -70,6 +70,7 @@ export function yearPace(card: HTMLElement) {
   return async (stop: () => boolean) => {
     const start = performance.now();
     while (paused || performance.now() - start < delay) {
+      if (!card.isConnected) return false;
       if (stop()) return false;
       await new Promise((resolve) => setTimeout(resolve, 80));
     }

@@ -1,4 +1,3 @@
-import { LineClock, yearPace } from "../ui/line-time.ts";
 // Live a Line (asked 2026-11-27, the owner's defaults approved): the world's life lived by hand from its first cell, a
 // mode of its own fetched only when it is entered (app/main.ts lineOpen). Entered from the planet's bar (Begin as a cell) or
 // from a line of the tree of life (Live this line), it holds the world's clock where it stands, puts the god game's chrome
@@ -20,6 +19,7 @@ import type { LineLands, LineRises, LineStars, LineStory } from "../host/line-st
 import type { CampNear, ReignEnvoys, ReignWars, WorldStage } from "../bridge/index.ts";
 import { DepthLayer, type Beyond } from "../render/line-depth.ts";
 import { CellJuice } from "../render/line-juice.ts";
+import { LineClock, yearPace } from "./line-time.ts";
 import { LineSound } from "./line-sound.ts";
 import { councilOf, yearWent, yearWords, type Council } from "./line-realm.ts";
 import { starMap } from "./line-stars.ts";
@@ -2726,7 +2726,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     ruled.years += years;
     saga.realm = { ...saga.realm!, said: null, last: [] };
     // (An age ruled earns its realm a spark: what its people get better at.)
-    if (years>=5 || turned.length) earnSparks(1, "an age ruled");
+    if (years >= 5 || turned.length) earnSparks(1, "an age ruled");
     void d.checkpoint();
     await openStory("story:year");
     if (toOthers) {
@@ -5435,7 +5435,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   d.stage.onUpdate((dt) => {
     if (!on) return;
     const rate = clock.scale;
-    if (!rate && !hud.modal) { hud.takePressed(); return; }
+    if (!rate && !hud.modal) {
+      hud.takePressed();
+      return;
+    }
     frame(hud.modal ? dt : Math.min(dt, 0.1) * rate);
     farTop();
   });
