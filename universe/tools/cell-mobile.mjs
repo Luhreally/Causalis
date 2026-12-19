@@ -56,7 +56,7 @@ try {
       const moved = await state();
       assert.ok(moved.steered > prior.steered && moved.x !== prior.x);
       await p.evaluate(() => globalThis.causalis.lineMode.feed());
-      await tap(".line-act-0");
+      await tap(".line-act-0:not(.cannot)");
       await tap(".line-pick .line-help");
       await tap(".line-page-close");
       await tap(".line-daughter");

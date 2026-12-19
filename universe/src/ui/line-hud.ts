@@ -181,14 +181,10 @@ export class LineHud {
     for (let slot = 0; slot < 4; slot++) {
       const b = el("button", `line-act line-act-${slot}`);
       b.append(el("span", "line-act-icon"), el("span", "line-act-label"));
-      b.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        this.strike(slot);
-      });
-      b.addEventListener("click", (e) => {
-        if (e.detail === 0) this.strike(slot);
-      });
+      // Wait for the completed tap. Opening the picker on pointerdown lets
+      // Chromium send the same tap’s click to a daughter underneath.
+      b.addEventListener("pointerdown", (e) => e.stopPropagation());
+      b.addEventListener("click", () => this.strike(slot));
       this.acts.push(b);
       this.actsBox.append(b);
     }
