@@ -623,15 +623,17 @@ function craftAt(b: BandState, p: BandPerson, dt: number): number | null {
 }
 
 /** What a band's hunters may take: the age's beasts that eat grass and leaf, not too small to be worth it nor too great (nor their own flock). */
-export function bandQuarry(m: MeadowState, beast: Beast): boolean {
-  const k = m.kinds[beast.kind]!;
+export function wildGame(k: MeadowState["kinds"][number]): boolean {
   return (
     !k.tame &&
     (k.feed === "graze" || k.feed === "browse" || k.feed === "great" || k.feed === "peck") &&
     k.size >= 8 &&
-    k.size <= 1200 &&
-    beast.doing !== "coming"
+    k.size <= 1200
   );
+}
+
+export function bandQuarry(m: MeadowState, beast: Beast): boolean {
+  return beast.doing !== "coming" && wildGame(m.kinds[beast.kind]!);
 }
 
 /**

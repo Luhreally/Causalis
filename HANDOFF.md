@@ -1,5 +1,13 @@
 # Handoff
 
+## Live a Line · Lead a band
+
+Hunt prioritizes the current chase, then eligible wild game near the ring, then game within 64 m of camp. A drag releases the tracking camera. The led camp checks for a visitor on entry, arrival and the 07:30 hunting hour. The local fauna, species and meadow caps still apply. No new work runs on global year ticks.
+
+Food offers one timed expedition per day. The long trek spends supplies on departure. Trips and kills increment the existing hunt goal via simulation counters. Trips never add kills. Two trips unlock one-day feasts. Completing both a hunt and a trip before rising grants a single level of realm counsel within the existing cap. Trip timers and cooldowns survive saves. As before, reloading regenerates meadow animals and drops the active chase.
+
+Run node --test tests/view/band-led.test.ts tests/view/band.test.ts tests/view/line-goals.test.ts tests/view/meadow.test.ts in universe. After building, node tools/journey-mobile.mjs --hunt exercises touch controls and resuming an expedition. Add --public-preview for Pages.
+
 ## Campaign and game-wide history
 
 The globe date, realm and bloc years, and town Local history use the same period inspector. Counts use retained events, grouped by subject and year. They measure frequency. The headline uses the existing importance and rarity ranking. Town scope includes the surrounding land. Cause paths read one generation per request and stop at missing records or repeated nodes. Strongest follows up to six edges per tap. No history processing was added to simulation ticks.

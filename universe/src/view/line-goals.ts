@@ -621,8 +621,8 @@ export function bandGoals(grain: boolean): Goal[] {
       id: "hunt",
       icon: "🏹",
       need: 1,
-      words: "Bring home a kill (🏹 Hunt)",
-      why: "Meat carried home is what lets a band stay on a while in one place.",
+      words: "Hunt or finish a gathering trip (🧺 Food)",
+      why: "A steady food supply lets your band stay in one place.",
     },
     {
       id: "born",
@@ -699,8 +699,8 @@ export function riseGoals(): Goal[] {
       id: "hunt",
       icon: "🏹",
       need: 2,
-      words: "Bring home 2 kills (🏹 Hunt)",
-      why: "Those who lead the hunt and share out its meat are those the others follow.",
+      words: "Complete 2 hunts or gathering trips (🧺 Food)",
+      why: "Feed your growing village to earn its trust.",
     },
     {
       id: "grew",

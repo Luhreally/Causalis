@@ -17,7 +17,13 @@ import {
   type BandState,
   type MeadowState,
 } from "../../src/view/index.ts";
-import { LedBand, orderHunt, orderWalk } from "../../src/view/band-led.ts";
+import {
+  freshTracks,
+  nearestGame,
+  LedBand,
+  orderHunt,
+  orderWalk,
+} from "../../src/view/band-led.ts";
 
 const body = (size: number, moves = "walk") => ({
   symmetry: "bilateral" as const,
@@ -296,4 +302,52 @@ test("a village begun at by the god's hand has its grain, its homes and its harv
   assert.deepEqual(l.homesDone(), { done: 3, of: 3 });
   assert.equal(l.raising, -1);
   assert.equal(l.raise(b, m), null, "a fourth home begun, its village growing");
+});
+
+test("fresh tracks respect herd limits, camp reach, tame stock and repeat orders", () => {
+  const m = newMeadow(PLAN, 2, PLAN.seed),
+    b = newBand(m, 14, "the Ana", PLAN.seed, 8);
+  m.beasts = [];
+  assert.equal(freshTracks(b, m), true);
+  const q = nearestGame(b, m)!;
+  assert.ok(q);
+  assert.equal(freshTracks(b, m), false);
+  q.x = b.camp.x + 65;
+  assert.equal(nearestGame(b, m, q, 16), null);
+  q.x = b.camp.x;
+  assert.equal(orderHunt(b, m, q.id), null);
+  b.chase = 8;
+  assert.equal(orderHunt(b, m, q.id), null);
+  assert.equal(b.chase, 8);
+  assert.equal(b.tries, 1);
+  b.quarry = -1;
+  for (const k of m.kinds) k.tame = true;
+  assert.equal(nearestGame(b, m), null);
+  assert.equal(freshTracks(b, m), false);
+});
+test("a land without game supports daily trips, with time and supply costs and no fake kills", () => {
+  const m = newMeadow(PLAN, 2, PLAN.seed),
+    b = newBand(m, 14, "the Ana", PLAN.seed, 8),
+    l = lead(b, true);
+  for (const k of m.kinds) k.tame = true;
+  b.food = 0.5;
+  assert.match(l.forage(b, true)!, /Pack/);
+  assert.equal(l.forage(b, false), null);
+  live(b, m, 1 / 24);
+  assert.equal(l.pendingMeals, 0);
+  live(b, m, 1.1 / 24);
+  assert.equal(l.pendingMeals, 1);
+  assert.equal(l.trips, 1);
+  assert.equal(b.kills, 0);
+  assert.match(l.forage(b, false)!, /per day/);
+  b.day++;
+  b.clock = (BAND_DAY * 14) / 24;
+  assert.match(l.forage(b, true)!, /earlier/);
+  b.clock = BAND_DAY / 3;
+  const before = b.food;
+  assert.equal(l.forage(b, true), null);
+  assert.equal(b.food, before - 1);
+  live(b, m, 5.1 / 24);
+  assert.equal(l.trips, 2);
+  assert.ok(b.food > before + 2);
 });

@@ -29,6 +29,40 @@ try {
       await p.waitForURL(/load=/);
       await menu("begin-cell");
       await tap(".line-welcome-at");
+      if (process.argv.includes("--hunt")) {
+        await tap('[data-start="band"]');
+        await p.getByText(/Lead them/).tap();
+        await p.evaluate(() => globalThis.causalis.lineMode.bandMorning());
+        await tap(".line-food");
+        const forage = p.getByText(/🧺 Forage/);
+        await forage.tap();
+        await p.locator('.line-food[data-trip-save="saved"]').waitFor();
+        console.log(engine.name(),"expedition saved");
+        await p.waitForFunction(
+          async () =>
+            (await globalThis.causalis.client.query({ type: "saga.list" }))[0]?.data.atBand?.band
+              .led.tripHours > 0,
+        );
+        await p.reload();
+        await p.waitForFunction(() => globalThis.causalis?.drawn?.() > 0);
+        await menu("begin-cell");
+        await p.getByText("Go on with it", { exact: true }).tap();
+        await p.waitForFunction(() => globalThis.causalis.lineMode.band()?.tripHours > 0);
+        console.log(engine.name(),"trip restored");
+        await p.waitForFunction(() => globalThis.causalis.lineMode.band().trips === 1);
+        await tap(".line-food");
+        assert.ok(await forage.isDisabled());
+        const button = p
+          .locator(".line-card button")
+          .filter({ hasText: /🏹 Hunt|🎯 Follow chase/ });
+        console.log(engine.name(), await p.locator(".line-card").innerText());
+        if (await button.isEnabled()) {
+          await button.tap();
+          await p.waitForFunction(() => globalThis.causalis.lineMode.band().following >= 0);
+        } else await p.getByText("Back", { exact: true }).tap();
+        assert.deepEqual(errors, []);
+        continue;
+      }
       if (process.argv.includes("--descendants")) {
         await tap('[data-start="now"]');
         await p

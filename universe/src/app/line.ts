@@ -1336,7 +1336,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           `The ${info.people}: a band of ${info.size}`,
           [
             `You lead a band of your world's people, camped in ${where}. They live their own day: out gathering and hunting, home by dusk, asleep by night.`,
-            "Look about with the stick: the ring is where you look. Send the hunters after a beast there, or walk the band on to that ground. Fed well, the band has children.",
+            "Hunt tracks wild game automatically. Drag to look away. Open 🧺 Food to send foragers or follow a chase. Fed well, the band has children.",
             ...(lineWay() === "together"
               ? [
                   `✨ What your line carried: its bodies kept together (${saga?.way?.pack ?? 0} at most with one, ${saga?.way?.friends ?? 0} of other kinds), and its people keep together too: a feast for the bands about costs them a day of food, not two.`,
@@ -1435,6 +1435,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     metAtVillage = at.metAtVillage;
     // (Its band's goals as they stood: a body line entered again had drawn its own over them.)
     if (at.goal) saga.goal = JSON.parse(JSON.stringify(at.goal)) as GoalState;
+    if (saga.goal?.stage === "band") {
+      const replacement = (saga.goal.step === 2 ? riseGoals() : bandGoals(false)).find(
+        (x) => x.id === "hunt",
+      )!;
+      saga.goal.goals = saga.goal.goals.map((x) => (x.id === "hunt" ? replacement : x));
+    }
     bandSeen = band.band!.people.length;
     neighbourDay = -1;
     await askNeighbours();
@@ -1649,7 +1655,94 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           : {}),
       };
   };
+  const foodButton = el("button", "line-food", "🧺 Food");
+  foodButton.hidden = true;
+  hud.foot.append(foodButton);
+  const foodCard = () => {
+    if (!leading || !band?.band || !band.led || !band.meadow) return;
+    const camp = band,
+      b = band.band,
+      l = band.led,
+      target = band.target(),
+      hour = band.hour();
+    const finish = (words: string, good: boolean) => {
+      layer(null);
+      hud.say(words, good);
+      if (good) {
+        guide.did("hunt");
+        noises.play("pop");
+      }
+    };
+    const hunt = key(b.quarry >= 0 ? "🎯 Follow chase" : "🏹 Hunt", () => {
+      const r = camp.hunt();
+      finish(r.words, r.good);
+    });
+    hunt.disabled =
+      !target ||
+      !!b.kill ||
+      !!b.going ||
+      hour < 7.5 ||
+      hour >= 18 ||
+      !b.people.some((p) => p.hunter);
+    const trip = (long: boolean) => {
+      const button = key(long ? "🥾 Long trek" : "🧺 Forage", () => {
+        const why = l.forage(b, long);
+        if (!why) {
+          foodButton.dataset.tripSave = "saving";
+          void d.checkpoint().then(ok => { foodButton.dataset.tripSave = ok ? "saved" : "failed"; });
+        }
+        finish(
+          why ?? (long ? "Foragers set out for five hours" : "Foragers set out for two hours"),
+          !why,
+        );
+      });
+      button.disabled = !!l.tripBlocked(b, long);
+      return button;
+    };
+    const place = target
+      ? band.meadow.kinds[target.kind]!.name +
+        " · " +
+        Math.round(Math.hypot(target.x - b.camp.x, target.z - b.camp.z)) +
+        " m from camp"
+      : "No wild game within 64 m. Check again at dawn or send foragers.";
+    layer(
+      card(
+        "Feed the band",
+        [
+          "Day " +
+            (b.day + 1) +
+            " · " +
+            Math.floor(hour) +
+            ":" +
+            String(Math.floor((hour % 1) * 60)).padStart(2, "0") +
+            " · " +
+            b.food.toFixed(1) +
+            " days of food in store",
+          b.kill ? "Hunters are cutting up their catch." : place,
+          l.tripHours > 0
+            ? "Foragers return in " + l.tripHours.toFixed(1) + " hours."
+            : (l.tripBlocked(b, false) ??
+              "Forage for 2 hours for 1.25 days of food, or spend 1 day of food on a 5-hour trek for 3.5 days. Gatherer training raises both yields."),
+          "One expedition a day. Return by 18:00. Hunts and trips both advance your goals.",
+          lineWay() === "together"
+            ? "Social lineage · Feasts cost one day of food."
+            : l.trips >= 2
+              ? "Shared stores · Feasts cost one day of food."
+              : "Shared stores · " + l.trips + "/2 trips. Unlock one-day feasts.",
+          "Founding council · " +
+            (l.trips ? "✓" : "○") +
+            " Gather and " +
+            (b.kills ? "✓" : "○") +
+            " hunt to earn an extra council order each year when your village rises.",
+        ],
+        [hunt, trip(false), trip(true), key("Back", () => layer(null), true)],
+        "help:band",
+      ),
+    );
+  };
+  foodButton.onclick = foodCard;
   const leaveBand = () => {
+    foodButton.hidden = true;
     band?.leave();
     leading = false;
     bandLand = null;
@@ -1663,7 +1756,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         const r = band.act(press),
           g = saga?.goal?.stage === "band" ? saga.goal : null,
           left = g ? g.goals.filter((x) => x.id !== "sprout" && !met(x, g.tally)) : [];
-        if (r === "settle") void settle();
+        if (r === "food") foodCard();
+        else if (r === "settle") void settle();
         else if (r === "rise" && left.length)
           hud.say(`Before its leaders rule: ${andWords(left.map((x) => bare(x.words)))}`, false);
         else if (r === "rise") void rise();
@@ -1680,11 +1774,14 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       band.stick = hud.stick();
       if (band.stick.x || band.stick.y) moved = true;
     } else hud.takePressed();
-    band.frame(dt, paused);
+    band.frame(dt, paused || hud.modal);
+    const provisions = band.led?.pendingMeals ?? 0;
+    if (band.led) band.led.pendingMeals = 0;
+    if (provisions && saga?.goal?.stage === "band") count(saga.goal.tally, "hunt", provisions);
     if (!paused) neighboursDay();
     if (!paused) earnBand();
     // (Kept as it goes, as a cell's line is: a page closed mid-day comes back to that day.)
-    if (!paused && !running && performance.now() - keptAt > KEEP_EVERY) {
+    if (!paused && !running && (provisions || performance.now() - keptAt > KEEP_EVERY)) {
       keepBand();
       void keepSaga();
     }
@@ -1693,8 +1790,6 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (news.length) {
       const last = news.at(-1)!;
       hud.say(last, !/died/.test(last));
-      if (saga?.goal?.stage === "band")
-        count(saga.goal.tally, "hunt", news.filter((x) => /ran down/.test(x)).length);
       if (/child is born/.test(last)) {
         hud.pop();
         noises.play("grow");
@@ -1728,7 +1823,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         sprouted: !!l.sprouted,
         taught,
       };
-    // (Its goals: a kill brought home is counted as it is told; a child, the seed and its coming up are read off the band.)
+    // Hunts and trips are counted on completion. Read the remaining goals from camp.
     const g = saga?.goal?.stage === "band" ? saga.goal : null;
     if (g && g.step === 0) {
       if (neighboursAsked && !neighbours.length) g.tally.met = 1;
@@ -1736,7 +1831,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       g.tally.seed = l.seed.length ? 1 : 0;
       g.tally.sprout = l.sprouted ? 1 : 0;
     } else if (g && g.step === 2) {
-      // (Rising: kills counted as told; children born since its village; its hall.)
+      // Children born since the village was founded and the progress of its hall.
       g.tally.grew = l.born - bornAtVillage;
       g.tally.hall = l.hallBuilt() >= 1 ? 1 : 0;
       const grown = l.grown();
@@ -1787,6 +1882,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     hud.toward(null);
     hud.cell(st.words, st.full);
     // (Sow only once its goals are met: before, it says what is left.)
+    foodButton.hidden = false;
+    const label = l.tripHours > 0 ? "🧺 " + Math.ceil(l.tripHours) + "h" : "🧺 Food";
+    if (foodButton.textContent !== label) foodButton.textContent = label;
     const offers = band.offers(),
       left = g ? g.goals.filter((x) => !met(x, g.tally)) : [];
     if (offers[3] && left.length && (offers[3].label === "Sow" || offers[3].label === "Rise"))
@@ -2029,6 +2127,17 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       saga.led = { land: { ...bandLand }, settled, risen, ref: realm.ref };
       saga.atBand = null;
     }
+    const foundingCouncil = !!(
+      saga &&
+      band.led?.trips &&
+      band.band?.kills &&
+      !saga.earned?.foundingCouncil &&
+      (saga.better?.counsel ?? 0) < 3
+    );
+    if (saga && foundingCouncil) {
+      (saga.earned ??= {}).foundingCouncil = 1;
+      (saga.better ??= {}).counsel = (saga.better.counsel ?? 0) + 1;
+    }
     earnSparks(2, "its realm risen");
     void d.checkpoint();
     layer(
@@ -2042,6 +2151,14 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           ["Its lands", `${realm.lands}`],
           ["Its seat", w?.town?.name ?? w?.village?.name ?? band.info.land],
           ["✨ You became", `${realm.name}, ruled by ${realm.ruler}`],
+          ...(foundingCouncil
+            ? [
+                [
+                  "Founding council",
+                  "Hunters and foragers both have a voice. Give one extra order each year.",
+                ] as [string, string],
+              ]
+            : []),
           ...carried("realm"),
         ],
         [
@@ -3782,7 +3899,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         help: "help:goals",
         parts: [
           para(
-            "A band settles when it has what settling takes: meat carried home, children born, and the seed it dropped come up where it camped. Meet each, and 🌱 Sow teaches your land to sow.",
+            "A band settles when it has what settling takes: a hunt or gathering trip, children born, and the seed it dropped come up where it camped. Meet each, and 🌱 Sow teaches your land to sow.",
           ),
           ...g.goals.map((x) => goalFact(x, g.tally)),
           fact("Neighbours", L("🤝 The bands about yours ›", "band:neighbours")),
@@ -4923,7 +5040,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
   /** Whether its bodies kept a home (came home to rest twice or more): its band keeps watch at its camp. */
   const lineHome = () => (saga?.way?.home ?? 0) >= 2;
-  const feastCost = () => (lineWay() === "together" ? 1 : 2),
+  const feastCost = () => (lineWay() === "together" || (band?.led?.trips ?? 0) >= 2 ? 1 : 2),
     feastNeed = () => feastCost() + 1;
   const askNeighbours = async () => {
     neighbours = [];
@@ -5966,6 +6083,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               hour: band!.hour(),
               camp: { ...b.camp },
               going: !!b.going,
+              trips: l.trips,
+              tripHours: l.tripHours,
+              following: band!.following,
               born: l.born,
               lost: l.lost,
               grass: l.grass,
@@ -6080,7 +6200,7 @@ const HINTS: Readonly<Record<string, string>> = {
   kill: "Stalk close to prey, and press 🐾 Spring.",
   call: "Press 📣 Call when your own are near.",
   young: "Well fed and grown, press 💞 Court.",
-  hunt: "Put the ring on a beast the hunters could take, and press 🏹 Hunt.",
+  hunt: "Tap 🏹 Hunt to track game, or 🧺 Food to send foragers.",
   born: "A band fed well three days running has a child: keep the store full.",
   seed: "Press 🌾 Seed: the gatherers dig the grass's seed.",
   sprout: "Walk on with 🚶, and come back to an old camp after some days.",
@@ -6252,8 +6372,8 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     "Leading a band",
     [
       "A band of your world's people lives its own day, as every band seen near does: out gathering and hunting by day, home by dusk, asleep by night, its crafts by the fire. You lead it: the stick moves where you look (the ring on the ground).",
-      "🏹 Hunt sends the hunters after the beast nearest where you look, if they could take it. 🚶 Walk on packs up the camp and walks the band to the ground you look at. 🌾 Seed sends the gatherers to the grass for its seed instead of the woods.",
-      "A band fed well three days running has a child; one starved three days running loses its weakest. Seed eaten by a fire is dropped there: where a wild grain grows, a camp come back to after some days has it growing thick. That is how sowing came to people. Once your band has seen it, and has brought home a kill and had a child (the bar at the top), 🌱 Sow teaches your land to sow.",
+      "🏹 Hunt picks wild game near the ring or searches within 64 m of camp. Drag to stop following. 🧺 Food offers daily gathering trips even on lands with no game. Two trips unlock cheaper feasts. 🚶 Walk on packs up the camp and walks the band to the ground you look at. 🌾 Seed sends the gatherers to the grass for its seed instead of the woods.",
+      "A band fed well three days running has a child; one starved three days running loses its weakest. Seed eaten by a fire is dropped there: where a wild grain grows, a camp come back to after some days has it growing thick. That is how sowing came to people. Once your band has seen it, and has hunted or completed a gathering trip and had a child (the bar at the top), 🌱 Sow teaches your land to sow.",
       "⏩ Rest: when its store is full (six days of food) and no beast is where you look, the band can rest the day through: the day and the night pass quickly, on to the morning. A child comes of full nights.",
       "Then settle your band: walk it to its grain and camp there, 🏠 Raise three homes by it (each a day's work by daylight), and 🌾 Reap its grain once it ripens, three days after it is sown. 🏘️ Settle then lets the years go on to meet your band, a year at a time, until its land's first village is founded: where and when is the world's own rule, and its people name it in their own tongue.",
     ],
@@ -6305,7 +6425,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     "How a line goes on",
     [
       "Each stage of your line is a few steps, each step a few goals: the bar at the top shows the step being earned, its goals ticked as you meet them, and how much of the stage is done. Press it for this list again.",
-      "Goals are what a line of your world would have done to come so far: eat, explore new water or land, grow, grow a part, escape a hunter, take in smaller cells, mate, keep a pack of your own, have young; as a band, a kill brought home, a child born, the seed come up; as a realm, its council's word given and its years ruled.",
+      "Goals are what a line of your world would have done to come so far: eat, explore new water or land, grow, grow a part, escape a hunter, take in smaller cells, mate, keep a pack of your own, have young; as a band, a hunt or gathering trip, a child born, the seed come up; as a realm, its council's word given and its years ruled.",
       "Meet them all and the step comes at once. Your world's deep past is made, not lived through: its clock goes on to the step's own date the moment it is earned, and never by time on the screen or by how many generations pass. A step your world's chemistry forbids is never one of yours.",
       "Each generation is its own: a dare (🎲, last on the bar) that feeds you when met, and something that befalls it: a bloom, a lean spell, clouds, a hunter come near, a swarm of small cells; as a body, a good season or a lean one, a hunter about. The draws are your world's and your choices': the same choices play the same.",
     ],

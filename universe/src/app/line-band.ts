@@ -16,7 +16,8 @@ import {
   MORE_HOMES,
   orderHunt,
   orderWalk,
-  takeable,
+  nearestGame,
+  freshTracks,
 } from "../view/band-led.ts";
 import {
   MEADOW_STEP,
@@ -82,6 +83,10 @@ const BAND_KEPT = [
   "t",
 ] as const;
 const LED_KEPT = [
+  "trips",
+  "tripDay",
+  "tripHours",
+  "longTrip",
   "full",
   "lean",
   "born",
@@ -120,6 +125,7 @@ export class LineBand {
   info: CampNear | null = null;
   private bodies: CampNear["plan"]["lineages"][number]["body"][] = [];
   /** Where the hand looks (m). */
+  following = -1;
   readonly look = { x: 0, z: 0 };
   stick = { x: 0, y: 0 };
   private owed = 0;
@@ -161,6 +167,8 @@ export class LineBand {
     this.meadow = meadow;
     this.band = band;
     this.led = new LedBand(band, grain);
+    this.following = -1;
+    freshTracks(band, meadow);
     this.bodies = info.plan.lineages.map((l) => l.body);
     this.look.x = band.camp.x;
     this.look.z = band.camp.z;
@@ -199,6 +207,15 @@ export class LineBand {
       this.news.push(...b.news);
       b.news.length = 0;
       // (The stick's frame: ahead is up the screen, away from the eye.)
+      if (this.stick.x || this.stick.y || this.following !== b.quarry) this.following = -1;
+      if (this.following >= 0) {
+        const target = m.beasts.find((q) => q.id === this.following);
+        if (target) {
+          const ease = 1 - Math.exp(-10 * dt);
+          this.look.x += (target.x - this.look.x) * ease;
+          this.look.z += (target.z - this.look.z) * ease;
+        }
+      }
       this.look.x += this.stick.x * LOOK_SPEED * Math.min(0.1, dt);
       this.look.z -= this.stick.y * LOOK_SPEED * Math.min(0.1, dt);
       const dx = this.look.x - b.camp.x,
@@ -325,17 +342,36 @@ export class LineBand {
   /** The beast nearest the spot looked at that the hunters could take (its id), or null. */
   quarry(): number | null {
     const m = this.meadow;
-    if (!m) return null;
-    let best: number | null = null,
-      bd = HUNT_NEAR;
-    for (const q of m.beasts) {
-      const d = Math.hypot(q.x - this.look.x, q.z - this.look.z);
-      if (d < bd && takeable(m, q)) {
-        bd = d;
-        best = q.id;
-      }
-    }
-    return best;
+    return m && this.band ? (nearestGame(this.band, m, this.look, HUNT_NEAR)?.id ?? null) : null;
+  }
+
+  target() {
+    const b = this.band!,
+      m = this.meadow!;
+    return (
+      m.beasts.find((q) => q.id === b.quarry) ??
+      nearestGame(b, m, this.look, HUNT_NEAR) ??
+      nearestGame(b, m)
+    );
+  }
+
+  hunt() {
+    const b = this.band!,
+      m = this.meadow!,
+      target = this.target();
+    if (!target)
+      return { words: "No wild game in reach. Open Food to send foragers.", good: false };
+    const following = target.id === b.quarry;
+    const why = following ? null : orderHunt(b, m, target.id);
+    if (why) return { words: why, good: false };
+    this.following = target.id;
+    return {
+      words:
+        (following ? "Following the " : "The hunters go after the ") +
+        m.kinds[target.kind]!.name +
+        " · drag to look away",
+      good: true,
+    };
   }
 
   /** What the hand may do now, each with why it cannot where it cannot (four: the HUD's). */
@@ -345,11 +381,11 @@ export class LineBand {
       l = this.led;
     if (!b || !m || !l) return [];
     const q = this.quarry(),
-      beast = q === null ? null : m.beasts.find((x) => x.id === q),
+      beast = this.target(),
       name = beast ? m.kinds[beast.kind]!.name : null,
       hour = bandHour(b),
       day = isDay(hour);
-    const rest = day && q === null && this.restful(),
+    const rest = day && q === null && b.quarry < 0 && this.restful(),
       raising = l.raising >= 0 && b.food < FULL;
     const hunt: HudOffer = rest
       ? {
@@ -370,19 +406,16 @@ export class LineBand {
             words: this.sleeping ? "The night passing" : "Let the night pass, on to the morning",
           }
         : {
-            icon: "🏹",
-            label: "Hunt",
-            can: q !== null && day && !b.going && !b.kill,
-            words:
-              q === null
-                ? "Look at a beast the hunters could take (the ring on it), then send them"
-                : !day
-                  ? "The hunters go out by day"
-                  : b.going
-                    ? "The band is walking on"
-                    : b.kill
-                      ? "A kill is being cut up"
-                      : `Send the hunters after the ${name}`,
+            icon: beast ? "🏹" : "🧺",
+            label: b.kill ? "Carve" : b.quarry >= 0 ? "Follow" : beast ? "Hunt" : "Food",
+            can: !b.going && !b.kill,
+            words: b.going
+              ? "The band is walking on"
+              : b.kill
+                ? "A kill is being cut up"
+                : beast
+                  ? (b.quarry >= 0 ? "Follow the " : "Hunt the ") + name
+                  : "No game in reach. Plan a gathering trip.",
           };
     // (Settling, its land taught to sow: camped by its grain, it raises its homes and reaps its first harvest, then
     // settles there; walked to its grain first, wherever it is.)
@@ -518,7 +551,7 @@ export class LineBand {
   }
 
   /** The hand's act (its place among the four): what came of it, in words; null if it is the sowing, for the page. */
-  act(i: number): { words: string; good: boolean } | "sow" | "settle" | "rise" | "build" {
+  act(i: number): { words: string; good: boolean } | "sow" | "settle" | "rise" | "build" | "food" {
     const b = this.band!,
       m = this.meadow!,
       l = this.led!;
@@ -547,7 +580,7 @@ export class LineBand {
       this.sleeping = true;
       return { words: "The band sleeps; the night passes", good: true };
     }
-    if (i === 0 && this.quarry() === null && this.restful()) {
+    if (i === 0 && b.quarry < 0 && this.quarry() === null && this.restful()) {
       this.sleeping = this.restDay = true;
       return {
         words:
@@ -557,17 +590,7 @@ export class LineBand {
         good: true,
       };
     }
-    if (i === 0) {
-      const q = this.quarry();
-      if (q === null) return { words: "No beast they could take where you look", good: false };
-      const why = orderHunt(b, m, q);
-      return why
-        ? { words: `${why[0]!.toUpperCase()}${why.slice(1)}`, good: false }
-        : {
-            words: `The hunters go after the ${m.kinds[m.beasts.find((x) => x.id === q)!.kind]!.name}`,
-            good: true,
-          };
-    }
+    if (i === 0) return this.target() ? this.hunt() : "food";
     if (i === 1) {
       const why = orderWalk(b, l, this.look.x, this.look.z);
       return why

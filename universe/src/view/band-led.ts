@@ -6,8 +6,24 @@
 // to people, seen. The hand sends the hunters after a beast, walks the band on at first light to ground it chose, and sends
 // the gatherers to the grass. Pure and keyed (the band's own draws); fetched only with Live a Line (tools/lint-rules.ts
 // LAZY_ONLY).
-import { BETTER_BY, bandHour, stepBand, type BandPerson, type BandState } from "./band.ts";
-import { MEADOW_H, MEADOW_STEP, MEADOW_W, type Beast, type MeadowState } from "./meadow.ts";
+import {
+  BAND_DAY,
+  BETTER_BY,
+  bandQuarry,
+  wildGame,
+  bandHour,
+  stepBand,
+  type BandPerson,
+  type BandState,
+} from "./band.ts";
+import {
+  MEADOW_H,
+  MEADOW_STEP,
+  MEADOW_W,
+  meadowVisitor,
+  type Beast,
+  type MeadowState,
+} from "./meadow.ts";
 
 /** Seed dropped at a camp comes up so many days after, if so many armfuls were eaten there; found within so far (m). */
 const SPROUT_DAYS = 4,
@@ -62,19 +78,51 @@ function ringOf(i: number, n: number): { row: number; a: number } {
   }
 }
 
-/**
- * Whether the hunters could take a beast: view/band.ts bandQuarry's rule, read here so that nothing more of the god game's
- * first chunks is asked for by this mode (each name it shares costs them bytes).
- */
-export function takeable(m: MeadowState, q: Beast): boolean {
-  const k = m.kinds[q.kind]!;
-  return (
-    !k.tame &&
-    (k.feed === "graze" || k.feed === "browse" || k.feed === "great" || k.feed === "peck") &&
-    k.size >= 8 &&
-    k.size <= 1200 &&
-    q.doing !== "coming"
-  );
+/** The same wild game the band can hunt autonomously. */
+export const takeable = bandQuarry;
+
+export function nearestGame(
+  b: BandState,
+  m: MeadowState,
+  at = b.camp,
+  limit = Infinity,
+): Beast | null {
+  let best: Beast | null = null;
+  for (const q of m.beasts) {
+    if (!takeable(m, q) || Math.hypot(q.x - b.camp.x, q.z - b.camp.z) > HUNT_REACH) continue;
+    const d = Math.hypot(q.x - at.x, q.z - at.z);
+    if (d < limit) {
+      best = q;
+      limit = d;
+    }
+  }
+  return best;
+}
+
+// Once per dawn or arrival, and only if the nearby wild herd is depleted.
+export function freshTracks(b: BandState, m: MeadowState): boolean {
+  if (b.going || b.kill || b.quarry >= 0 || nearestGame(b, m)) return false;
+  const start = Math.floor(b.rnd() * m.kinds.length);
+  for (let i = 0; i < m.kinds.length; i++) {
+    const kind = (i + start) % m.kinds.length,
+      k = m.kinds[kind]!;
+    if (k.gone || !wildGame(k)) continue;
+    for (let j = 0; j < 12; j++) {
+      const angle = b.rnd() * Math.PI * 2,
+        d = 26 + b.rnd() * 18,
+        x = b.camp.x + d * Math.cos(angle),
+        z = b.camp.z + d * Math.sin(angle);
+      if (
+        Math.abs(x) > MEADOW_W / 2 - 5 ||
+        Math.abs(z) > MEADOW_H / 2 - 5 ||
+        (m.pond && Math.hypot(x - m.pond.x, z - m.pond.z) < m.pond.r + 4)
+      )
+        continue;
+      if (meadowVisitor(m, kind, x, z)) return true;
+      break;
+    }
+  }
+  return false;
 }
 
 /**
@@ -137,6 +185,31 @@ export class LedBand {
   fields: { x: number; z: number; r: number; sown: number; yields: number }[] = [];
   private readonly leaf: number[] = [];
 
+  pendingMeals = 0;
+  trips = 0;
+  tripDay = -1;
+  tripHours = 0;
+  longTrip = false;
+
+  tripBlocked(b: BandState, long: boolean): string | null {
+    const hour = bandHour(b),
+      hours = long ? 5 : 2;
+    if (b.going) return "Make camp first";
+    if (this.tripHours > 0 || this.tripDay === b.day) return "One expedition per day";
+    if (hour < OUT || hour + hours > HOME) return "Set out earlier to return before dusk";
+    if (long && b.food < 1) return "Pack one day of food for a long trek";
+    return null;
+  }
+  forage(b: BandState, long: boolean): string | null {
+    const why = this.tripBlocked(b, long);
+    if (why) return why;
+    if (long) b.food -= 1;
+    this.tripDay = b.day;
+    this.longTrip = long;
+    this.tripHours = long ? 5 : 2;
+    return null;
+  }
+
   constructor(b: BandState, grain: boolean) {
     this.grain = grain;
     this.most = b.people.length * 2;
@@ -183,7 +256,9 @@ export class LedBand {
         s.leaf = 0;
       }
     }
+    const kills = b.kills;
     stepBand(b, m);
+    this.pendingMeals += b.kills - kills;
     if (this.grass) m.shrubs.forEach((s, i) => (s.leaf = this.leaf[i] ?? s.leaf));
     // (Armfuls of the grass's seed eaten by the fire: some of it dropped there.)
     if (this.grass && b.gathered > gathered) {
@@ -196,6 +271,27 @@ export class LedBand {
       b.going = groundNear(m, b.rnd, this.walkTo);
       this.walkTo = null;
     }
+    if (this.tripHours > 0) {
+      this.tripHours = Math.max(0, this.tripHours - (MEADOW_STEP * 24) / BAND_DAY);
+      if (this.tripHours < 1e-8) {
+        this.tripHours = 0;
+        this.trips++;
+        this.pendingMeals++;
+        const food = (this.longTrip ? 3.5 : 1.25) * (1 + BETTER_BY * (b.better?.gather ?? 0));
+        b.food += food;
+        b.news.push(
+          "Foragers returned with " +
+            food.toFixed(1) +
+            " days of food." +
+            (this.trips === 2 ? " Shared stores unlocked for feasts." : ""),
+        );
+      }
+    }
+    if (
+      b.camps > camps ||
+      (bandHour(b) >= OUT && bandHour(b) - (MEADOW_STEP * 24) / BAND_DAY < OUT)
+    )
+      freshTracks(b, m);
     if (b.camps > camps) this.camped(b);
     if (b.day > day) this.night(b);
   }
@@ -451,6 +547,7 @@ export function orderHunt(b: BandState, m: MeadowState, id: number): string | nu
   if (b.kill) return "a kill is being cut up";
   if (!takeable(m, q)) return "too great a beast for them to take";
   if (Math.hypot(q.x - b.camp.x, q.z - b.camp.z) > HUNT_REACH) return "too far from the camp";
+  if (b.quarry === q.id) return null;
   b.quarry = q.id;
   b.hunts++;
   b.tries++;

@@ -1527,6 +1527,20 @@ export function kinWalkIn(s: MeadowState, kind: number, x: number, z: number): B
   return b;
 }
 
+/** Fresh tracks at a led camp, subject to the same population limits as births. */
+export function meadowVisitor(s: MeadowState, kind: number, x: number, z: number): boolean {
+  const k = s.kinds[kind]!;
+  if (
+    k.gone ||
+    k.tame ||
+    s.beasts.length >= MOST ||
+    s.beasts.filter((q) => q.kind === kind).length >= k.most
+  )
+    return false;
+  s.beasts.push(born(s, kind, null, x, z));
+  return true;
+}
+
 /** The god's hand taken into a beast of the meadow (Phase 61; null: none such to be had): it and its line followed. */
 export function holdMeadow(s: MeadowState, id: number): MeadowHand | null {
   const b = s.beasts.find((x) => x.id === id);

@@ -1112,3 +1112,13 @@ body.line-far .line-hud::before {
   .line-card .line-joint { animation: line-swing var(--stride) ease-in-out 6; }
 }
 @keyframes line-swing { from { transform:rotate(-17deg) } to { transform:rotate(17deg) } }
+
+.line-hud .line-food {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 62px);
+  left: calc(env(safe-area-inset-left, 0px) + 12px);
+  background: linear-gradient(#276650, #124033);
+}
+.line-foot:has(.line-food:not([hidden])) :is(.line-now-said, .line-stick-hint) {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 114px);
+}
