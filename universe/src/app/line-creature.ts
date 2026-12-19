@@ -967,8 +967,9 @@ export class LineCreature {
     if (!m || !held) return;
     const c = this.court,
       n = this.nest;
+    // Courtship ends at birth, but the hatch timer must keep running until the picker opens.
+    if (n) n.t += dt;
     if (n && this.courting === "nest") {
-      n.t += dt;
       // (The young is had as the nest is made, while the pair are as fed as they came together: the meadow's own birth,
       // the young set at the nest; it is shown for the choosing LAY seconds after: hadYoung.)
       if (c && held.h.young > had) {
@@ -1284,7 +1285,7 @@ export class LineCreature {
   hadYoung(): boolean {
     const h = this.meadow?.hand;
     // (A young one of the nest is shown once it has come out of it.)
-    if (!h || h.young <= this.young || (this.nest && this.nest.eggs < 3 && this.nest.t < LAY))
+    if (!h || h.young <= this.young || (!h.ended && this.nest && this.nest.eggs < 3 && this.nest.t < LAY))
       return false;
     this.young = h.young;
     this.borne++;

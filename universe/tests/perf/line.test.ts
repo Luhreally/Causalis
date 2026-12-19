@@ -7,7 +7,7 @@ import { seedFromText } from "../../src/kernel/index.ts";
 import { OPEN } from "../../src/rules/index.ts";
 import { generateHomeWorld } from "../../src/gen/index.ts";
 import { dawnSeaOf, dropOfWorld } from "../../src/host/inspect/small.ts";
-import { newDrop, stepDrop } from "../../src/view/drop.ts";
+import { born, newDrop, stepDrop } from "../../src/view/drop.ts";
 import { MOST } from "../../src/view/line.ts";
 import { holdDrop, stepHeld } from "../../src/view/drop-held.ts";
 import { firstTraits, swimSpeed } from "../../src/view/line.ts";
@@ -19,12 +19,17 @@ const g = generateHomeWorld(seedFromText("first light"), OPEN);
 test("a step of the drop with a cell held, at its most cells, costs no more than 1.5 ms", () => {
   const block = dropOfWorld(g, dawnSeaOf(g), { dawn: true })!,
     s = newDrop(block);
-  // (Filled to its most: stepped until it is as full as it grows.)
-  for (let i = 0; i < 6000 && s.cells.length < MOST; i++) stepDrop(s);
+  for (let i = 0; i < 120; i++) stepDrop(s);
   const eater = block.kinds.find((k) => k.way === "eater") ?? block.kinds[0]!,
     t = firstTraits(eater, eater.pace ?? 1),
     h = holdDrop(s, t, swimSpeed(t, { liquid: "water" }));
-  assert.ok(s.cells.length >= MOST - 10, `cells ${s.cells.length}`);
+  // Natural populations can plateau below the cap. Fill the benchmark explicitly.
+  const stock = s.cells.slice();
+  while (s.cells.length < MOST) {
+    const c = stock[s.cells.length % stock.length]!;
+    s.cells.push(born(s, c.kind, null, c.x, c.y));
+  }
+  assert.equal(s.cells.length, MOST);
   for (let i = 0; i < 60; i++) stepHeld(s, h);
   const n = 600,
     t0 = performance.now();
@@ -34,6 +39,7 @@ test("a step of the drop with a cell held, at its most cells, costs no more than
     stepHeld(s, h);
   }
   const ms = (performance.now() - t0) / n;
+  assert.ok(s.cells.length <= MOST, "simultaneous divisions respect the cell budget");
   console.log(`drop step with a cell held, ${s.cells.length} cells: ${ms.toFixed(3)} ms`);
   assert.ok(ms <= 1.5, `${ms.toFixed(3)} ms`);
 });

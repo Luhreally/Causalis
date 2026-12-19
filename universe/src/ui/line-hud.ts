@@ -135,6 +135,8 @@ export class LineHud {
   };
   private readonly blur = () => {
     this.keys.clear();
+    this.fingers.clear();
+    this.pinchFrom = null;
     this.shift = false;
     this.release();
   };
@@ -207,7 +209,8 @@ export class LineHud {
     // The stick: where the thumb comes down in its zone, a knob pushed as far as it is dragged.
     this.zone.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      if (this.held) return;
+      if (this.held || this.fingers.size > 1 || e.button !== 0) return;
+      if (e.isTrusted) this.zone.setPointerCapture(e.pointerId);
       this.held = { id: e.pointerId, x0: e.clientX, y0: e.clientY };
       this.base.hidden = false;
       this.base.style.transform = `translate(${e.clientX - STICK_R}px, ${e.clientY - STICK_R}px)`;
@@ -228,6 +231,7 @@ export class LineHud {
     const up = (e: PointerEvent) => {
       if (this.held && e.pointerId === this.held.id) this.release();
     };
+    this.zone.addEventListener("lostpointercapture", up);
     this.element.addEventListener("pointermove", move);
     for (const end of ["pointerup", "pointercancel"])
       this.element.addEventListener(end, (e) => up(e as PointerEvent));

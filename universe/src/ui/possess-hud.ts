@@ -183,7 +183,10 @@ export class PossessHud {
     this.hold(this.rise, this.riseHeld);
     this.giftsButton.title = "The god's gifts (G)";
     this.giftsButton.setAttribute("aria-expanded", "false");
-    this.sheet = new GiftsSheet((b, act) => this.press(b, act));
+    // A finger scrolling the gifts must not switch a power on at touch-down.
+    this.sheet = new GiftsSheet((b, act) => b.addEventListener("click", act));
+    this.sheet.element.addEventListener("pointerdown", (e) => e.stopPropagation());
+    this.sheet.element.addEventListener("wheel", (e) => e.stopPropagation());
     this.press(this.giftsButton, () => this.toggleSheet());
     this.sheet.onClose = () => this.toggleSheet(false);
     this.sheet.onChange = (g) => this.giftsChanged(g);
@@ -259,8 +262,11 @@ export class PossessHud {
 
   /** The gifts' sheet opened or closed (`open` absent: the other way); the acts and the stick wait under it. */
   private toggleSheet(open = !this.sheet.open): void {
-    if (open) this.sheet.show();
-    else this.sheet.hide();
+    if (open) {
+      this.release();
+      if (this.stroke >= 0) this.arm(-1);
+      this.sheet.show();
+    } else this.sheet.hide();
     this.element.classList.toggle("gifting", open);
     this.giftsButton.setAttribute("aria-expanded", String(open));
   }
@@ -281,7 +287,7 @@ export class PossessHud {
     this.stroke = kind;
     this.sheet.armed(kind);
     this.element.classList.toggle("smiting", kind >= 0);
-    if (kind >= 0) this.say("Touch the world where it is to fall (Esc: not now)");
+    if (kind >= 0) this.say("Tap the world to cast, or open Gifts to cancel");
   }
 
   /** The gifts on now (rules/gifts.ts GIFT_BIT), and those this body may be given (a beast none). */
@@ -603,6 +609,7 @@ export class PossessHud {
   }
 
   private down(e: PointerEvent): void {
+    if (this.sheet.open) return;
     e.preventDefault();
     const x = e.clientX,
       y = e.clientY;

@@ -8,7 +8,10 @@ import { IndexedDbByteStore } from "./storage.ts";
 import { UNIVERSES } from "./universes.ts";
 import { lineFrom } from "./saga.ts";
 
-lineFrom(() => import("./line.ts").then((m) => m.ask));
+// A lazy chunk imports this worker entry back in production. WebKit can run the
+// entry twice, replacing the live host with an empty one after the first line query.
+import { ask } from "./line.ts";
+lineFrom(async () => ask);
 
 type WorkerScope = {
   postMessage(message: unknown, transfer: Transferable[]): void;

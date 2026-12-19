@@ -580,6 +580,9 @@ export class GodPalette {
   /** Open the palette, or shut it (and put down what is in hand). */
   show(open: boolean): void {
     this.element.classList.toggle("open", open);
+    this.toggle.setAttribute("aria-expanded", String(open));
+    this.toggle.textContent = open ? "✕" : "✋";
+    this.toggle.setAttribute("aria-label", open ? "Close god powers" : "Open god powers");
     if (!open) this.putDown();
     this.onShown(open);
   }
@@ -587,7 +590,8 @@ export class GodPalette {
   constructor(parent: HTMLElement, client: HostClient) {
     this.client = client;
     this.toggle.title = "The god's hand: acts on the lands, the towns, the peoples, the world";
-    this.toggle.setAttribute("aria-label", "The god's hand");
+    this.toggle.setAttribute("aria-label", "Open god powers");
+    this.toggle.setAttribute("aria-expanded", "false");
     this.toggle.onclick = () => this.show(!this.element.classList.contains("open"));
     for (const k of PALETTE_KINDS) {
       const b = el("button", "palette-tab", k.icon);
@@ -667,7 +671,7 @@ export class GodPalette {
     const a = ACTS[id];
     if (!a) return;
     this.kind = PALETTE_KINDS.find((k) => k.acts.includes(id))?.id ?? this.kind;
-    this.element.classList.add("open");
+    this.show(true);
     this.drawTiles();
     if (this.act?.id !== id) this.pick(a);
   }
@@ -712,8 +716,14 @@ export class GodPalette {
     const a = this.act,
       whole = a?.target === "world" || a?.target === "star";
     // (The world's and the sun's acts fall on the whole world, touched anywhere, sea or land.)
-    if (!a || (cell === null && !whole)) return;
+    if (!a) return;
+    ++this.asking;
+    if (cell === null && !whole) {
+      this.say("Tap land on the map to use this power", "bad");
+      return;
+    }
     const land = cell === null ? null : await this.landAt(cell);
+    if (this.act !== a) return;
     if (cell !== null) this.over = { land, cell, town };
     if ((a.target === "pair" || a.target === "faith" || a.target === "tongue") && !this.first) {
       const why = this.firstWhy(a, land);
@@ -730,8 +740,7 @@ export class GodPalette {
       const why = await this.onPossess(town, place);
       if (why) this.say(why, "bad");
       else {
-        this.putDown();
-        this.element.classList.remove("open");
+        this.show(false);
       }
       return;
     }
@@ -757,6 +766,7 @@ export class GodPalette {
 
   private pick(a: PaletteAct): void {
     this.act = a;
+    ++this.asking;
     this.first = null;
     this.told = null;
     this.drawTiles();
@@ -1142,7 +1152,7 @@ export class GodPalette {
       person: "touch one of the people of the town your hand rests on",
     };
     if (!this.over) {
-      this.words.replaceChildren(`${a.icon} ${a.name}: ${asking[a.target]} · Esc puts it down`);
+      this.words.replaceChildren(`${a.icon} ${a.name}: ${asking[a.target]} · ${matchMedia("(pointer: coarse)").matches ? "✕ to cancel" : "Esc to cancel"}`);
       return;
     }
     if ((a.target === "pair" || a.target === "faith" || a.target === "tongue") && !this.first) {

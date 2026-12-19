@@ -384,7 +384,7 @@ export function stepHeld(s: DropState, h: DropHand): void {
   const c = s.cells[at]!;
   // (The rest of the drop goes on by its own step, the one held set aside while it does: nothing of it moves by itself.)
   s.cells.splice(at, 1);
-  stepDrop(s);
+  stepDrop(s, 1);
   shareOut(s, c);
   supply(s);
   const dt = STEP * s.pace,
@@ -461,7 +461,7 @@ export function stepHeld(s: DropState, h: DropHand): void {
   c.y = s.habitat === "soil" ? wrap(y, FIELD_H) : placeY(s, y);
   // —— What it takes in: the food it touches; light while it basks; its grain's chemistry, where its line lives by the rock.
   let gain = 0;
-  const reach = (c.size / 2 + 1 + fx.reach) ** 2;
+  const reach = (c.size / 2 + 1.5 + fx.reach) ** 2;
   for (let i = s.motes.length - 1; i >= 0; i--) {
     const m = s.motes[i]!,
       dx = gap(c.x, m.x, FIELD_W),
@@ -577,7 +577,7 @@ export function divideHeld(
   s.born += daughters.length;
   daughters.forEach((d, i) => {
     if (i === chosen) return;
-    if (s.cells.length >= MOST) return;
+    if (s.cells.length >= MOST - 1) return;
     const away = c.heading + Math.PI / 2 + i,
       o = born(s, kindFor(s, d), c, 0, 0);
     o.x = wrap(c.x - Math.cos(away) * c.size * 0.6, FIELD_W);

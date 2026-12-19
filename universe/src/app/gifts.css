@@ -281,3 +281,14 @@
     transform: translate(2px, 3px);
   }
 }
+
+/* Let the native scroll gesture win over the possession controls underneath. */
+.possess-hud.gifting .gifts-sheet button {
+  touch-action: pan-y;
+}
+.possess-hud.gifting .gifts-sheet {
+  -webkit-overflow-scrolling: touch;
+}
+.possess-hud.gifting .gifts-sheet > * {
+  flex-shrink: 0;
+}

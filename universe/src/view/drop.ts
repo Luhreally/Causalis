@@ -293,7 +293,8 @@ class Motes {
 }
 
 /** The drop a step on: each cell moves, eats, spends, divides or dies; motes fall and drift. */
-export function stepDrop(s: DropState): void {
+export function stepDrop(s: DropState, reserved = 0): void {
+  const capacity = MOST - reserved;
   const dt = STEP * s.pace,
     r = s.rnd,
     grid = new Motes(s.motes),
@@ -316,6 +317,8 @@ export function stepDrop(s: DropState): void {
       c.dividing -= cdt;
       if (c.dividing <= 0) {
         c.dividing = 0;
+        // Other divisions can finish on the same tick. Reserve a place for the player.
+        if (s.cells.length - gone.size + newborn.length >= capacity) continue;
         const a = born(s, c.kind, c, c.x, c.y),
           b = born(s, c.kind, c, c.x, c.y),
           away = c.heading + Math.PI / 2;
@@ -466,7 +469,7 @@ export function stepDrop(s: DropState): void {
     // Fed enough, and room, it divides.
     if (
       c.energy >= 2 * w &&
-      s.cells.length + newborn.length < MOST &&
+      s.cells.length + newborn.length < capacity &&
       (counts.get(c.way) ?? 0) < MOST_OF[c.way]
     ) {
       c.dividing = 0.6;
@@ -490,7 +493,7 @@ export function stepDrop(s: DropState): void {
   // (A kind gone from the drop comes back now and then, as the water brings it.)
   if (r() < 0.02 * dt)
     s.kinds.forEach((k, kind) => {
-      if (s.risen[kind] && !s.cells.some((c) => c.kind === kind) && s.cells.length < MOST)
+      if (s.risen[kind] && !s.cells.some((c) => c.kind === kind) && s.cells.length < capacity)
         s.cells.push(
           born(
             s,

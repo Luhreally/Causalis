@@ -1,5 +1,11 @@
 # Handoff
 
+## Cell and mobile powers follow-up
+
+The new globe menu now exposes Begin as a cell and God powers. The possession Gifts sheet supports scrolling and reopening it cancels a pending cast. Cell changes cover steering, food guidance, division, Help, offspring selection and the nest timer. World checkpoints flush the active line including cell position, energy, traits, temporary conditions and challenge progress. The surrounding microbes regenerate.
+
+In the production worker, the lazy line chunk imported the worker entry back. WebKit lost the running world after the first line query. Keep the worker's line handler statically imported. After npm run build, run node tools/cell-mobile.mjs (or add --public-preview) to check Rain, steering, assisted division, Help and resume after a simulated background event and reload. Run node tools/gifts-mobile.mjs for portrait and landscape HUD casts. The WebKit reload regression passed, as did 40 focused tests and the line-look walkthrough. These checks do not establish physical iPhone memory stability.
+
 ## December 18, 2026 preview
 
 Globe framing now accounts for the depth of the surface at close zoom. This keeps a battle under the pointer clear of the palette. The year-400 navigation test reproduced the previous stall and now reaches the battlefield, village and globe again. Short desktop layouts put alerts in More. The test checks that route before expanding the window for hover tips. The phone wildlife checks passed in WebKit and Chromium at 430 × 932. No physical iOS test was performed.

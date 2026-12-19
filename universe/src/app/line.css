@@ -359,7 +359,8 @@ body.lining > *:not(#app) {
   left: 0;
   top: var(--line-top, 160px);
   bottom: 0;
-  width: 58%;
+  width: 100%;
+  touch-action: none;
   pointer-events: auto;
 }
 .line-stick-hint {

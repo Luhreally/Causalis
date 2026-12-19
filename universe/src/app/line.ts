@@ -120,6 +120,7 @@ import {
 } from "../view/line.ts";
 
 export type LineDeps = {
+  checkpoint(): Promise<boolean>;
   readonly hud: HTMLElement;
   readonly client: HostClient;
   readonly stage: Stage;
@@ -146,6 +147,7 @@ export type LineDeps = {
 type LineBack = { readonly saga: number; readonly at: string };
 
 export type LineFlow = {
+  flush(): Promise<void>;
   readonly on: boolean;
   /** Entered: a line's ref to live (a tree-of-life node), or null for the world's first cells. */
   enter(from: string | null, back?: LineBack): Promise<void>;
@@ -155,6 +157,13 @@ export type LineFlow = {
 /** A saga as the page keeps it (host/saga.ts keeps it as it is given). */
 type SagaData = {
   readonly v: 2;
+  cell?: {
+    x: number; y: number; energy: number; heading: number;
+    ate: number; engulfed: number; bask: boolean; steered: number;
+    dividing?: boolean; mated?: boolean;
+    born: { x: number; y: number } | null;
+    remaining: number; food: number; light: number;
+  };
   readonly digest: string;
   /** The world's clock when it was begun (s), and the line asked for (null: the world's first cells). */
   readonly began: number;
@@ -772,17 +781,32 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
 
   // —— The saga ————————————————————————————————————————————————————————————————————————————————————————————————————————
 
-  const keepSaga = async (): Promise<void> => {
+  const keepSaga = async (strict = false): Promise<void> => {
     if (!saga) return;
     saga.my = my;
+    if (saga.stage === "cell" && !leading && drop && hand) {
+      const c = heldCell(drop, hand);
+      if (c && !hand.ended) {
+        saga.cell = {
+          x: c.x, y: c.y, energy: c.energy, heading: c.heading,
+          ate: hand.ate, engulfed: hand.engulfed, bask: hand.bask, steered: hand.steered,
+          dividing: hand.dividing, mated: hand.mated,
+          born: bornAt, remaining: hapBase ? Math.max(0, hapUntil - drop.t) : 0,
+          food: drop.food, light: drop.light,
+        };
+      } else delete saga.cell;
+    }
     keptAt = performance.now();
+    const current = saga;
     try {
-      sagaId = await d.client.query<number>({
+      const id = await d.client.query<number>({
         type: "saga.keep",
         args: { id: sagaId, data: saga },
       });
-    } catch {
-      // (Kept the next time: the line goes on meanwhile.)
+      if (current === saga) sagaId = id;
+    } catch (error) {
+      if (on) hud.say("Could not save this line. Play can continue.", false);
+      if (strict) throw error;
     }
   };
 
@@ -844,6 +868,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       sagaId = 0;
       traits = first;
       my = span.from;
+      drop = null;
+      hand = null;
       await keepSaga();
     }
     drop = dropAt(my);
@@ -875,7 +901,25 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         const steps = stepsNow();
         saga.goal = cellGoalState(Math.min(steps.length - 1, cellStepAt(steps, my)));
       }
-      saga.goal.gen = null;
+      const saved = saga.cell;
+      if (saved && drop && hand) {
+        const c = heldCell(drop, hand)!;
+        Object.assign(c, { x: saved.x, y: saved.y, energy: saved.energy, heading: saved.heading });
+        clearAbout(drop, c.x, c.y, ["hunter"]);
+        hand.ate = ateSeen = saved.ate;
+        hand.engulfed = engulfSeen = saved.engulfed;
+        hand.bask = saved.bask;
+        hand.steered = saved.steered;
+        hand.dividing = !!saved.dividing;
+        hand.mated = !!saved.mated;
+        bornAt = saved.born;
+        if (saved.remaining > 0) {
+          hapBase = { food: drop.food, light: drop.light };
+          hapUntil = drop.t + saved.remaining;
+          drop.food = saved.food;
+          drop.light = saved.light;
+        }
+      } else saga.goal.gen = null;
       cellGen();
     }
     if (drop && guide.first(`supply`))
@@ -891,19 +935,22 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
 
   // —— What opens over the drop ———————————————————————————————————————————————————————————————————————————————————————
 
+  let returnCard: HTMLElement | null = null;
   const layer = (e: HTMLElement | null) => {
+    if (e === pages.element) returnCard = hud.layer.firstElementChild as HTMLElement | null;
+    else returnCard = null;
     // (A card opened puts away a step's banner: the two stood over each other on a phone, the cell stage's last step
     // and its payoff card, 2026-12-01, the play tool.)
-    if (e) for (const b of hud.element.querySelectorAll(".line-step-up")) b.remove();
+    if (e) for (const b of hud.element.querySelectorAll(".line-step-up, .line-goes-on")) b.remove();
     hud.layerOpen(e);
   };
   const openPage = (ref: string) => {
     if (hud.layer.firstElementChild !== pages.element) layer(pages.element);
-    else for (const b of hud.element.querySelectorAll(".line-step-up")) b.remove();
+    else for (const b of hud.element.querySelectorAll(".line-step-up, .line-goes-on")) b.remove();
     pages.open(ref);
     if (ref === "cell" || ref === "line" || ref.startsWith("gen:")) guide.did("page");
   };
-  pages.onClose = () => layer(null);
+  pages.onClose = () => layer(returnCard);
   guide.onHelp = (ref) => openPage(ref);
   guide.onLayer = (e) => layer(e);
   const card = (
@@ -1155,7 +1202,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             : `Generation ${saga.gens.length + 1}: ${chosen.reasons[0]!.split(":")[0]!.toLowerCase()}`,
     );
     // (A new generation: its own dare, and what befalls its drop.)
-    window.setTimeout(() => on && !living && !leading && cellGen(), 1800);
+    cellGen();
     void keepSaga();
   };
 
@@ -1598,13 +1645,6 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           : {}),
       };
   };
-  // (A page put away on a phone may be stopped at any moment: its band kept as it is first.)
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden && leading) {
-      keepBand();
-      void keepSaga();
-    }
-  });
   const leaveBand = () => {
     band?.leave();
     leading = false;
@@ -3212,6 +3252,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         deeds: beast?.lineDeeds(),
       },
     });
+    if (!on || !living || saga?.body !== b) return;
     offered = list;
     bodyPicker(
       "Young of your own",
@@ -3446,7 +3487,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         void openYoung();
       }
       const gone = beast.ended;
-      if (gone && !ended) bodyLost(gone);
+      if (gone && !ended && !offered) bodyLost(gone);
     }
     const now = performance.now();
     if (now - hudAt >= HUD_EVERY) {
@@ -4021,10 +4062,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       let n = 0;
       const t0 = performance.now();
       while (owed >= STEP && n < 4) {
-        const press = hud.takePressed()[0],
-          offers = offersNow();
+        const press = hud.takePressed()[0];
         if (press !== undefined) {
-          const o = offers[press];
+          const o = offersNow()[press];
           if (o) {
             if (!o.can) hud.say(o.words, false);
             hand.act = o.act;
@@ -4071,6 +4111,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       } else if (hand.ended && !ended) lost();
       if (performance.now() - keptAt > KEEP_EVERY) void keepSaga();
     } else hud.takePressed();
+    if (hand.dividing && !hud.modal) openPicker();
     eye(dt);
     const c = heldCell(drop, hand);
     const round = roundDrop(aboutHeld(drop, hand), c ? hand.id : null);
@@ -4179,8 +4220,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       const w = worth(traits.size);
       // (The meter: from empty as a daughter newly divided, with its worth, to full at twice it.)
       const full = (c.energy - w) / w;
+      const readiness = full >= 1 ? (traits.nucleus ? "Mate ready" : "Divide ready") : Math.max(0, Math.floor(full * 100)) + "%";
       hud.cell(
-        `${traits.size.toFixed(1)} µm · ${speedOf(traits).toFixed(1)} µm/s · Re ${smallWords(reynoldsOf(traits, facts!))}`,
+        `${traits.size.toFixed(1)} µm · ${speedOf(traits).toFixed(1)} µm/s · ${readiness}`,
         full,
       );
       if (full >= 1 && !wasFull) {
@@ -4259,7 +4301,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!g || g.stage !== "cell" || !c || !drop || drop.habitat === "soil") return null;
     const open = (id: string) => g.goals.some((x) => x.id === id && !met(x, g.tally));
     const line = open("rise") ? FIELD_H / 4 : open("lit") ? FIELD_H / 3 : null;
-    if (line === null || c.y < line) return null;
+    if (line === null || c.y < line) {
+      if (!hand || !traits || c.energy >= 2 * worth(traits.size) || hand.bask || hand.caught > 0) return null;
+      const food = freeFoodOf(drop, c, hand.speed);
+      return food && food.d > 3 ? { words: "Food", dx: food.dx, dy: food.dy } : null;
+    }
     return {
       words: open("rise") ? "Swim up into the lit water" : "Feed up in the lit water",
       dx: 0,
@@ -4337,15 +4383,19 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     // new world read meanwhile: your line's people, named for it, where its clade can rise there.)
     const params = new URLSearchParams(location.search),
       universe = params.get("universe") ?? "earth",
-      seed = params.get("seed") ?? "first light",
-      [, rises] = await Promise.all([
-        keepSaga().then(() => d.client.save(`${universe}:${seed}:auto`).catch(() => undefined)),
+      [saved, rises] = await Promise.all([
+        d.checkpoint(),
         saga.body
           ? d.client
               .query<LineRises>({ type: "line.rises", args: { seed: made.seed } })
               .catch(() => null)
           : Promise.resolve(null),
       ]);
+    if (!saved) {
+      layer(card("Save failed", ["Your world is still open. Try saving again before creating the new world."],
+        [key("Go back", () => layer(null)), key("Retry", () => void makeItSo())], "help:makeso"));
+      return;
+    }
     const open = () => {
       location.search = `?universe=${encodeURIComponent(universe)}&seed=${encodeURIComponent(made.seed)}`;
     };
@@ -5305,7 +5355,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
   hud.onKey = (code) => {
     if (code === "Escape") {
-      if (hud.modal && !choosing && !ended && !offered) layer(null);
+      if (hud.layer.firstElementChild === pages.element) pages.onClose();
+      else if (hud.modal && !choosing && !ended && !offered) layer(null);
       return true;
     }
     if (code === "Slash" || code === "KeyH") {
@@ -5418,6 +5469,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     get on() {
       return on;
     },
+    async flush() {
+      if (!on || !saga || !sagaId) return;
+      keepBand();
+      await keepSaga(true);
+    },
     async enter(from, back) {
       if (on || entering) return;
       returning = null;
@@ -5497,7 +5553,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           await openStory(back.at);
         } else {
           await begin(resumable, from);
-          if (!guide.welcomed)
+          if (!guide.welcomed && !resumable)
             layer(
               guide.welcome(
                 () => {},
@@ -5529,7 +5585,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
                       ? void resumeRealm()
                       : resumable.data.atBand
                         ? void resumeBand().then((ok) => ok || layer(null))
-                        : layer(null),
+                        : done && !saga?.body
+                          ? stageDone()
+                          : layer(null),
                   ),
                 ],
                 "help:mode",
@@ -5553,6 +5611,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       keepBand();
       await keepSaga();
       on = false;
+      void d.checkpoint();
       hud.hide();
       if (micro) micro.visible = false;
       choosing = null;

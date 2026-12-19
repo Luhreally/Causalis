@@ -2142,6 +2142,8 @@ async function runPlanetPage(): Promise<void> {
     save: () => planetPanel.onSave(),
     sky: () => planetPanel.onSky(),
     genesis: () => planetPanel.onGenesis(),
+    line: () => planetPanel.onLine(),
+    powers: () => { pageWindow.close(); planetPanel.select(null); palette.show(true); },
     title: () => planetPanel.onMenu(),
     walk: () => planetPanel.onHelp(),
     search: () => searchBox.open(),
@@ -4927,8 +4929,12 @@ async function runPlanetPage(): Promise<void> {
   };
   saveWarning.append(saveWarningWords, saveWarningClose);
   hud.append(saveWarning);
+  let activeLine: LineFlow | null = null;
   const checkpoint = new Checkpoint(
-    () => client.save(`${saveName}:auto`),
+    async () => {
+      if (activeLine?.on) await activeLine.flush();
+      return client.save(`${saveName}:auto`);
+    },
     (error) => {
       if (error === null) saveWarningShut = false;
       saveWarning.hidden = error === null || saveWarningShut;
@@ -11157,15 +11163,29 @@ async function runPlanetPage(): Promise<void> {
           time,
           sound,
           open: (ref) => void pageWindow.open(ref),
+          checkpoint: () => checkpoint.save(true),
           colony: colonyFilm,
           place: placeFlow,
           pages: pageWindow,
         },
         PlaceLoading,
       ),
-    )).then((f) => f.enter(from));
+    ).catch((error) => {
+      lining = null;
+      throw error;
+    })).then((f) => {
+      activeLine = f;
+      return f.enter(from);
+    });
   exposed.line = { open: lineOpen };
-  planetPanel.onLine = () => void lineOpen();
+  planetPanel.onLine = () => {
+    palette.show(false);
+    void lineOpen().catch((error) => {
+      console.error(error);
+      saveWarningWords.textContent = "Could not open Begin as a cell. Try again or reload once your world is saved.";
+      saveWarning.hidden = false;
+    });
+  };
   {
     // (Live this line from a line of the tree of life; lead a camp's own band from its page.)
     const acted = pageWindow.sceneActions,

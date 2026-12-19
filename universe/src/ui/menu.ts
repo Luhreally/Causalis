@@ -26,6 +26,8 @@ export type MenuHost = {
   /** Out to the star's system; the world's own beginning; back to the title (each says how it goes, if it says). */
   sky(): void;
   genesis(): void;
+  line(): void;
+  powers(): void;
   title(): Promise<string>;
   /** The guided walk again. */
   walk(): void;
@@ -363,6 +365,24 @@ export class Menu {
             words: "every substance, reaction and element",
             also: "chemistry field guide materials",
             run: page("world:matter"),
+          },
+          {
+            id: "begin-cell",
+            icon: "🦠",
+            name: "Begin as a cell",
+            words: "Start or resume your line, from the first seas to the stars",
+            also: "evolution spore swim divide live a line",
+            world: true,
+            run: () => { this.close(); h.line(); },
+          },
+          {
+            id: "god-powers",
+            icon: "✋",
+            name: "God powers",
+            words: "Choose a power, then tap the map",
+            also: "god mode rain palette hand",
+            world: true,
+            run: () => { this.close(); h.powers(); },
           },
           {
             id: "tree-of-life",
