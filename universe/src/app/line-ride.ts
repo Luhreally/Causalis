@@ -73,6 +73,9 @@ export class ShipRide {
   private passedTo = 0;
   private shown = 0;
   private was: { scale: string | undefined; near: number; far: number; fov: number } | null = null;
+  private helm = false;
+  private model: "capital" | "line" | "escort" = "capital";
+  private steer = 0;
   private drag: { x: number; y: number; id: number } | null = null;
 
   constructor(d: RideDeps) {
@@ -129,6 +132,10 @@ export class ShipRide {
     lens.fov = 50;
     document.body.dataset.scale = "space";
     this.scene ??= new RideScene(st);
+    this.helm = false;
+    this.steer = 0;
+    this.scene.lateral = 0;
+    this.model = "capital";
     this.scene.ship(v.side);
     this.scene.yaw = 0;
     this.scene.pitch = 0.62;
@@ -184,6 +191,10 @@ export class ShipRide {
     this.room();
     const k = this.shown,
       burn = k < 0.08 || k > 0.92 ? 1 : 0.25;
+    if (!this.paused)
+      this.scene.lateral +=
+        (this.steer - this.scene.lateral) *
+        (1 - Math.exp(-dt * (this.model === "escort" ? 9 : this.model === "line" ? 6 : 3)));
     this.scene.frame(dt, k, this.paused ? 0.15 : p.by, this.paused ? 0.25 : burn);
   }
 
@@ -327,6 +338,28 @@ export class ShipRide {
           true,
         ),
         this.d.key(
+          this.helm ? "Orbit camera" : "Take helm",
+          () => {
+            this.helm = !this.helm;
+            this.steer = 0;
+            this.drag = null;
+            this.scene!.yaw = 0;
+            this.scene!.pitch = 0.32;
+            this.draw();
+          },
+          true,
+        ),
+        this.d.key(
+          "Hull · " + this.model,
+          () => {
+            this.model =
+              this.model === "capital" ? "line" : this.model === "line" ? "escort" : "capital";
+            this.scene!.ship(v.side, this.model);
+            this.draw();
+          },
+          true,
+        ),
+        this.d.key(
           "⏭ To its landing",
           () => {
             this.skip = true;
@@ -347,11 +380,13 @@ export class ShipRide {
     const box = this.d.card(
       `Aboard, bound for ${v.words.replace(/^A /, "a ")}`,
       [
-        this.skip
-          ? "The years go by as fast as they can, to its landing."
-          : this.paused
-            ? "Held. Drag to look about the ship."
-            : `The years go by, ${p.words}. Drag to look about the ship.`,
+        this.helm
+          ? "Drag sideways to steer. Escort turns fastest. The destination and arrival year stay fixed."
+          : this.skip
+            ? "The years go by as fast as they can, to its landing."
+            : this.paused
+              ? "Held. Drag to look about the ship."
+              : `The years go by, ${p.words}. Drag to look about the ship.`,
       ],
       keys,
       "help:ride",
@@ -378,12 +413,19 @@ export class ShipRide {
   private readonly move = (e: PointerEvent) => {
     const g = this.drag;
     if (!g || g.id !== e.pointerId || !this.scene) return;
+    if (this.helm) {
+      this.steer = Math.max(-1, Math.min(1, (e.clientX - g.x) / 90));
+      return;
+    }
     this.scene.yaw -= (e.clientX - g.x) * TURN;
     this.scene.pitch = Math.max(-0.9, Math.min(1.2, this.scene.pitch + (e.clientY - g.y) * TURN));
     g.x = e.clientX;
     g.y = e.clientY;
   };
   private readonly up = (e: PointerEvent) => {
-    if (this.drag?.id === e.pointerId) this.drag = null;
+    if (this.drag?.id === e.pointerId) {
+      this.drag = null;
+      this.steer = 0;
+    }
   };
 }

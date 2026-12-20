@@ -1176,3 +1176,27 @@ body.line-far .line-hud::before {
 }
 .line-hud .line-orders button:first-child {background:#493c1d;color:#ffec96}
 .line-hud .line-orders button:not(:first-child) {flex-shrink:0}
+
+.line-council select,.line-graft {display:block; width:100%; max-width:100%; min-height:46px; color:white; background:#123359; border:1px solid #60d7fb; font:inherit; font-size:16px; border-radius:9px; padding:5px; margin:5px 0}
+.line-post {padding:10px; margin:8px 0; background:#122340; color:#e7f6ff; border:1px solid #527b9e; border-radius:12px}
+.line-post summary {color:#8be9ff;cursor:pointer;padding:12px 0}
+.line-post canvas {display:block;width:100%;max-width:520px;border-radius:10px;margin:auto}
+.post-controls {display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.line-hud .line-post button {min-height:44px;min-width:44px;touch-action:manipulation;user-select:none;-webkit-touch-callout:none;padding:5px 8px;font-size:14px}
+.line-post button[aria-pressed="true"] {outline:2px solid #f9cc68}
+.post-grid {display:grid;grid-template-columns:repeat(5,1fr);gap:4px;max-width:450px;margin:12px auto}
+.line-hud .post-grid button {font-size:19px}
+
+.line-hud .post-controls button {flex:1 0 auto;touch-action:none}
+.line-hud .post-grid button {padding:4px 0;min-width:0}
+.line-hud .post-controls button:active {background:#137863}
+
+.line-council > *, .line-page .line-link, .line-graft {max-width:100%;min-width:0;box-sizing:border-box;overflow-wrap:anywhere}
+.line-page .line-council select {min-width:0;box-sizing:border-box;text-overflow:ellipsis}
+.line-council-gauges {grid-template-columns:repeat(2,minmax(0,1fr))}
+.line-council-gauges progress {min-width:0}
+.line-page .line-skyline canvas {max-width:100%}
+.line-page .line-post {box-sizing:border-box;max-width:100%;overflow-wrap:anywhere}
+
+/* WebKit includes the native option list in horizontal scroll bounds. */
+.line-page .line-council {overflow-x:clip}

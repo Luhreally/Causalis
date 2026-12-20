@@ -59,6 +59,9 @@ function glowMaterial(c: readonly [number, number, number]): pc.StandardMaterial
 export class RideScene {
   readonly root = new pc.Entity("line-ride");
   private readonly stage: Stage;
+  private craft = new pc.Entity("helm");
+  private shipStart = 0;
+  lateral = 0;
   private hull: pc.Entity | null = null;
   private flame: pc.Entity | null = null;
   private readonly specks: InstancedBatch;
@@ -122,16 +125,22 @@ export class RideScene {
     );
     this.ahead = ball([1, 0.92, 0.7]);
     this.behind = ball([1, 0.85, 0.55]);
+    this.root.addChild(this.craft);
+    this.shipStart = this.made.length;
     this.root.enabled = false;
     stage.root.addChild(this.root);
   }
 
   /** The realm's hull and drive put on (its ships as its fights draw them). */
-  ship(side: FightSide): void {
+  ship(side: FightSide, model: "capital" | "line" | "escort" = "capital"): void {
     this.hull?.destroy();
     this.flame?.destroy();
+    for (const r of this.made.splice(this.shipStart)) {
+      r.mesh.destroy();
+      r.material.destroy();
+    }
     const look = fleetLook(side),
-      g = shipGeometry(look, "capital");
+      g = shipGeometry(look, model);
     // (Its bounds: the hull drawn a unit long, its middle at the ship's place.)
     const lo = [Infinity, Infinity, Infinity],
       hi = [-Infinity, -Infinity, -Infinity];
@@ -160,8 +169,8 @@ export class RideScene {
     this.made.push({ mesh: flameMesh, material: fire });
     this.flame = new pc.Entity("ride-flame");
     this.flame.addComponent("render", { meshInstances: [new pc.MeshInstance(flameMesh, fire)] });
-    this.root.addChild(this.hull);
-    this.root.addChild(this.flame);
+    this.craft.addChild(this.hull);
+    this.craft.addChild(this.flame);
   }
 
   set visible(on: boolean) {
@@ -174,6 +183,8 @@ export class RideScene {
    */
   frame(dt: number, k: number, pace: number, burn: number): void {
     this.t += dt;
+    this.craft.setLocalPosition(-this.lateral * 0.48, 0, 0);
+    this.craft.setLocalEulerAngles(0, -this.lateral * 10, this.lateral * 18);
     const go = Math.min(60, 5 * pace) * dt,
       streak = Math.min(6, 0.12 + 0.25 * pace);
     for (let i = 0; i < SPECKS; i++) {

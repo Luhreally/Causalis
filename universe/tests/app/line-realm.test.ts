@@ -1,7 +1,8 @@
 // Live a Line's realm's year (C1): what a year came to, told as changes from the tally before it, and whether it went well.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { yearWent, yearWords, type CouncilTally } from "../../src/app/line-realm.ts";
+import { quote, settle, type Caravan } from "../../src/app/line-caravan.ts";
+import { councilOf, yearWent, yearWords, type CouncilTally } from "../../src/app/line-realm.ts";
 
 const was: CouncilTally = {
   people: 12000,
@@ -29,4 +30,54 @@ test("a realm's year told by what moved: people, lands, place, host, standing; n
   assert.equal(yearWent(was, lost), "fell");
   assert.deepEqual(yearWords(was, lost).slice(1), ["−1 land (3)", "its host −200 (700)"]);
   assert.equal(yearWent(was, { ...was, people: 11900 }), "fell");
+});
+
+test("council exposes all war prizes and caravan payments are collected once", async () => {
+  const responses: Record<string, unknown> = {
+    "reign.now": {
+      ...was,
+      realmName: "A",
+      tithe: 10,
+      head: 10,
+      neighbours: [{ short: "B", head: 22 }],
+    },
+    "reign.wars": {
+      wars: [],
+      lately: [],
+      foes: [
+        {
+          name: "B",
+          ref: "b",
+          can: true,
+          host: 100,
+          aims: [
+            { name: "Bay", cell: 2 },
+            { name: "Hill", cell: 3 },
+          ],
+        },
+      ],
+    },
+  };
+  const c = await councilOf(
+    { query: async (q: { type: string }) => responses[q.type] } as unknown as Parameters<
+      typeof councilOf
+    >[0],
+    "a",
+    "chief",
+    null,
+  );
+  assert.deepEqual(
+    c!.choices.map((ch) => ch.args.prize),
+    [undefined, 2, 3],
+  );
+  const p: Caravan = { cash: 8, body: 2, load: 4, profit: 0 };
+  const q = quote(c!, p, 0);
+  p.cash -= q.cost;
+  p.route = { ...q, year: q.years };
+  assert.equal(settle(p, 1), false);
+  assert.equal(p.cash, 0);
+  assert.ok(settle(p, 3));
+  assert.equal(p.cash, q.income);
+  assert.equal(settle(p, 4), false);
+  assert.equal(p.cash, q.income);
 });

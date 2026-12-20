@@ -415,6 +415,7 @@ function partWords(id: PartId, level: number, gained: boolean): string {
 }
 
 export type Daughter = {
+  readonly graft?: PartId;
   readonly traits: Traits;
   /** The part it gained or lost against its mother (null: none). */
   readonly part: { readonly id: PartId; readonly gained: boolean } | null;
@@ -615,14 +616,27 @@ export function lineAt(
   first: Traits,
   digest: string,
   saga: number,
-  gens: readonly { readonly pick: number; readonly my: number; readonly mated?: boolean }[],
+  gens: readonly {
+    readonly pick: number;
+    readonly my: number;
+    readonly graft?: PartId;
+    readonly mated?: boolean;
+  }[],
   gatesAt: (my: number) => Gates,
   liquid: Pick<LineFacts, "liquid" | "pigment">,
 ): Traits[] {
   const out = [first];
   gens.forEach((g, i) => {
     const d = daughtersOf(out[i]!, digest, saga, i, gatesAt(g.my), liquid, !!g.mated);
-    out.push(d[Math.max(0, Math.min(d.length - 1, g.pick))]!.traits);
+    const traits = d[Math.max(0, Math.min(d.length - 1, g.pick))]!.traits;
+    out.push(
+      g.graft
+        ? {
+            ...traits,
+            parts: { ...traits.parts, [g.graft]: Math.min(2, (traits.parts?.[g.graft] ?? 0) + 1) },
+          }
+        : traits,
+    );
   });
   return out;
 }

@@ -412,3 +412,42 @@ test("recall on the way out never grants food", () => {
   assert.equal(p.order, undefined);
   assert.equal(b.gathered, 0);
 });
+
+test("feeding a wild herd takes two days and protects it from hunters", () => {
+  const m = newMeadow(PLAN, 2, PLAN.seed),
+    b = newBand(m, 14, "the Ana", PLAN.seed, 8),
+    l = lead(b, true);
+  const q = m.beasts[0]!;
+  q.x = b.camp.x;
+  q.z = b.camp.z;
+  m.kinds[q.kind] = { ...m.kinds[q.kind]!, feed: "graze", tame: false };
+  b.food = 3;
+  assert.equal(l.tend(b, m, q.id), null);
+  assert.match(l.tend(b, m, q.id)!, /tomorrow/);
+  b.day++;
+  b.quarry = q.id;
+  assert.equal(l.tend(b, m, q.id), null);
+  assert.equal(b.food, 2);
+  assert.equal(b.quarry, -1);
+  assert.equal(m.kinds[q.kind]!.tame, true);
+});
+test("manual building refuses overlapping sites and spends seed only on success", () => {
+  const m = newMeadow(PLAN, 2, PLAN.seed),
+    b = newBand(m, 14, "the Ana", PLAN.seed, 8),
+    l = lead(b, true);
+  l.sprouted = { x: b.camp.x + 4, z: b.camp.z };
+  l.rising = true;
+  b.food = 5;
+  assert.ok(l.sowField(b, m, b.camp));
+  assert.equal(b.food, 5);
+  let placed = false;
+  for (let i = 0; i < 30 && !placed; i++) {
+    const site = { x: b.camp.x + Math.sin(i) * 24, z: b.camp.z + Math.cos(i) * 24 };
+    if (l.sowField(b, m, site)) continue;
+    placed = true;
+    assert.equal(l.fields[0]!.x, site.x);
+    assert.ok(l.raise(b, m, false, site));
+  }
+  assert.ok(placed);
+  assert.ok(b.food < 5);
+});

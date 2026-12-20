@@ -85,6 +85,7 @@ const BAND_KEPT = [
 ] as const;
 const LED_KEPT = [
   "party",
+  "herd",
   "fishing",
   "trips",
   "tripDay",
@@ -173,18 +174,16 @@ export class LineBand {
     const p = this.worker(),
       b = this.band!;
     if (!p || this.led?.party?.ids.includes(p.id)) return "Choose a free gatherer";
+    const spot = this.ground(x, y);
+    return spot ? sendWorker(b, this.meadow!, p, spot.x, spot.z) : "Tap the ground";
+  }
+  ground(x: number, y: number) {
     const cam = this.stage.camera.camera!,
       from = cam.screenToWorld(x, y, cam.nearClip),
       to = cam.screenToWorld(x, y, cam.farClip);
     const t = from.y / (from.y - to.y);
-    if (t < 0 || t > 1) return "Tap the ground";
-    return sendWorker(
-      b,
-      this.meadow!,
-      p,
-      (from.x + t * (to.x - from.x)) / M,
-      (from.z + t * (to.z - from.z)) / M,
-    );
+    if (t < 0 || t > 1) return null;
+    return { x: (from.x + t * (to.x - from.x)) / M, z: (from.z + t * (to.z - from.z)) / M };
   }
   tap(x: number, y: number) {
     const m = this.meadow!,
@@ -410,12 +409,15 @@ export class LineBand {
   }
 
   /** One of its village's builds begun: what came of it, in words. */
-  build(id: "home" | "field" | "hall"): { words: string; good: boolean } {
+  build(
+    id: "home" | "field" | "hall",
+    site?: { x: number; z: number },
+  ): { words: string; good: boolean } {
     const b = this.band!,
       m = this.meadow!,
       l = this.led!,
       day = isDay(bandHour(b)),
-      why = id === "field" ? l.sowField(b, m) : l.raise(b, m, id === "hall");
+      why = id === "field" ? l.sowField(b, m, site) : l.raise(b, m, id === "hall", site);
     return why
       ? { words: `${why[0]!.toUpperCase()}${why.slice(1)}`, good: false }
       : {
@@ -801,6 +803,8 @@ export class LineBand {
         p.carry = 0;
         p.carrying = null;
       }
+    if (l.herd && l.herd.feeds >= 2)
+      for (const kind of this.meadow!.kinds) if (kind.lineage === l.herd.lineage) kind.tame = true;
     this.time = k.time;
     this.look.x = b.camp.x;
     this.look.z = b.camp.z;

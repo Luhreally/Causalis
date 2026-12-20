@@ -545,3 +545,10 @@ test("what a line's cells carry into its first body: each part's start, its way 
   assert.equal(plain.eyes, undefined);
   assert.equal(plain.leans[0], "drifter", "one that ate the light drifts in it");
 });
+
+test("a purchased cell part replays across a saved division", () => {
+  const at = (my: number) => cellGates(WATER, RUNGS, my, 0.9);
+  const natural = lineAt(first, "w1", 3, [{ pick: 0, my: 3700 }], at, WATER)[1]!;
+  const graft = lineAt(first, "w1", 3, [{ pick: 0, my: 3700, graft: "wall" }], at, WATER)[1]!;
+  assert.equal(graft.parts?.wall, Math.min(2, (natural.parts?.wall ?? 0) + 1));
+});

@@ -1,5 +1,13 @@
 # Handoff
 
+## Lineage expansion · cell through space
+
+Cell division offers a chemistry-compatible part for one spark. Generation records replay grafts in lineAt. Tapping a compatible animal approaches and calls it with priority for available pack slots. Tribal Food includes two-day species taming. Placement uses the normal construction checks and costs. Neighbour raids have rush, flank and stealth options, still resolved immediately.
+
+The council groups host commands into selectors with explicit war prizes, peace terms, decrees, town requests and envoy targets. Trade routes read real neighbours, relative wealth, unrest, tithe and elapsed world years. The caravan account is saved per lineage. The first six profit earn a spark. Ship helm and model change local steering only. After a tracked colony arrives, open Surface expedition in Stars. Outpost survey sites, air plants, groves and habitats are local to that saga. The first habitat per outpost awards one spark. The surface game does not rewrite planet climate, diplomatic borders or colony population. No added global simulation ticks.
+
+Tests in universe include node tools/outpost-mobile.mjs for phone-sized fixtures, node tools/journey-mobile.mjs --council for real world menus, node tools/cell-mobile.mjs and node --test tests/app/line*.test.ts tests/view/band*.test.ts tests/view/line*.test.ts tests/view/meadow.test.ts tests/host/line*.test.ts tests/host/saga.test.ts tests/perf/line.test.ts. Test actual long voyages and iPhone memory separately.
+
 ## Individual gathering orders
 
 In Lead a band tap a free gatherer or cycle with Gatherer. Tap grass to send them out, Recall to turn back, or × to release selection while work continues. Orders are kept on BandPerson and use the existing food delivery and grass pool. Ordinary expeditions exclude assigned workers. The meadow itself regenerates on reload as before. Test with node tools/journey-mobile.mjs --worker and node --test tests/view/band*.test.ts.

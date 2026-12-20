@@ -23,6 +23,8 @@ import { LineClock, yearPace } from "./line-time.ts";
 import { LineSound } from "./line-sound.ts";
 import { councilOf, yearWent, yearWords, type Council } from "./line-realm.ts";
 import { starMap } from "./line-stars.ts";
+import { tradePanel, type Caravan } from "./line-caravan.ts";
+import { outpost, newPost, type Outpost } from "./line-outpost.ts";
 import { ShipRide } from "./line-ride.ts";
 import { drawPortrait, el } from "../ui/index.ts";
 import type { PlaceLoading } from "../ui/place-loading.ts";
@@ -158,6 +160,8 @@ export type LineFlow = {
 /** A saga as the page keeps it (host/saga.ts keeps it as it is given). */
 type SagaData = {
   readonly v: 2;
+  outposts?: Record<string, Outpost>;
+  caravan?: Caravan;
   ancestry?: Traits[];
   cell?: {
     x: number; y: number; energy: number; heading: number;
@@ -176,6 +180,7 @@ type SagaData = {
   readonly first: Traits;
   gens: {
     pick: number;
+    graft?: PartId;
     my: number;
     took: Daughter["took"];
     reasons: readonly string[];
@@ -1083,11 +1088,24 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
 
   /** The daughters of a division, to choose among: each what it is and why, and what it does here. */
-  const openPicker = () => {
+  const openPicker = (graft?: PartId) => {
     if (!traits || !facts || !saga) return;
     const gen = saga.gens.length,
       mated = !!hand?.mated,
       ds = daughtersOf(traits, saga.digest, sagaId, gen, gatesNow(), facts, mated);
+    if (graft && partsAllowed(facts).includes(graft) && (saga.sparks ?? 0) > 0) {
+      ds.forEach((dt, i) => {
+        const old = dt.traits.parts?.[graft] ?? 0;
+        if (old >= 2) return;
+        ds[i] = {
+          ...dt,
+          traits: { ...dt.traits, parts: { ...dt.traits.parts, [graft]: old + 1 } },
+          part: { id: graft, gained: true },
+          reasons: ["Graft " + PARTS[graft].name + " · costs 1 spark", ...dt.reasons],
+          graft,
+        };
+      });
+    }
     choosing = ds;
     const box = el("div", "line-card line-pick"),
       head = el("div", "line-card-head"),
@@ -1105,6 +1123,25 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       q,
     );
     const list = el("div", "line-pick-list");
+    if ((saga.sparks ?? 0) > 0) {
+      const select = document.createElement("select");
+      select.className = "line-graft";
+      select.setAttribute("aria-label", "Cell part");
+      select.add(new Option("Natural division · keep sparks (" + saga.sparks + ")", ""));
+      for (const part of partsAllowed(facts))
+        select.add(new Option(PARTS[part].name + " · 1 spark", part));
+      select.value = graft ?? "";
+      select.onchange = () => openPicker((select.value as PartId) || undefined);
+      list.append(select);
+      if (graft)
+        list.append(
+          el(
+            "small",
+            "",
+            PARTS[graft].does + " · only marked daughters spend a spark. Level two is the limit.",
+          ),
+        );
+    }
     ds.forEach((dt, i) => {
       const b = el("button", `line-daughter${dt.took ? " took" : ""}`),
         t = dt.traits,
@@ -1169,6 +1206,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       chosen = ds[Math.max(0, Math.min(ds.length - 1, i))]!;
     saga.gens.push({
       pick: ds.indexOf(chosen),
+      ...(chosen.graft ? { graft: chosen.graft } : {}),
       my,
       took: chosen.took,
       reasons: chosen.reasons,
@@ -1188,6 +1226,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     choosing = null;
     layer(null);
     if (!next) return;
+    if (chosen.graft) saga.sparks = Math.max(0, (saga.sparks ?? 0) - 1);
     noises.play("split");
     juice?.divided();
     wasFull = false;
@@ -1468,6 +1507,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     return true;
   };
   /** What its village raises next (2026-12-02): a home, a field or its hall, chosen; the village's growth shown. */
+  let placement: "home" | "field" | "hall" | null = null;
   const buildCard = () => {
     if (!band) return;
     const offers = band.buildOffers(),
@@ -1493,9 +1533,23 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         "What does the village raise next?",
         [
           `Your village: ${g ? `${g.homes} more ${g.homes === 1 ? "home" : "homes"}, ${g.fields} more ${g.fields === 1 ? "field" : "fields"}` : ""}${l && l.hallBuilt() >= 1 ? ", its hall" : ""}; ${b?.people.length ?? 0} people, ${(b?.food ?? 0).toFixed(1)} days of food.`,
+          "Choose Place to tap a site yourself, or let the village find open ground.",
           ...offers.map((o) => `${o.icon} ${o.label}: ${o.words}.`),
         ],
-        [...keys, key("Not now", () => layer(null), true)],
+        [
+          ...offers
+            .filter((o) => o.can)
+            .map((o) =>
+              key("Place " + o.label, () => {
+                placement = o.id;
+                band!.selected = -1;
+                layer(null);
+                hud.say("Tap open ground within 40 m of the fire", true);
+              }),
+            ),
+          ...keys,
+          key("Not now", () => layer(null), true),
+        ],
         "help:rise",
       ),
     );
@@ -1668,10 +1722,16 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   const workerHint = () => hud.say("Tap grass to gather · tap the name to cycle workers", true);
   workerButton.onclick = () => {
     if (!band?.band) return;
+    if (placement) {
+      placement = null;
+      buildCard();
+      return;
+    }
     if (band.chooseWorker()) workerHint();
     else hud.say("No free gatherers right now", false);
   };
   releaseButton.onclick = () => {
+    placement = null;
     if (band) band.selected = -1;
   };
   let orderVersion = 0;
@@ -1681,7 +1741,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     void d.checkpoint().then((ok) => {
       if (version !== orderVersion) return;
       orders.dataset.saved = ok ? "yes" : "no";
-      if (!ok && leading) hud.say("Order active, but saving failed", false);
+      if (!ok && on) hud.say("Changes active, but saving failed", false);
     });
   };
   recallButton.onclick = () => {
@@ -1717,6 +1777,37 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       hour < 7.5 ||
       hour >= 18 ||
       !b.people.some((p) => p.hunter);
+    const meadow = band.meadow;
+    const candidates = meadow.beasts
+      .filter((q) => {
+        const k = meadow.kinds[q.kind]!;
+        return (
+          !k.tame &&
+          ["graze", "browse", "peck"].includes(k.feed) &&
+          (!l.herd || k.lineage === l.herd.lineage) &&
+          Math.hypot(q.x - b.camp.x, q.z - b.camp.z) <= 46
+        );
+      })
+      .sort(
+        (a, c) =>
+          Math.hypot(a.x - b.camp.x, a.z - b.camp.z) - Math.hypot(c.x - b.camp.x, c.z - b.camp.z),
+      );
+    const animal = candidates[0],
+      herd = l.herd;
+    const feed = key(animal ? "Feed " + meadow.kinds[animal.kind]!.name : "Feed herd", () => {
+      if (!animal) return;
+      const why = l.tend(b, meadow, animal.id);
+      layer(null);
+      hud.say(
+        why ??
+          (l.herd!.feeds === 2
+            ? "Herd tamed · hunters will spare it"
+            : "Trust gained · feed this species again tomorrow"),
+        !why,
+      );
+      if (!why) saveOrder();
+    });
+    feed.disabled = !animal || herd?.day === b.day || b.food < 1 || !!b.going;
     const fishWhy = l.fishBlocked(b, band.meadow);
     const trip = (long: boolean, fish = false) => {
       const button = key(fish ? "Fish" : long ? "🥾 Long trek" : "🧺 Forage", () => {
@@ -1767,6 +1858,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             : (l.tripBlocked(b, false) ??
               "Forage for 2 hours for 1.25 days of food, or spend 1 day of food on a 5-hour trek for 3.5 days. Gatherer training raises both yields."),
           ...(l.tripHours ? [] : [fishWhy ?? "Fish for 7 hours for 2.75 days of food."]),
+          herd && herd.feeds >= 2
+            ? herd.name + " herd · 0.35 days of food each dawn while present."
+            : (herd ? "Trust 1/2 · " + herd.name + ". " : "") +
+              (animal
+                ? "Feed on two separate days to tame. Each feeding costs half a day. Keep at least one day before feeding."
+                : "No suitable herd within 46 m."),
           "One expedition a day. Return by 18:00. Hunts and trips both advance your goals.",
           lineWay() === "together"
             ? "Social lineage · Feasts cost one day of food."
@@ -1779,7 +1876,14 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
             (b.kills ? "✓" : "○") +
             " hunt to earn an extra council order each year when your village rises.",
         ],
-        [hunt, trip(false), trip(true), trip(false, true), key("Back", () => layer(null), true)],
+        [
+          hunt,
+          trip(false),
+          trip(true),
+          trip(false, true),
+          ...(herd && herd.feeds >= 2 ? [] : [feed]),
+          key("Back", () => layer(null), true),
+        ],
         "help:band",
       ),
     );
@@ -1787,6 +1891,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   foodButton.onclick = foodCard;
   const leaveBand = () => {
     foodButton.hidden = true;
+    placement = null;
     orders.hidden = true;
     band?.leave();
     leading = false;
@@ -1931,13 +2036,15 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     foodButton.hidden = false;
     orders.hidden = false;
     const worker = band.worker();
-    releaseButton.hidden = !worker;
+    releaseButton.hidden = !worker && !placement;
     recallButton.hidden = !worker?.order || worker.order.back;
-    const workerLabel = worker
-      ? (worker.name || "Worker " + worker.id) +
-        " · " +
-        (worker.order?.back ? "homeward" : worker.doing)
-      : "Gatherer";
+    const workerLabel = placement
+      ? "Place " + placement
+      : worker
+        ? (worker.name || "Worker " + worker.id) +
+          " · " +
+          (worker.order?.back ? "homeward" : worker.doing)
+        : "Gatherer";
     if (workerButton.textContent !== workerLabel) workerButton.textContent = workerLabel;
     const label = l.tripHours > 0 ? "🧺 " + Math.ceil(l.tripHours) + "h" : "🧺 Food";
     if (foodButton.textContent !== label) foodButton.textContent = label;
@@ -2339,6 +2446,30 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     return c;
   };
   const space = {
+    trade: (c: Council, year: number) => {
+      const data = saga!;
+      const caravan = data.caravan ?? { cash: 8, body: 0, load: 0, profit: 0 };
+      return tradePanel(c, year, caravan, (reward) => {
+        if (data !== saga) return;
+        data.caravan = caravan;
+        if (reward) earnSparks(1, "your first profitable trading circuit");
+        saveOrder();
+      });
+    },
+    outpost: (sh: LineStars["ships"][number]) => {
+      const data = saga!,
+        id = "site:" + sh.star + ":" + sh.land;
+      const post = data.outposts?.[id] ?? newPost();
+      return outpost(sh, post, (earned) => {
+        if (saga !== data) return;
+        (data.outposts ??= {})[id] = post;
+        if (earned) {
+          data.sparks = (data.sparks ?? 0) + 1;
+          noises.play("rise");
+        }
+        saveOrder();
+      });
+    },
     map: (st: LineStars) => {
       const box = el("div", "line-star-box");
       box.append(
@@ -2782,7 +2913,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
   const decide = async (i: number) => {
     const ch = storyCouncil?.choices[i];
-    if (!ch || !saga) return;
+    if (!ch?.can || !saga) return;
+    if (
+      saga.realm?.year === yearNow() &&
+      saga.realm.said &&
+      (saga.realm.words ?? 1) >= 1 + (saga.better?.counsel ?? 0)
+    )
+      return;
     await keepBeforeRule();
     const r = await d.client
       .command(ch.type, ch.args)
@@ -4732,6 +4869,18 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       return;
     }
     if (!leading || !band?.band) return;
+    if (placement) {
+      const at = band.ground(x, y);
+      if (!at) return;
+      const r = band.build(placement, at);
+      hud.say(r.good ? r.words : r.words + " · try another spot or ×", r.good);
+      if (r.good) {
+        placement = null;
+        guide.did("build");
+        saveOrder();
+      }
+      return;
+    }
     if (band.worker()) {
       const why = band.groundOrder(x, y);
       hud.say(why ?? "Gather here, then bring the food home", !why);
@@ -5202,15 +5351,35 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     guide.did("neighbours");
     pages.redraw();
   };
-  const raid = (i: number) => {
+  const raid = (i: number, plan: "rush" | "flank" | "steal" = "rush") => {
     const n = neighbours[i],
       b = band?.band;
     if (!n || !b || n.met) return;
-    const ours = bandGrown() * (lineWay() === "hunters" ? 1.5 : 1),
+    const available = b.people.filter(
+      (p) => p.kin === "grown" && !p.order && !band?.led?.party?.ids.includes(p.id),
+    ).length;
+    if (!available) return;
+    const ours =
+        available *
+        (lineWay() === "hunters" ? 1.5 : 1) *
+        (plan === "flank" ? 1.4 : plan === "steal" ? 0.8 : 1),
       theirs = Math.max(1, Math.round(n.size * 0.6));
+    if (plan === "flank") {
+      if (b.food < 1) return;
+      b.food--;
+    }
+    if (plan === "steal" && ours <= theirs) {
+      n.met = "raid";
+      keepMet();
+      guide.did("neighbours");
+      pages.redraw();
+      saveOrder();
+      hud.say("Spotted · the scouts escaped empty-handed. Expect reprisals.", false);
+      return;
+    }
     n.met = "raid";
     if (ours > theirs) {
-      const took = Math.min(4, Math.max(1, n.size * 0.3));
+      const took = Math.min(4, Math.max(1, n.size * 0.3)) * (plan === "steal" ? 0.5 : 1);
       b.food += took;
       noises.play("pop");
       hud.say(
@@ -5218,12 +5387,15 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       );
     } else {
       // (Outnumbered: one of its grown does not come home.)
-      const fell = [...b.people].reverse().find((p) => p.kin === "grown");
+      const fell = [...b.people]
+        .reverse()
+        .find((p) => p.kin === "grown" && !p.order && !band?.led?.party?.ids.includes(p.id));
       if (fell) b.people.splice(b.people.indexOf(fell), 1);
       noises.play("loss");
       hud.say(`⚔️ The ${n.people} were too many: one of yours fell in the raid. Foes now`, false);
     }
     keepMet();
+    saveOrder();
     guide.did("neighbours");
     pages.redraw();
   };
@@ -5256,7 +5428,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       ours = bandGrown(),
       parts: HTMLElement[] = [
         para(
-          `The bands camped about yours, as your world camps them. A feast (${feastCost()} ${feastCost() === 1 ? "day" : "days"} of your food) makes them friends, who share their meat when you run low. A raid takes their food if your grown outnumber theirs, else one of yours falls; they are foes after, and raid back by night now and then.`,
+          `The bands camped about yours, as your world camps them. A feast (${feastCost()} ${feastCost() === 1 ? "day" : "days"} of your food) makes them friends, who share their meat when you run low. Compare your available strength with their defenders. Workers on orders or expeditions stay out of raids. A failed rush or flank costs a life.`,
         ),
         fact(
           "Your band",
@@ -5292,7 +5464,30 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         const r = el("button", "line-card-other line-raid", "⚔️ Raid their camp");
         r.title = `Your ${ours} grown${lineWay() === "hunters" ? " (hunters: each stands for one and a half)" : ""} against some ${Math.max(1, Math.round(n.size * 0.6))} of theirs`;
         r.onclick = () => raid(i);
-        row.append(f, r);
+        const flank = key("Flank · 1 day of food", () => raid(i, "flank")),
+          steal = key("Steal supplies", () => raid(i, "steal"));
+        flank.disabled = !b || b.food < 1;
+        const available =
+          b?.people.filter(
+            (p) => p.kin === "grown" && !p.order && !band?.led?.party?.ids.includes(p.id),
+          ).length ?? 0;
+        if (!available) flank.disabled = r.disabled = steal.disabled = true;
+        const power = available * (lineWay() === "hunters" ? 1.5 : 1),
+          def = Math.max(1, Math.round(n.size * 0.6));
+        parts.push(
+          para(
+            "Defenders " +
+              def +
+              " · rush " +
+              power.toFixed(1) +
+              " · flank " +
+              (power * 1.4).toFixed(1) +
+              " · stealth " +
+              (power * 0.8).toFixed(1) +
+              ". Beat their strength to win. Stealth takes half the loot but risks no deaths. All raids make enemies.",
+          ),
+        );
+        row.append(f, r, flank, steal);
         parts.push(row);
       }
     });
@@ -6463,7 +6658,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     [
       "Other bands of your world's people camp about yours: the other camps of its land, and the nearest of the lands beside it, each as many as the world camps there.",
       "🍖 Feast with one: it costs two days of your band's food (three needed to give it), and they are your friends: when your band is down to its last day of food, they share their meat.",
-      "⚔️ Raid one: where your grown outnumber the grown of theirs that would stand against you, your band takes some of their food; where they are too many, one of yours falls. Either way they are your foes, and now and then raid your camp by night for food.",
+      "⚔️ A rush uses your available adults. Flanking costs one day of food and adds 40% strength. Stealth reduces strength by 20% and takes half the food, with no deaths. A failed rush or flank costs a life. After any raid, enemies may retaliate at night.",
       "What your line's bodies were carries over: a line that kept together (a pack, friends of other kinds) feasts for one day of food, not two; a line that hunted (two kills or more) raids with each grown standing for one and a half. The neighbours' page says which.",
       "What your band did with its neighbours is kept in your line's story.",
     ],
@@ -6480,6 +6675,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     "Leading a band",
     [
       "A band of your world's people lives its own day, as every band seen near does: out gathering and hunting by day, home by dusk, asleep by night, its crafts by the fire. You lead it: the stick moves where you look (the ring on the ground).",
+      "Tap Gatherer, then grass to harvest. In Food, feed a wild herd on two different days to tame it. Once your village grows, choose Place and tap clear land for homes, fields or a hall.",
       "🏹 Hunt picks wild game near the ring or searches within 64 m of camp. Drag to stop following. 🧺 Food offers daily gathering trips even on lands with no game. Two trips unlock cheaper feasts. 🚶 Walk on packs up the camp and walks the band to the ground you look at. 🌾 Seed sends the gatherers to the grass for its seed instead of the woods.",
       "A band fed well three days running has a child; one starved three days running loses its weakest. Seed eaten by a fire is dropped there: where a wild grain grows, a camp come back to after some days has it growing thick. That is how sowing came to people. Once your band has seen it, and has hunted or completed a gathering trip and had a child (the bar at the top), 🌱 Sow teaches your land to sow.",
       "⏩ Rest: when its store is full (six days of food) and no beast is where you look, the band can rest the day through: the day and the night pass quickly, on to the morning. A child comes of full nights.",
@@ -6516,6 +6712,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     "Aboard your ship",
     [
       "You ride along with a ship of your realm, between the stars, as the god game's own fleets are ridden: drag to look about it. Your world's years pass as you ride, a year every three seconds, or a year a second; ⏭ To its landing lets them go as fast as they can. Hold stops them.",
+      "Choose Take helm to steer sideways and Hull to change handling. After arrival, open Surface expedition on the Stars page to land, survey deposits and build a habitat.",
       "What you see aboard is what your world keeps of the ship: a land of your realm's like any other, its people living, born and dying on the way. Food is what they eat against what they need; their work is the share of it that goes to keeping them alive aboard; grievance is how your realm's order reads their mood. What happens to them is told as it happens.",
       "You only ride along: the ship goes as the voyage goes. When it comes down, its first colony is founded on the world it sailed for. Leave the ship to stop riding; the years passed stay passed.",
     ],

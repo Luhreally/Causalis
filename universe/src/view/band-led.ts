@@ -188,6 +188,32 @@ export class LedBand {
 
   party: GatheringParty | null = null;
   pendingMeals = 0;
+  herd?: { lineage: number; name: string; day: number; feeds: number };
+  tend(b: BandState, m: MeadowState, id: number) {
+    const q = m.beasts.find((o) => o.id === id),
+      k = q && m.kinds[q.kind];
+    if (!q || !k || !["graze", "browse", "peck"].includes(k.feed) || k.tame)
+      return "Choose a wild grazer, browser or pecker";
+    if (b.going || Math.hypot(q.x - b.camp.x, q.z - b.camp.z) > 46)
+      return "Camp within 46 m of the animal";
+    if (this.herd && this.herd.lineage !== k.lineage) return "Already tending " + this.herd.name;
+    if (this.herd?.day === b.day) return "Feed again tomorrow";
+    if (b.food < 1) return "Keep one day of food before feeding";
+    b.food -= 0.5;
+    this.herd = {
+      lineage: k.lineage,
+      name: k.name,
+      day: b.day,
+      feeds: (this.herd?.feeds ?? 0) + 1,
+    };
+    q.energy = 1;
+    if (this.herd.feeds >= 2) {
+      k.tame = true;
+      if (b.quarry >= 0 && m.beasts.some((o) => o.id === b.quarry && o.kind === q.kind))
+        b.quarry = -1;
+    }
+    return null;
+  }
   fishing = false;
   fishBlocked(b: BandState, m: MeadowState): string | null {
     const pond = m.pond;
@@ -368,7 +394,18 @@ export class LedBand {
     )
       freshTracks(b, m);
     if (b.camps > camps) this.camped(b);
-    if (b.day > day) this.night(b);
+    if (b.day > day) {
+      this.night(b);
+      const herd = this.herd;
+      if (
+        herd &&
+        herd.feeds >= 2 &&
+        m.beasts.some((q) => m.kinds[q.kind]?.lineage === herd.lineage)
+      ) {
+        b.food += 0.35;
+        b.news.push(herd.name + " herd provided 0.35 days of food.");
+      }
+    }
   }
 
   /** At nightfall: a child born to a band long well fed; the weakest lost to a band long starved. */
@@ -477,17 +514,17 @@ export class LedBand {
    * A field sown beside its first, its village growing (by day; a day's seed out of its store): null, or why not. Its
    * ground found as a home's is, clear of all else.
    */
-  sowField(b: BandState, m: MeadowState): string | null {
+  sowField(b: BandState, m: MeadowState, site?: { x: number; z: number }): string | null {
     if (!this.rising) return "its village sows more fields once it is founded";
     if (!this.settledAt(b)) return "the band is not camped by its grain";
     if (this.fields.length >= MORE_FIELDS) return `its ${MORE_FIELDS} more fields are sown`;
     const hour = bandHour(b);
     if (hour < OUT || hour >= HOME) return "they sow by day";
     if (b.food < FIELD_SEED + 0.5) return "too little in its store to spare the seed";
-    const at = this.groundFor(b, m, FIELD_R);
+    const at = this.groundFor(b, m, FIELD_R, site);
     if (!at) return "there is no clear ground about the camp for a field";
     b.food -= FIELD_SEED;
-    this.fields.push({ x: at.x, z: at.z, r: FIELD_R, sown: b.day, yields: 0 });
+    this.fields.push({ x: at.x, z: at.z, r: FIELD_R * b.spread, sown: b.day, yields: 0 });
     b.news.push(`A new field is sown by the village: it ripens in ${RIPE_DAYS} days.`);
     return null;
   }
@@ -497,6 +534,7 @@ export class LedBand {
     b: BandState,
     m: MeadowState,
     r0: number,
+    site?: { x: number; z: number },
   ): { x: number; z: number; a: number } | null {
     const r = r0 * b.spread,
       ring =
@@ -504,11 +542,23 @@ export class LedBand {
         3.4 * b.spread +
         r +
         1;
-    for (let k = 0; k < 48; k++) {
-      const a = (k * 2.39996) % (2 * Math.PI),
+    for (let k = 0; k < (site ? 1 : 48); k++) {
+      const a = site
+          ? Math.atan2(site.x - b.camp.x, site.z - b.camp.z)
+          : (k * 2.39996) % (2 * Math.PI),
         d = ring + 2 * Math.floor(k / 12) * r,
-        x = b.camp.x + Math.sin(a) * d,
-        z = b.camp.z + Math.cos(a) * d;
+        x = site?.x ?? b.camp.x + Math.sin(a) * d,
+        z = site?.z ?? b.camp.z + Math.cos(a) * d;
+      if (site) {
+        const range = Math.hypot(x - b.camp.x, z - b.camp.z);
+        if (
+          !Number.isFinite(range) ||
+          range < r + 3 ||
+          range > 40 ||
+          (this.sprouted && Math.hypot(this.sprouted.x - x, this.sprouted.z - z) < 6 + r)
+        )
+          continue;
+      }
       if (Math.abs(x) > MEADOW_W / 2 - r - 2 || Math.abs(z) > MEADOW_H / 2 - r - 2) continue;
       if (m.pond && Math.hypot(x - m.pond.x, z - m.pond.z) < m.pond.r + r + 2) continue;
       if (m.shrubs.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + r + 1)) continue;
@@ -531,7 +581,12 @@ export class LedBand {
    * places about the camp past its shelters, in from the meadow's edge, off the pond, clear of the woods, the shelters and
    * the homes raised before: one thing to a piece of ground.
    */
-  raise(b: BandState, m: MeadowState, hall = false): string | null {
+  raise(
+    b: BandState,
+    m: MeadowState,
+    hall = false,
+    site?: { x: number; z: number },
+  ): string | null {
     if (!this.settledAt(b)) return "the band is not camped by its grain";
     if (this.raising >= 0)
       return `a ${this.homes[this.raising]!.hall ? "hall" : "home"} is being raised already`;
@@ -544,11 +599,23 @@ export class LedBand {
         3.4 * b.spread +
         r +
         1;
-    for (let k = 0; k < 36; k++) {
-      const a = (k * 2.39996) % (2 * Math.PI),
+    for (let k = 0; k < (site ? 1 : 36); k++) {
+      const a = site
+          ? Math.atan2(site.x - b.camp.x, site.z - b.camp.z)
+          : (k * 2.39996) % (2 * Math.PI),
         d = ring + 2 * Math.floor(k / 12) * r,
-        x = b.camp.x + Math.sin(a) * d,
-        z = b.camp.z + Math.cos(a) * d;
+        x = site?.x ?? b.camp.x + Math.sin(a) * d,
+        z = site?.z ?? b.camp.z + Math.cos(a) * d;
+      if (site) {
+        const range = Math.hypot(x - b.camp.x, z - b.camp.z);
+        if (
+          !Number.isFinite(range) ||
+          range < r + 3 ||
+          range > 40 ||
+          (this.sprouted && Math.hypot(this.sprouted.x - x, this.sprouted.z - z) < 6 + r)
+        )
+          continue;
+      }
       if (Math.abs(x) > MEADOW_W / 2 - r - 2 || Math.abs(z) > MEADOW_H / 2 - r - 2) continue;
       if (m.pond && Math.hypot(x - m.pond.x, z - m.pond.z) < m.pond.r + r + 2) continue;
       if (m.shrubs.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + r + 1)) continue;

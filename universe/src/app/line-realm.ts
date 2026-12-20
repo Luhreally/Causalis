@@ -45,6 +45,10 @@ export type Council = {
   readonly title: string;
   readonly tally: CouncilTally;
   readonly choices: readonly CouncilChoice[];
+  readonly markets?: ReignNow["neighbours"];
+  readonly wealth?: number;
+  readonly tithe?: number;
+  readonly fronts?: readonly string[];
 };
 
 /** Words that open with a capital put mid-sentence ("A granary" → "a granary"). */
@@ -178,7 +182,97 @@ export async function councilOf(
       args: { ...who, against: foe.ref },
     });
   }
+  // Keep the recommended orders first for automatic play. The manual picker
+  // can target each offer the host exposed, including a specific war prize.
+  const seen = new Set(choices.map((c) => JSON.stringify(c.args)));
+  const add = (c: CouncilChoice) => {
+    const id = JSON.stringify(c.args);
+    if (seen.has(id)) return;
+    seen.add(id);
+    choices.push(c);
+  };
+  if (offers && !offers.shut)
+    for (const o of [...offers.raises, ...offers.firsts]) {
+      add({
+        kind: "build",
+        type: "town.ask",
+        icon: o.icon || "🏗️",
+        label: (o.kind === "raise" ? "Build " : "Prioritize ") + o.name,
+        words: o.note,
+        can: true,
+        args: { village: offers.town, kind: o.kind, what: o.what, by: who },
+      });
+    }
+  for (const l of decrees?.laws ?? [])
+    for (const o of l.options)
+      if (o.label !== l.now) {
+        add({
+          kind: "law",
+          type: "reign.decree",
+          icon: "📜",
+          label: l.title + " · " + o.label,
+          words: o.words,
+          can: o.can,
+          args: { ...who, law: l.law, to: o.to },
+        });
+      }
+  for (const r of envoys?.realms ?? [])
+    for (const e of r.errands) {
+      add({
+        kind: "court",
+        type: "reign.envoy",
+        icon: "🤝",
+        label: e.label + " to " + r.name,
+        words: e.words,
+        can: e.can,
+        args: { ...who, to: r.ref, errand: e.errand },
+      });
+    }
+  for (const war of wars?.wars ?? [])
+    for (const o of war.offers) {
+      add({
+        kind: "peace",
+        type: "reign.peace",
+        icon: "🕊️",
+        label: war.foeName + " · " + o.label,
+        words: o.words,
+        can: war.can && o.can,
+        args: { ...who, with: war.foe, offer: o.id },
+      });
+    }
+  for (const foe of wars?.foes ?? [])
+    for (const aim of [null, ...foe.aims]) {
+      add({
+        kind: "fight",
+        type: "reign.war",
+        icon: "⚔️",
+        label: foe.name + (aim ? " · seize " + aim.name : " · declare war"),
+        words: [
+          foe.regard,
+          foe.known ?? foe.host.toLocaleString("en") + " under arms",
+          foe.words,
+        ].join(" · "),
+        can: foe.can,
+        args: { ...who, against: foe.ref, ...(aim ? { prize: aim.cell } : {}) },
+      });
+    }
   return {
+    markets: now.neighbours,
+    wealth: now.head,
+    tithe: now.tithe,
+    fronts: [
+      ...(wars?.wars ?? []).map(
+        (w) =>
+          w.foeName +
+          " · " +
+          w.battles +
+          " battles · losses " +
+          w.fallen.join(" / ") +
+          " · " +
+          (w.last?.words ?? w.words),
+      ),
+      ...(wars?.lately ?? []).slice(0, 3).map((w) => w.came),
+    ],
     realm,
     name: now.realmName,
     ruler: now.ruler,

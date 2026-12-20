@@ -159,6 +159,27 @@ try {
       const stars = await p.evaluate(() => globalThis.causalis.lineMode.storyStars());
       console.log(engine.name(), stars.realm, stars.wants, stars.path.done, stars.path.of);
       assert.ok(stars.realm);
+      if (process.argv.includes("--council")) {
+        await p.getByText("Open the council ›", { exact: true }).tap();
+        const select = p.locator(".line-council select").first();
+        await select.waitFor();
+        await select.selectOption({ index: 1 });
+        const option = await select.locator("option:checked").innerText();
+        const cost = await select.locator("..").locator(".line-council-what").innerText();
+        assert.ok(cost.includes(option.replace(/^Locked · /, "")));
+        const layout = await p.locator(".line-page").evaluate((el) => ({
+          width: el.clientWidth,
+          full: el.scrollWidth,
+          over: [...el.querySelectorAll("*")]
+            .filter((x) => x.getBoundingClientRect().right > el.getBoundingClientRect().right + 1)
+            .map((x) => x.className)
+            .slice(0, 8),
+        }));
+        assert.ok(layout.full <= layout.width + 1, JSON.stringify(layout));
+        assert.deepEqual(errors, []);
+        console.log(engine.name(), "council options passed", cost);
+        continue;
+      }
       await p.getByText("Advance toward launch", { exact: true }).tap();
       await p.getByText("Stop", { exact: true }).first().tap();
       await p.waitForFunction(

@@ -164,6 +164,8 @@ export function storyPage(
   rule: (text: string, choice: number | "pass" | "age" | "regain", can: boolean) => HTMLElement,
   /** Its stars played: the map, the star picked on it, and the years let pass until a ship sails or comes down. */
   space: {
+    readonly trade?: (c: Council, year: number) => HTMLElement;
+    readonly outpost?: (sh: LineStars["ships"][number]) => HTMLElement;
     readonly map: (st: LineStars) => HTMLElement;
     readonly picked: string | null;
     readonly landing: (st: LineStars, star: string) => HTMLElement | null;
@@ -361,6 +363,7 @@ export function storyPage(
         gauges.append(column);
       }
       parts.push(gauges);
+      if (space.trade && c.markets?.length) parts.push(space.trade(c, w.year));
       if (s.year.last.length) parts.push(fact("Last year", s.year.last.join("; ")));
       parts.push(
         para(
@@ -371,7 +374,14 @@ export function storyPage(
       );
       const jump = el("div", "line-council-jump");
       parts.push(jump);
+      for (const front of c.fronts ?? []) parts.push(fact("War report", front));
+      const groups = new Map<string, number[]>();
       c.choices.forEach((ch, i) => {
+        if (!groups.has(ch.kind)) groups.set(ch.kind, []);
+        groups.get(ch.kind)!.push(i);
+      });
+      groups.forEach((indices) => {
+        const ch = c.choices[indices[0]!]!;
         // (Each a block of its own: what it is, what it would cost or why not, and its key.)
         const box = el("div", ch.can ? "line-council" : "line-council cannot");
         const shortcut = el(
@@ -393,26 +403,42 @@ export function storyPage(
         const feasts = (s.neighbours ?? []).filter((n) => n.met === "feast").length,
           raids = (s.neighbours ?? []).filter((n) => n.met === "raid").length,
           way = feasts > raids ? "court" : raids > feasts ? "fight" : null;
-        box.append(
-          el("div", "line-council-what", `${ch.icon} ${ch.label}`),
-          ...(way && ch.kind === way
-            ? [
-                el(
-                  "div",
-                  "line-council-way",
-                  way === "court"
-                    ? "✨ Your people's way: their band feasted its neighbours"
-                    : "✨ Your people's way: their band raided its neighbours",
-                ),
-              ]
-            : []),
-          el("div", "line-council-cost", ch.words),
-          rule(
-            ch.can ? "Order · " + ch.label : "Unavailable",
-            i,
-            ch.can && (!s.year.said || (s.year.more ?? 0) > 0),
-          ),
-        );
+        const select = document.createElement("select");
+        select.setAttribute("aria-label", shortcut.textContent ?? ch.kind);
+        for (const i of indices) {
+          const option = c.choices[i]!;
+          select.add(new Option((option.can ? "" : "Locked · ") + option.label, String(i)));
+        }
+        if (indices.length > 1) box.append(select);
+        const body = el("div");
+        const show = () => {
+          const i = Number(select.value),
+            ch = c.choices[i]!;
+          box.classList.toggle("cannot", !ch.can);
+          body.replaceChildren(
+            el("div", "line-council-what", `${ch.icon} ${ch.label}`),
+            ...(way && ch.kind === way
+              ? [
+                  el(
+                    "div",
+                    "line-council-way",
+                    way === "court"
+                      ? "✨ Your people's way: their band feasted its neighbours"
+                      : "✨ Your people's way: their band raided its neighbours",
+                  ),
+                ]
+              : []),
+            el("div", "line-council-cost", ch.words),
+            rule(
+              ch.can ? "Order · " + ch.label : "Unavailable",
+              i,
+              ch.can && (!s.year.said || (s.year.more ?? 0) > 0),
+            ),
+          );
+        };
+        select.onchange = show;
+        show();
+        box.append(body);
         parts.push(box);
       });
       parts.push(rule("⏭ Let a year pass", "pass", true));
@@ -530,6 +556,7 @@ export function storyPage(
           send("Take the ask back", r.ref, null),
         );
       for (const sh of st.ships) {
+        if (sh.arrived && !sh.far && space.outpost) parts.push(space.outpost(sh));
         if (!sh.arrived) {
           const trip = el(
             "div",

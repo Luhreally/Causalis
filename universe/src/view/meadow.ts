@@ -1336,11 +1336,13 @@ function handStep(
         (a, c) =>
           Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z) || a.id - c.id,
       )
+      .sort((a, b) => Number(b.id === h.focus) - Number(a.id === h.focus))
       .slice(0, Math.max(0, PACK_MOST - kindIn(true)));
     for (const o of joined) h.pack.push(o.id);
     // (And of other kinds that neither hunt it nor are hunted by it, the nearest keep with it too, beside its own.)
     const friends = friendsNear(s, b)
       .filter((o) => !h.pack.includes(o.id))
+      .sort((a, b) => Number(b.id === h.focus) - Number(a.id === h.focus))
       .slice(0, Math.max(0, FRIENDS_MOST - kindIn(false)));
     for (const o of friends) {
       h.pack.push(o.id);

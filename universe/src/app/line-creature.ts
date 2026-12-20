@@ -432,7 +432,7 @@ export class LineCreature {
   }
 
   /** A step of the time owed: the stick and the act set on the one held, the world stepped. */
-  private chase: { id: number; until: number } | null = null;
+  private chase: { id: number; until: number; social?: boolean } | null = null;
   tap(x: number, y: number) {
     const m = this.meadow,
       h = m && meadowHeld(m);
@@ -447,6 +447,21 @@ export class LineCreature {
     if (prey(h.k, k) && q.doing !== "coming" && offers.some((o) => o.act === "spring")) {
       this.chase = { id: q.id, until: m.t + 10 };
       return "Chasing " + k.name + " · steer to cancel";
+    }
+    if (
+      !prey(k, h.k) &&
+      !prey(h.k, k) &&
+      !h.h.pack.includes(q.id) &&
+      q.doing !== "coming" &&
+      offers.some((o) => o.act === "call")
+    ) {
+      if (
+        q.kind !== h.b.kind &&
+        (q.age <= k.grown || (k.feed === "swim") !== (h.k.feed === "swim"))
+      )
+        return k.name + " · cannot join this pack";
+      this.chase = { id: q.id, until: m.t + 15, social: true };
+      return "Approaching " + k.name + " to call · steer to cancel";
     }
     const act = prey(k, h.k) ? "bolt" : q.kind === h.b.kind ? "call" : null;
     const index = offers.findIndex((o) => o.act === act && o.can);
@@ -516,14 +531,16 @@ export class LineCreature {
               const dx = q.x - held.b.x,
                 dz = q.z - held.b.z,
                 d = Math.hypot(dx, dz);
-              if (d < 3.8 + (held.k.length + m.kinds[q.kind]!.length) * 0.5) {
+              if (
+                d < (target.social ? 10 : 3.8 + (held.k.length + m.kinds[q.kind]!.length) * 0.5)
+              ) {
                 h.focus = q.id;
-                h.act = "spring";
+                h.act = target.social ? "call" : "spring";
                 this.chase = null;
               } else {
                 h.mx = dx / d;
                 h.mz = dz / d;
-                h.run = true;
+                h.run = !target.social;
               }
             }
           }
