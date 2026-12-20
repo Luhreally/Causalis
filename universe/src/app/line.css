@@ -1115,12 +1115,12 @@ body.line-far .line-hud::before {
 
 .line-hud .line-food {
   position: absolute;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 62px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);
   left: calc(env(safe-area-inset-left, 0px) + 12px);
   background: linear-gradient(#276650, #124033);
 }
 .line-foot:has(.line-food:not([hidden])) :is(.line-now-said, .line-stick-hint) {
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 114px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 128px);
 }
 
 .line-skyline { position: relative; border-radius: 12px; overflow: hidden; margin: 6px auto; }
@@ -1160,7 +1160,7 @@ body.line-far .line-hud::before {
   display:flex;
   gap:4px;
   position:absolute;
-  bottom:calc(env(safe-area-inset-bottom, 0px) + 62px);
+  bottom:calc(env(safe-area-inset-bottom, 0px) + 76px);
   left:calc(env(safe-area-inset-left, 0px) + 108px);
   right:calc(env(safe-area-inset-right, 0px) + 8px);
   pointer-events:none;
