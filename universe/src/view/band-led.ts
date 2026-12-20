@@ -225,7 +225,7 @@ export class LedBand {
   }
   private crew(b: BandState, x: number, z: number): GatheringParty {
     const ids = b.people
-      .filter((p) => p.kin === "grown" && !p.hunter && !p.carrying && !p.making)
+      .filter((p) => p.kin === "grown" && !p.hunter && !p.carrying && !p.making && !p.order)
       .sort((a, c) => Math.hypot(a.x - x, a.z - z) - Math.hypot(c.x - x, c.z - z))
       .slice(0, 2)
       .map((p) => p.id);

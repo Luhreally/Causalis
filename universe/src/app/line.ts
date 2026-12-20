@@ -1657,7 +1657,40 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
   const foodButton = el("button", "line-food", "🧺 Food");
   foodButton.hidden = true;
-  hud.foot.append(foodButton);
+  const orders = el("div", "line-orders"),
+    workerButton = el("button", "", "Gatherer"),
+    recallButton = el("button", "", "Recall"),
+    releaseButton = el("button", "", "×");
+  releaseButton.setAttribute("aria-label", "Clear selection");
+  orders.hidden = true;
+  orders.append(workerButton, recallButton, releaseButton);
+  hud.foot.append(foodButton, orders);
+  const workerHint = () => hud.say("Tap grass to gather · tap the name to cycle workers", true);
+  workerButton.onclick = () => {
+    if (!band?.band) return;
+    if (band.chooseWorker()) workerHint();
+    else hud.say("No free gatherers right now", false);
+  };
+  releaseButton.onclick = () => {
+    if (band) band.selected = -1;
+  };
+  let orderVersion = 0;
+  const saveOrder = () => {
+    const version = ++orderVersion;
+    orders.dataset.saved = "pending";
+    void d.checkpoint().then((ok) => {
+      if (version !== orderVersion) return;
+      orders.dataset.saved = ok ? "yes" : "no";
+      if (!ok && leading) hud.say("Order active, but saving failed", false);
+    });
+  };
+  recallButton.onclick = () => {
+    const p = band?.worker();
+    if (!p?.order) return;
+    p.order.back = true;
+    hud.say("Returning to camp", true);
+    saveOrder();
+  };
   const foodCard = () => {
     if (!leading || !band?.band || !band.led || !band.meadow) return;
     const camp = band,
@@ -1754,6 +1787,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   foodButton.onclick = foodCard;
   const leaveBand = () => {
     foodButton.hidden = true;
+    orders.hidden = true;
     band?.leave();
     leading = false;
     bandLand = null;
@@ -1895,6 +1929,16 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     hud.cell(st.words, st.full);
     // (Sow only once its goals are met: before, it says what is left.)
     foodButton.hidden = false;
+    orders.hidden = false;
+    const worker = band.worker();
+    releaseButton.hidden = !worker;
+    recallButton.hidden = !worker?.order || worker.order.back;
+    const workerLabel = worker
+      ? (worker.name || "Worker " + worker.id) +
+        " · " +
+        (worker.order?.back ? "homeward" : worker.doing)
+      : "Gatherer";
+    if (workerButton.textContent !== workerLabel) workerButton.textContent = workerLabel;
     const label = l.tripHours > 0 ? "🧺 " + Math.ceil(l.tripHours) + "h" : "🧺 Food";
     if (foodButton.textContent !== label) foodButton.textContent = label;
     const offers = band.offers(),
@@ -1907,7 +1951,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       };
     hud.offers(offers);
     hud.health(1, 0);
-    hud.hintWords(moved ? "" : "Tap game to hunt · pinch to zoom");
+    hud.hintWords(moved ? "" : "Tap a worker or wild game · pinch to zoom");
   };
   /** Teaching the land to sow: what it does said first; the world kept, then taught. */
   const sowCard = () => {
@@ -4688,6 +4732,16 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       return;
     }
     if (!leading || !band?.band) return;
+    if (band.worker()) {
+      const why = band.groundOrder(x, y);
+      hud.say(why ?? "Gather here, then bring the food home", !why);
+      if (!why) saveOrder();
+      return;
+    }
+    if (band.chooseWorker(x, y)) {
+      workerHint();
+      return;
+    }
     const result = band.tap(x, y);
     if (result) {
       hud.say(result.words, result.good);
@@ -6138,6 +6192,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               tripHours: l.tripHours,
               following: band!.following,
               kills: b.kills,
+              worker: band!.worker(),
+              orders: b.people.filter((p) => p.order).length,
               born: l.born,
               lost: l.lost,
               grass: l.grass,

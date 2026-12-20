@@ -27,6 +27,7 @@ import {
   lifeFigure,
   newBand,
   newMeadow,
+  sendWorker,
   stepMeadow,
   type BandState,
   type MeadowState,
@@ -131,6 +132,60 @@ export class LineBand {
   zoom = 1;
   private distance = 1;
 
+  selected = -1;
+  worker() {
+    return this.band?.people.find((p) => p.id === this.selected);
+  }
+  chooseWorker(x?: number, y?: number) {
+    const b = this.band!;
+    const free = b.people.filter(
+      (p) =>
+        p.kin === "grown" &&
+        !p.hunter &&
+        !p.making &&
+        (!p.carrying || p.order) &&
+        !this.led?.party?.ids.includes(p.id),
+    );
+    let chosen = free[(free.findIndex((p) => p.id === this.selected) + 1) % free.length];
+    if (x !== undefined && y !== undefined) {
+      chosen = undefined;
+      let best = 28;
+      for (const p of free) {
+        const at = this.folk.onScreen(b, p.id);
+        if (!at) continue;
+        const d = Math.hypot(x - at.x, y - at.y);
+        if (d < best) {
+          best = d;
+          chosen = p;
+        }
+      }
+    }
+    if (!chosen) return false;
+    this.following = -1;
+    this.selected = chosen.id;
+    if (x === undefined) {
+      this.look.x = chosen.x;
+      this.look.z = chosen.z;
+    }
+    return true;
+  }
+  groundOrder(x: number, y: number) {
+    const p = this.worker(),
+      b = this.band!;
+    if (!p || this.led?.party?.ids.includes(p.id)) return "Choose a free gatherer";
+    const cam = this.stage.camera.camera!,
+      from = cam.screenToWorld(x, y, cam.nearClip),
+      to = cam.screenToWorld(x, y, cam.farClip);
+    const t = from.y / (from.y - to.y);
+    if (t < 0 || t > 1) return "Tap the ground";
+    return sendWorker(
+      b,
+      this.meadow!,
+      p,
+      (from.x + t * (to.x - from.x)) / M,
+      (from.z + t * (to.z - from.z)) / M,
+    );
+  }
   tap(x: number, y: number) {
     const m = this.meadow!,
       b = this.band!,
@@ -183,6 +238,7 @@ export class LineBand {
       );
     this.folk.people(drawn, info.figure);
     this.meadow = meadow;
+    this.selected = -1;
     this.band = band;
     this.led = new LedBand(band, grain);
     this.distance = 1;
@@ -251,6 +307,7 @@ export class LineBand {
     const prey = b.quarry < 0 ? undefined : m.beasts.find((q) => q.id === b.quarry);
     const party = this.led.party;
     this.marks.update({
+      selected: this.worker(),
       prey: prey
         ? { x: prey.x, z: prey.z, r: Math.max(1.45, m.kinds[prey.kind]!.length * 0.77) }
         : null,

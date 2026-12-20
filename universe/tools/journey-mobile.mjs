@@ -29,6 +29,41 @@ try {
       await p.waitForURL(/load=/);
       await menu("begin-cell");
       await tap(".line-welcome-at");
+      if (process.argv.includes("--worker")) {
+        await tap('[data-start="band"]');
+        await p.getByText(/Lead them/).tap();
+        await p.evaluate(() => globalThis.causalis.lineMode.bandMorning());
+        const worker = p.locator(".line-orders button").first();
+        await worker.tap();
+        const orders = () => p.evaluate(() => globalThis.causalis.lineMode.band().orders);
+        for (const [x, y] of [
+          [215, 350],
+          [70, 430],
+          [350, 500],
+          [215, 650],
+          [120, 540],
+        ]) {
+          await p.touchscreen.tap(x, y);
+          if (await orders()) break;
+        }
+        assert.equal(await orders(), 1);
+        await p.locator('.line-orders[data-saved="yes"]').waitFor();
+        console.log(engine.name(), "order checkpoint committed");
+        await p.waitForFunction(async () =>
+          (
+            await globalThis.causalis.client.query({ type: "saga.list" })
+          )[0]?.data.atBand?.band.band.people.some((p) => p.order),
+        );
+        await p.reload();
+        await p.waitForFunction(() => globalThis.causalis?.drawn?.() > 0);
+        await menu("begin-cell");
+        await p.getByText("Go on with it", { exact: true }).tap();
+        await p.waitForFunction(() => globalThis.causalis.lineMode.band()?.orders === 1);
+        await p.waitForFunction(() => globalThis.causalis.lineMode.band().orders === 0);
+        assert.deepEqual(errors, []);
+        console.log(engine.name(), "worker order saved, restored and completed");
+        continue;
+      }
       if (process.argv.includes("--hunt")) {
         await tap('[data-start="band"]');
         await p.getByText(/Lead them/).tap();
@@ -37,7 +72,7 @@ try {
         const forage = p.getByText(/🧺 Forage/);
         await forage.tap();
         await p.locator('.line-food[data-trip-save="saved"]').waitFor();
-        console.log(engine.name(),"expedition saved");
+        console.log(engine.name(), "expedition saved");
         await p.waitForFunction(
           async () =>
             (await globalThis.causalis.client.query({ type: "saga.list" }))[0]?.data.atBand?.band
@@ -48,7 +83,7 @@ try {
         await menu("begin-cell");
         await p.getByText("Go on with it", { exact: true }).tap();
         await p.waitForFunction(() => globalThis.causalis.lineMode.band()?.tripHours > 0);
-        console.log(engine.name(),"trip restored");
+        console.log(engine.name(), "trip restored");
         await p.waitForFunction(() => globalThis.causalis.lineMode.band().trips === 1);
         await tap(".line-food");
         assert.ok(await forage.isDisabled());

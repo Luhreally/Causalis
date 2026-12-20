@@ -7,7 +7,14 @@
 // walk on to camp on fresh ground: the bands going out over the land, one band seen near. Pure, and
 // the same for the same land and seed.
 import type { CampCraft } from "../bridge/index.ts";
-import { MEADOW_H, MEADOW_STEP, MEADOW_W, type Beast, type MeadowState } from "./meadow.ts";
+import {
+  meadowCellAt,
+  MEADOW_H,
+  MEADOW_STEP,
+  MEADOW_W,
+  type Beast,
+  type MeadowState,
+} from "./meadow.ts";
 
 /** A day of the band's, in seconds of the meadow's time. */
 export const BAND_DAY = 120;
@@ -139,6 +146,8 @@ export type BandPerson = {
   readonly kin: BandKin;
   /** Goes out to hunt, when grown (else to gather). */
   readonly hunter: boolean;
+  /** A player's gathering order, kept with this person across saves. */
+  order?: { x: number; z: number; back: boolean };
   x: number;
   z: number;
   heading: number;
@@ -749,11 +758,15 @@ export function stepBand(b: BandState, m: MeadowState, party?: GatheringParty | 
       crafting = true;
       return true;
     };
+    if (p.order && (b.going || !out || late(p.x, p.z))) delete p.order;
     if (b.going) {
       // Walking on to the fresh ground, the camp on their backs.
       p.doing = "moving";
       const spot = seatOf(b, p, 3.2, b.going);
       if (!goTo(p, spot.x, spot.z, WALK * (p.kin === "old" ? 0.8 : 1), 1)) pace = p.speed;
+    } else if (p.order) {
+      workPatch(b, m, p, dt);
+      pace = p.speed;
     } else if (party && party.ids.includes(p.id)) {
       // The led expedition replaces ordinary work. Its yield is credited once
       // by LedBand, never again as an individual armful.
@@ -982,6 +995,67 @@ function home(b: BandState, p: BandPerson): void {
   p.carry = 0;
   p.carrying = null;
   p.target = -1;
+}
+
+export function sendWorker(
+  b: BandState,
+  m: MeadowState,
+  p: BandPerson,
+  x: number,
+  z: number,
+): string | null {
+  if (p.kin !== "grown" || p.hunter || b.going || p.making || p.carrying)
+    return "Choose a free gatherer";
+  const distance = Math.hypot(x - b.camp.x, z - b.camp.z);
+  if (
+    !Number.isFinite(distance) ||
+    Math.abs(x) > MEADOW_W / 2 - 2 ||
+    Math.abs(z) > MEADOW_H / 2 - 2 ||
+    distance > GATHER_REACH
+  )
+    return "Choose ground within 46 m of camp";
+  if (distance < 6) return "Choose a patch farther from camp";
+  if (m.pond && Math.hypot(x - m.pond.x, z - m.pond.z) < m.pond.r + 1)
+    return "Use Food to send fishers";
+  const hour = bandHour(b);
+  if (
+    hour < OUT ||
+    hour + ((Math.hypot(x - p.x, z - p.z) / WALK + 6 + distance / WALK) * 24) / BAND_DAY > HOME
+  )
+    return "Too little daylight for that trip";
+  if ((m.grass[meadowCellAt(x, z)] ?? 0) < 0.25) return "Sparse ground · try a greener patch";
+  p.target = -1;
+  p.order = { x, z, back: false };
+  return null;
+}
+
+function workPatch(b: BandState, m: MeadowState, p: BandPerson, dt: number) {
+  const o = p.order!;
+  if (o.back || p.carrying) {
+    p.doing = p.carrying ? "carrying" : "walking";
+    if (goTo(p, b.camp.x, b.camp.z, WALK, 3)) {
+      if (p.carrying) home(b, p);
+      delete p.order;
+      p.doing = "resting";
+    }
+    return;
+  }
+  p.doing = "walking";
+  if (!goTo(p, o.x, o.z, WALK, 0.65)) return;
+  const cell = meadowCellAt(o.x, o.z),
+    g = m.grass[cell] ?? 0;
+  if (g < 0.01) {
+    o.back = true;
+    return;
+  }
+  p.doing = "gathering";
+  const amount = Math.min(1 - p.carry, 0.2 * dt, g * 4);
+  m.grass[cell] = Math.max(0, g - amount * 0.25);
+  p.carry += amount;
+  if (p.carry >= 1) {
+    p.carrying = "food";
+    o.back = true;
+  }
 }
 
 /** Out gathering: to the nearest woods in leaf (or, with none, roots and seed from the grass), then home laden. */

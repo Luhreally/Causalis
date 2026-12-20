@@ -2,6 +2,8 @@
 // the fire is dropped there, and comes up where the band camps again days after, if a wild grain grows in its land. The
 // hand sends the hunters after a beast and walks the band on, and is told why where it cannot. A band not led lives as it
 // always did (tests/view/band.test.ts).
+import { sendWorker } from "../../src/view/band.ts";
+import { meadowCellAt } from "../../src/view/meadow.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { GenesisPlan } from "../../src/bridge/index.ts";
@@ -374,4 +376,39 @@ test("fishing reserves pond food once and brings the crew home without a hunt", 
   assert.equal(l.party, null);
   assert.equal(l.fishing, false);
   assert.equal(l.trips, 1);
+});
+
+test("direct orders harvest real grass and only pay once back in camp", () => {
+  const m = newMeadow(PLAN, 2, PLAN.seed),
+    b = newBand(m, 14, "the Ana", PLAN.seed, 8);
+  const p = b.people.find((p) => p.kin === "grown" && !p.hunter)!;
+  b.people = [p];
+  const x = b.camp.x + 12,
+    z = b.camp.z,
+    c = meadowCellAt(x, z);
+  m.grass[c] = 0;
+  assert.match(sendWorker(b, m, p, x, z)!, /Sparse/);
+  m.grass[c] = 1;
+  assert.equal(sendWorker(b, m, p, x, z), null);
+  for (let i = 0; i < 1200 && !p.carrying; i++) stepBand(b, m);
+  assert.equal(p.carrying, "food");
+  assert.equal(b.gathered, 0);
+  assert.ok(Math.abs(m.grass[c]! - 0.75) < 0.001);
+  for (let i = 0; i < 1200 && p.order; i++) stepBand(b, m);
+  assert.equal(p.order, undefined);
+  assert.equal(b.gathered, 1);
+});
+test("recall on the way out never grants food", () => {
+  const m = newMeadow(PLAN, 2, PLAN.seed),
+    b = newBand(m, 14, "the Ana", PLAN.seed, 8);
+  const p = b.people.find((p) => p.kin === "grown" && !p.hunter)!;
+  b.people = [p];
+  const x = b.camp.x + 12,
+    z = b.camp.z;
+  m.grass[meadowCellAt(x, z)] = 1;
+  assert.equal(sendWorker(b, m, p, x, z), null);
+  p.order!.back = true;
+  for (let i = 0; i < 1200 && p.order; i++) stepBand(b, m);
+  assert.equal(p.order, undefined);
+  assert.equal(b.gathered, 0);
 });

@@ -18,6 +18,7 @@ const M = 0.1,
 
 export type BandMarks = {
   prey: { x: number; z: number; r: number } | null;
+  selected?: { x: number; z: number; order?: { x: number; z: number; back: boolean } };
   party: readonly { x: number; z: number }[];
   /** Where the hand looks (m), and whether an order can go there. */
   readonly look: { x: number; z: number; can: boolean };
@@ -46,6 +47,7 @@ export type BandMarks = {
 
 export class LineBandMarks {
   private readonly hunt: InstancedBatch;
+  private readonly worker: InstancedBatch;
   private readonly gathering: InstancedBatch;
   private readonly ring: InstancedBatch;
   private readonly ringOff: InstancedBatch;
@@ -60,6 +62,7 @@ export class LineBandMarks {
       rod = cylinderMesh(stage, 0.5, 1, 5);
     const rim = ringMesh(stage, 0.85, 1, 28);
     this.hunt = new InstancedBatch(stage, rim, [1, 0.33, 0.08], 1, parent);
+    this.worker = new InstancedBatch(stage, rim, [1, 0.88, 0.24], 2, parent);
     this.gathering = new InstancedBatch(stage, rim, [0.21, 0.98, 0.88], 2, parent);
     this.ring = new InstancedBatch(stage, ball, [1, 0.86, 0.32], RING, parent);
     this.ringOff = new InstancedBatch(stage, ball, [0.62, 0.62, 0.66], RING, parent);
@@ -101,6 +104,14 @@ export class LineBandMarks {
       o[1] = 0.064;
       o[2] = q.z * M;
       o[3] = o[5] = q.r * M * (1 + 0.045 * Math.sin(4 * d.t));
+    });
+    const worker = d.selected;
+    this.worker.set(worker ? (worker.order && !worker.order.back ? 2 : 1) : 0, (i, o) => {
+      const p = i ? worker!.order! : worker!;
+      o[0] = p.x * M;
+      o[1] = 0.075;
+      o[2] = p.z * M;
+      o[3] = o[5] = i ? 0.21 + 0.025 * Math.sin(5 * d.t) : 0.15;
     });
     this.gathering.set(d.party.length, (i, o) => {
       const p = d.party[i]!;

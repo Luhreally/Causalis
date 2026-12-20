@@ -1,5 +1,9 @@
 # Handoff
 
+## Individual gathering orders
+
+In Lead a band tap a free gatherer or cycle with Gatherer. Tap grass to send them out, Recall to turn back, or × to release selection while work continues. Orders are kept on BandPerson and use the existing food delivery and grass pool. Ordinary expeditions exclude assigned workers. The meadow itself regenerates on reload as before. Test with node tools/journey-mobile.mjs --worker and node --test tests/view/band*.test.ts.
+
 ## Mobile stage visuals and main-world history
 
 Published via the preview branch and preview.yml. Cell has membrane motion and a wake. Creature taps use the transformed meadow camera to pick targets. Steering or an action cancels a chase. Band supports tap hunting, pinch zoom, and visible gathering crews. Food offers fishing at a pond with wild swimmers and enough food within 36 m of camp, starting by 11. It shares the daily trip limit and saves the party and fishing flag. Village through realm have contextual skylines and council indicators. Space adds routes, travel progress, rotating landing portraits and environment scans.

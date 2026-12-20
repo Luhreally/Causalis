@@ -1146,6 +1146,7 @@ export {
   bandWords,
   madeShare,
   newBand,
+  sendWorker,
   stepBand,
   type BandBetter,
   type BandCraft,
