@@ -63,7 +63,7 @@ import {
 import { homePlanet, politiesOf, populationContext, provinceCapacity } from "../sim/index.ts";
 import { peopleFigure } from "./folk.ts";
 import { landCamps } from "./land.ts";
-import { landsOf, starsOf, storyOf, voyageOf, type LineRises } from "./line-story.ts";
+import { landsOf, scoutSky, starsOf, storyOf, voyageOf, type LineRises } from "./line-story.ts";
 import { installSaga, type SagaStore } from "./saga.ts";
 
 /** A body of the line: what it is called, its way of life, its genome and the body it grows, and why it is as it is. */
@@ -841,7 +841,7 @@ export function bandOf(
       grain: near || provinceCapacity(ctx, cell).farm > 0,
       sows: p.knowsCultivation,
     };
-    if(asked || candidate.grain || candidate.sows)return candidate;
+    if (asked || candidate.grain || candidate.sows) return candidate;
     fallback ??= candidate;
   }
   return fallback;
@@ -926,6 +926,8 @@ export function ask(type: string, world: World, args: unknown): unknown {
       return neighboursOf(world, Number(a.cell), a.id);
     case "line.story":
       return storyOf(world, followed(world, a.cell, a.realm));
+    case "line.sky":
+      return scoutSky(world, args);
     case "line.stars":
       return starsOf(world, followed(world, a.cell, a.realm));
     case "line.lands":

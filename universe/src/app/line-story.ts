@@ -166,6 +166,7 @@ export function storyPage(
   space: {
     readonly trade?: (c: Council, year: number) => HTMLElement;
     readonly outpost?: (sh: LineStars["ships"][number]) => HTMLElement;
+    readonly chart?: (st: LineStars) => HTMLElement;
     readonly map: (st: LineStars) => HTMLElement;
     readonly picked: string | null;
     readonly landing: (st: LineStars, star: string) => HTMLElement | null;
@@ -469,6 +470,7 @@ export function storyPage(
         ]);
       const r = st.realm,
         parts: HTMLElement[] = [];
+      if (space.chart) parts.push(space.chart(st));
       if (st.wants.length) {
         parts.push(
           rule("Advance toward launch", "age", !!s.council),

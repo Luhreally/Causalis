@@ -16,6 +16,8 @@ import {
 } from "../../kernel/index.ts";
 import { cellRef, isProvinceWorld, offworldSite, type HomeWorld } from "../../gen/index.ts";
 import {
+  improvement,
+  surface,
   COVERED_SHARE,
   COVER_PEOPLE_KM2,
   FIRST_MIRRORS_KM2,
@@ -267,4 +269,66 @@ export function lateYear(ctx: PopulationContext, t: SimTime): void {
   mirrorsYear(ctx, t, late);
   remakeYear(ctx, t, late);
   coveredYear(ctx, t, late);
+}
+
+export function installSurface(world: World, late: LateStore) {
+  function resolve(args: unknown) {
+    const a = args as { land: string; realm: string; star: string; sites: string[] };
+    const row = starSitesOf(world)
+      ?.all()
+      .find(
+        ([cell, s]) =>
+          s.arrived && s.realm === a?.realm && s.star === a.star && cellRef(0, cell) === a.land,
+      );
+    if (!row) return null;
+    const [cell, s] = row,
+      post = surface(s.star, a.sites, s.surface);
+    return post ? { cell, s, post } : null;
+  }
+  world.defineCommand({
+    type: "space.surface",
+    validate: (args) => (resolve(args) ? null : "Invalid colony or construction"),
+    apply: (command, t) => {
+      const result = resolve(command.args);
+      if (!result) return;
+      const { cell, s, post } = result,
+        delta = improvement(post.sites) - improvement(s.surface?.sites ?? []);
+      s.surface = post;
+      if (delta <= 0) return;
+      const key = remakeKey(-1, cell),
+        year = yearOfMoment(t),
+        place = cellRef(0, cell),
+        subjects = [s.realm, place],
+        data = { realm: politiesOf(world).of(cell)?.town ?? "Settlers", year };
+      let r = late.get(key);
+      if (!r) {
+        const begun = world.events.emit({
+          type: LATE_EVENTS.remaking.type,
+          place,
+          subjects,
+          causes: [
+            { ref: command.id, role: "agent", weight: 1 },
+            { ref: s.arrived!, role: "trigger", weight: 1 },
+          ],
+          data,
+        });
+        r = { key, cell, realm: s.realm, year, share: 0, begun, done: null, last: year };
+        late.add(r);
+      }
+      if (r.done) return;
+      r.share = Math.min(1, Math.round((r.share + delta) * 1e10) / 1e10);
+      r.last = year;
+      if (r.share >= 1)
+        r.done = world.events.emit({
+          type: LATE_EVENTS.remade.type,
+          place,
+          subjects,
+          causes: [
+            { ref: r.begun, role: "trigger", weight: 1 },
+            { ref: command.id, role: "agent", weight: 1 },
+          ],
+          data,
+        });
+    },
+  });
 }

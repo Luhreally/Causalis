@@ -41,7 +41,7 @@ export type RideDeps = {
   /** Come down: the ship's land. */
   readonly landed: (land: string) => void;
   /** Left before it came down. */
-  readonly left: () => void;
+  readonly left: (chart?: boolean) => void;
 };
 
 /** A count in words, "1,234". */
@@ -365,6 +365,14 @@ export class ShipRide {
             this.skip = true;
             this.paused = false;
             this.draw();
+          },
+          true,
+        ),
+        this.d.key(
+          "Change course",
+          () => {
+            this.leave();
+            this.d.left(true);
           },
           true,
         ),

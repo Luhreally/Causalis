@@ -713,6 +713,7 @@ export function installSpace(world: World, ctx: () => PopulationContext): SpaceS
   installNations(world, ctx);
   installFarLife(world, ctx);
   const late = world.register(new LateStore());
+  installSurface(world, late);
   world.addPinner(() => late.pinned());
   return store;
 }
@@ -728,5 +729,5 @@ import { installPeoples } from "./peoples.ts";
 import { installTrade } from "./trade.ts";
 import { installNations } from "./nations.ts";
 import { installFarLife } from "./farlife.ts";
-import { lateYear } from "./late.ts";
+import { installSurface, lateYear } from "./late.ts";
 import { LateStore } from "./late-store.ts";

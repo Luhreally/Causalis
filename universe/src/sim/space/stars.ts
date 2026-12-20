@@ -1,3 +1,4 @@
+import type { Outpost } from "../../rules/index.ts";
 // Voyages to other stars (Phase 6 M58–M59): which of the province world's kept sites a
 // ship holds, bound for which star's world, sailing since when and arriving when, and
 // the share of its people's work that keeps them alive — aboard, then in halls on the
@@ -47,6 +48,8 @@ export type SiteLane = {
 };
 
 export type StarSite = {
+  surface?: Outpost;
+  course?: { x: number; y: number; z: number; year: number; command: Ref; length: number };
   /** The realm that sent it, and the land its people came from. */
   readonly realm: Ref;
   readonly from: number;
@@ -136,6 +139,7 @@ export class StarSiteStore implements StateStore {
     const out: Ref[] = [];
     for (const s of this.sites.values()) {
       out.push(s.voyage);
+      if (s.course) out.push(s.course.command);
       if (s.arrived) out.push(s.arrived);
     }
     if (this.first) out.push(this.first.event);

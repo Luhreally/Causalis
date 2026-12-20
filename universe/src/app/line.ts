@@ -1,3 +1,5 @@
+import {flightDeck,type Position} from "./line-flight.ts";
+import {battlefield,muster,type Raid,type Plan} from "./line-raid.ts";
 // Live a Line (asked 2026-11-27, the owner's defaults approved): the world's life lived by hand from its first cell, a
 // mode of its own fetched only when it is entered (app/main.ts lineOpen). Entered from the planet's bar (Begin as a cell) or
 // from a line of the tree of life (Live this line), it holds the world's clock where it stands, puts the god game's chrome
@@ -24,6 +26,7 @@ import { LineSound } from "./line-sound.ts";
 import { councilOf, yearWent, yearWords, type Council } from "./line-realm.ts";
 import { starMap } from "./line-stars.ts";
 import { tradePanel, type Caravan } from "./line-caravan.ts";
+import { improvement } from "../view/index.ts";
 import { outpost, newPost, type Outpost } from "./line-outpost.ts";
 import { ShipRide } from "./line-ride.ts";
 import { drawPortrait, el } from "../ui/index.ts";
@@ -159,6 +162,8 @@ export type LineFlow = {
 
 /** A saga as the page keeps it (host/saga.ts keeps it as it is given). */
 type SagaData = {
+  raid?: Raid;
+  scout?:Position;
   readonly v: 2;
   outposts?: Record<string, Outpost>;
   caravan?: Caravan;
@@ -1079,7 +1084,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       }
     },
     landed: (land) => void landed(land),
-    left: () => void openStory("story:stars"),
+    left: async (chart=false) => {await openStory("story:stars");if(chart){const panel=hud.layer.querySelector<HTMLDetailsElement>("[data-chart]");if(panel){panel.open=true;panel.scrollIntoView({block:"start"})}}},
   });
   /** Aboard the ship of a land (the stars page's key, or its dot on the map). */
   const boardShip = async (land: string) => {
@@ -1496,6 +1501,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     told = "";
     guide.stage = "band";
     document.body.dataset.scale = "ground";
+    const activeRaid=neighbours.findIndex(x=>!x.met&&saga?.raid?.id===x.cell+"."+x.id);
+    if(activeRaid>=0)raid(activeRaid);
     const where = info.land.replace(/^The /, "the "),
       day = (band.band?.day ?? 0) + 1;
     hud.say(
@@ -2459,17 +2466,29 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     outpost: (sh: LineStars["ships"][number]) => {
       const data = saga!,
         id = "site:" + sh.star + ":" + sh.land;
-      const post = data.outposts?.[id] ?? newPost();
+      const post = structuredClone(sh.surface??data.outposts?.[id] ?? newPost()),realm=storyStars?.realm?.ref;
       return outpost(sh, post, (earned) => {
         if (saga !== data) return;
         (data.outposts ??= {})[id] = post;
+        if(post.landed&&post.survey){
+          Object.assign(sh,{terraformed:Math.min(1,(sh.terraformed??0)+improvement(post.sites)-improvement(sh.surface?.sites??[])),surface:structuredClone(post)})
+        }
         if (earned) {
           data.sparks = (data.sparks ?? 0) + 1;
           noises.play("rise");
         }
         saveOrder();
+      },async sites=>{
+        if(data!==saga)return false;
+        const result=await d.client.command("space.surface",{realm,land:sh.land,star:sh.star,sites}).catch(()=>({ok:false}))
+        return (result as {ok?:boolean}).ok!==false
       });
     },
+    chart:(st:LineStars)=>flightDeck(st,saga!.scout??={x:0,y:0,z:0},<T>(star?:string)=>d.client.query<T>({type:"line.sky",args:star?{star}:{}}),saveOrder,async(ship,target)=>{
+      const r=await d.client.command("space.divert",{land:ship.land,realm:st.realm?.ref,star:ship.star,target}).catch(()=>({ok:false}))
+      if((r as {ok?:boolean}).ok===false)return false
+      saveOrder();await openStory("story:stars");hud.say("Course changed · new arrival year on the ship manifest");return true
+    }),
     map: (st: LineStars) => {
       const box = el("div", "line-star-box");
       box.append(
@@ -5351,53 +5370,32 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     guide.did("neighbours");
     pages.redraw();
   };
-  const raid = (i: number, plan: "rush" | "flank" | "steal" = "rush") => {
-    const n = neighbours[i],
-      b = band?.band;
-    if (!n || !b || n.met) return;
-    const available = b.people.filter(
-      (p) => p.kin === "grown" && !p.order && !band?.led?.party?.ids.includes(p.id),
-    ).length;
-    if (!available) return;
-    const ours =
-        available *
-        (lineWay() === "hunters" ? 1.5 : 1) *
-        (plan === "flank" ? 1.4 : plan === "steal" ? 0.8 : 1),
-      theirs = Math.max(1, Math.round(n.size * 0.6));
-    if (plan === "flank") {
-      if (b.food < 1) return;
-      b.food--;
+  const raid = (i:number,plan:Plan="rush")=>{
+    const n=neighbours[i], b=band?.band,data=saga
+    if(!n||!b||!data||n.met)return
+    const available=()=>b.people.filter(p=>p.kin==="grown"&&!p.order&&!band?.led?.party?.ids.includes(p.id))
+    const id=n.cell+"."+n.id
+    if(data.raid&&!neighbours.some(x=>!x.met&&data.raid?.id===x.cell+"."+x.id))delete data.raid;
+    if(data.raid&&data.raid.id!==id){hud.say("Finish your active raid first",false);return}
+    if(!data.raid){
+      if(!available().length)return
+      if(plan==="flank"){if(b.food<1)return;b.food--}
+      data.raid=muster(id,plan,available().length,Math.max(1,Math.round(n.size*.6)),(lineWay()==="hunters"?1.5:1)*(plan==="flank"?1.4:plan==="steal"?.8:1))
+      saveOrder()
     }
-    if (plan === "steal" && ours <= theirs) {
-      n.met = "raid";
-      keepMet();
-      guide.did("neighbours");
-      pages.redraw();
-      saveOrder();
-      hud.say("Spotted · the scouts escaped empty-handed. Expect reprisals.", false);
-      return;
-    }
-    n.met = "raid";
-    if (ours > theirs) {
-      const took = Math.min(4, Math.max(1, n.size * 0.3)) * (plan === "steal" ? 0.5 : 1);
-      b.food += took;
-      noises.play("pop");
-      hud.say(
-        `⚔️ Your band raids the ${n.people}: ${took.toFixed(1)} days of their food taken. Foes now: watch by night`,
-      );
-    } else {
-      // (Outnumbered: one of its grown does not come home.)
-      const fell = [...b.people]
-        .reverse()
-        .find((p) => p.kin === "grown" && !p.order && !band?.led?.party?.ids.includes(p.id));
-      if (fell) b.people.splice(b.people.indexOf(fell), 1);
-      noises.play("loss");
-      hud.say(`⚔️ The ${n.people} were too many: one of yours fell in the raid. Foes now`, false);
-    }
-    keepMet();
-    saveOrder();
-    guide.did("neighbours");
-    pages.redraw();
+    const r=data.raid
+    layer(battlefield(r,n.people,()=>{void keepSaga()},()=>{
+      if(data!==saga||data.raid!==r)return
+      delete data.raid
+      const food=r.end==="won"?Math.min(4,Math.max(1,n.size*.3))*(r.plan==="steal"?.5:1):0
+      b.food+=food
+      const fell=r.plan!=="steal"&&r.units.some(u=>u.ours&&u.hp<=0)?available().pop():null
+      if(fell)b.people.splice(b.people.indexOf(fell),1)
+      n.met="raid";keepBand();keepMet();guide.did("neighbours");saveOrder()
+      openPage("band:neighbours")
+      noises.play(food?"pop":"loss")
+      hud.say((food?"Captured "+food.toFixed(1)+" days of food":r.end==="retreat"?"Withdrew":"Driven back")+(fell?" · One fell":"")+" · Expect reprisals",!!food)
+    }))
   };
   /** A new day: a friend's meat shared where the band runs low; a foe's raid by night now and then (drawn by the day). */
   const neighboursDay = () => {
@@ -5428,7 +5426,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       ours = bandGrown(),
       parts: HTMLElement[] = [
         para(
-          `The bands camped about yours, as your world camps them. A feast (${feastCost()} ${feastCost() === 1 ? "day" : "days"} of your food) makes them friends, who share their meat when you run low. Compare your available strength with their defenders. Workers on orders or expeditions stay out of raids. A failed rush or flank costs a life.`,
+          `The bands camped about yours, as your world camps them. A feast (${feastCost()} ${feastCost() === 1 ? "day" : "days"} of your food) makes them friends, who share their meat when you run low. Compare your available strength with their defenders. Workers on orders or expeditions stay out of raids. If a squad falls during a rush or flank, one adult dies.`,
         ),
         fact(
           "Your band",
@@ -5453,6 +5451,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           `a band of ${n.size} in ${n.land.replace(/^The /, "the ")}${n.met === "feast" ? ": your friends" : n.met === "raid" ? ": your foes" : ""}`,
         ),
       );
+      if(!n.met&&saga?.raid&&neighbours.some(x=>!x.met&&saga?.raid?.id===x.cell+"."+x.id)){
+        if(saga.raid.id===n.cell+"."+n.id)parts.push(key("Resume raid",()=>raid(i)))
+        return
+      }
       if (!n.met) {
         const row = el("div", "line-card-row");
         const f = el("button", "line-card-go line-feast", "🍖 Feast with them");
@@ -5484,7 +5486,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               (power * 1.4).toFixed(1) +
               " · stealth " +
               (power * 0.8).toFixed(1) +
-              ". Beat their strength to win. Stealth takes half the loot but risks no deaths. All raids make enemies.",
+              ". Tap to command your squad. Take the crate home or defeat the guards. Brace to reduce damage. Stealth takes half the loot but risks no deaths. All raids make enemies.",
           ),
         );
         row.append(f, r, flank, steal);
@@ -6658,7 +6660,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     [
       "Other bands of your world's people camp about yours: the other camps of its land, and the nearest of the lands beside it, each as many as the world camps there.",
       "🍖 Feast with one: it costs two days of your band's food (three needed to give it), and they are your friends: when your band is down to its last day of food, they share their meat.",
-      "⚔️ A rush uses your available adults. Flanking costs one day of food and adds 40% strength. Stealth reduces strength by 20% and takes half the food, with no deaths. A failed rush or flank costs a life. After any raid, enemies may retaliate at night.",
+      "⚔️ A rush uses your available adults. Flanking costs one day of food and adds 40% strength. Stealth reduces strength by 20% and takes half the food, with no deaths. If a squad falls during a rush or flank, one adult dies. After any raid, enemies may retaliate at night.",
       "What your line's bodies were carries over: a line that kept together (a pack, friends of other kinds) feasts for one day of food, not two; a line that hunted (two kills or more) raids with each grown standing for one and a half. The neighbours' page says which.",
       "What your band did with its neighbours is kept in your line's story.",
     ],

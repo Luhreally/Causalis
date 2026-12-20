@@ -1587,3 +1587,5 @@ export {
   type WildSaid,
   type WildState,
 } from "./wildday.ts";
+
+export { newPost, develop, claimHabitat, improvement, type Outpost } from "../rules/index.ts";

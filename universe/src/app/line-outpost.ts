@@ -1,28 +1,7 @@
 import type { LineStars } from "../host/line-story.ts";
 
-export type Outpost = {
-  sites: string[];
-  ore: number;
-  water: number;
-  air: number;
-  green: number;
-  survey: number;
-  landed: boolean;
-  hull: number;
-  rewarded?: boolean;
-};
-export function newPost(): Outpost {
-  return {
-    sites: Array(25).fill(""),
-    ore: 2,
-    water: 0,
-    air: 0,
-    green: 0,
-    survey: 0,
-    landed: false,
-    hull: 0,
-  };
-}
+import { develop, claimHabitat, improvement, type Outpost } from "../view/index.ts";
+export { newPost, develop, claimHabitat, type Outpost } from "../view/index.ts";
 const hulls = [
   { name: "Scout", thrust: 65, fuel: 65, drag: 0.8 },
   { name: "Freighter", thrust: 48, fuel: 95, drag: 1.3 },
@@ -56,52 +35,11 @@ export function fly(f: ReturnType<typeof flight>, h: number, dx: number, up: boo
           : "Landed";
 }
 
-export function develop(p: Outpost, i: number, tool: string, rich: boolean) {
-  if (!p.landed || i < 0 || i >= 25 || !Number.isInteger(i)) return "Land first";
-  const site = p.sites[i];
-  if (!site) {
-    p.sites[i] = rich ? "Vein" : "Ice";
-    p.survey++;
-    return rich ? "Mineral vein found" : "Ice deposit found";
-  }
-  if (site === "Vein" || site === "Ice") {
-    if (site === "Vein") p.ore += 4;
-    else p.water += 3;
-    p.sites[i] = "Soil";
-    return site === "Vein" ? "Mined 4 ore" : "Recovered 3 water";
-  }
-  if (site !== "Soil") return "This site already has a " + site;
-  if (p.green && p.air && !p.rewarded && tool !== "Habitat")
-    return "Build your first habitat before expanding";
-  if (tool === "Air plant") {
-    if (p.air && !p.rewarded) return "Build a grove next";
-    if (p.ore < 2) return "Mine 2 ore first";
-    p.ore -= 2;
-    p.air++;
-  } else if (tool === "Grove") {
-    if (!p.air) return "Build an air plant first";
-    if (p.water < 2) return "Recover 2 water first";
-    p.water -= 2;
-    p.green++;
-  } else if (tool === "Habitat") {
-    if (!p.green || !p.air) return "Grow a grove and build an air plant first";
-    if (p.ore < 2 || p.water < 1) return "Need 2 ore and 1 water";
-    p.ore -= 2;
-    p.water--;
-  } else return "Choose a building";
-  p.sites[i] = tool;
-  return tool + " built";
-}
-
-export function claimHabitat(p: Outpost) {
-  if (p.rewarded || !p.sites.includes("Habitat")) return false;
-  p.rewarded = true;
-  return true;
-}
 export function outpost(
   sh: LineStars["ships"][number],
   p: Outpost,
   save: (reward: boolean) => void,
+  commit?: (sites: string[]) => Promise<boolean>,
 ) {
   const box = document.createElement("details");
   box.className = "line-post";
@@ -118,6 +56,28 @@ export function outpost(
   let tool = "Air plant",
     note = "",
     stop = () => {};
+
+  let busy = false,
+    base = improvement(sh.surface?.sites ?? []),
+    share = sh.terraformed ?? 0;
+  async function sync(next: Outpost, earned: boolean) {
+    if (busy) return;
+    busy = true;
+    try {
+      if (commit && !(await commit(next.sites))) {
+        note = "Could not connect to colony. Reopen Its stars and retry.";
+        return;
+      }
+      const built = improvement(next.sites);
+      share = Math.min(1, share + built - base);
+      base = built;
+      Object.assign(p, next);
+      save(earned);
+    } finally {
+      busy = false;
+      draw();
+    }
+  }
   function draw() {
     stop();
     body.replaceChildren();
@@ -291,12 +251,14 @@ export function outpost(
       Habitat: "🏘️",
     };
     p.sites.forEach((site, i) => {
-      const b = button(icons[site]!, () => {
+      const b = button(icons[site]!, async () => {
+        if (busy) return;
+        const next = { ...p, sites: [...p.sites] };
         const before = JSON.stringify(p);
-        note = develop(p, i, tool, (i * 7 + seed) % 11 < 6);
-        const earned = claimHabitat(p);
-        if (JSON.stringify(p) !== before) save(earned);
-        draw();
+        note = develop(next, i, tool, (i * 7 + seed) % 11 < 6);
+        const earned = claimHabitat(next);
+        if (JSON.stringify(next) !== before) await sync(next, earned);
+        else draw();
         (grid.parentElement ?? body)
           .querySelectorAll<HTMLButtonElement>(".post-grid button")
           [i]?.focus({ preventScroll: true });
@@ -324,7 +286,17 @@ export function outpost(
       "Tap ? to survey, a deposit to extract, then ＋ to build. Air plant costs 2 ore, grove 2 water, habitat 2 ore and 1 water. Changes apply to this outpost only.";
     const msg = document.createElement("strong");
     msg.textContent = note;
-    body.append(status, tools, grid, msg, hint);
+    status.textContent += " · " + Math.round(100 * share) + "% terraformed";
+    const meter = document.createElement("progress");
+    meter.max = 1;
+    meter.value = share;
+    meter.style.width = "100%";
+    const effect = document.createElement("p");
+    effect.textContent =
+      "Air plants +6% · groves +8% · habitats +4%. Colonists need less life support and can grow more food.";
+    if (commit && improvement(p.sites) > base)
+      body.append(button("Connect existing settlement", () => void sync(p, false)));
+    body.append(status, meter, tools, grid, msg, effect, hint);
   }
   box.ontoggle = () => {
     if (box.open) draw();

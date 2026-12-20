@@ -189,6 +189,8 @@ export type MeadowHand = {
   mz: number;
   run: boolean;
   focus?: number;
+  /** A selected hunt. Packmates fan out on either side of the quarry. */
+  quarry?: number;
   act: MeadowHeldAct | null;
   eat: number;
   bolt: number;
@@ -882,7 +884,16 @@ export function stepMeadow(s: MeadowState): void {
       const lead = byId.get(s.hand.id);
       if (lead && b.doing !== "fleeing" && b.doing !== "chasing") {
         const d = Math.hypot(lead.x - b.x, lead.z - b.z);
-        if (d > PACK_KEEP + k.length) {
+        const quarry = s.hand.quarry === undefined ? undefined : byId.get(s.hand.quarry);
+        if (quarry && prey(k, s.kinds[quarry.kind]!)) {
+          const offset = (s.hand.pack.indexOf(b.id) % 2 ? 1 : -1) * (k.length + 3);
+          want = Math.atan2(
+            quarry.x - b.x + Math.cos(quarry.heading) * offset,
+            quarry.z - b.z - Math.sin(quarry.heading) * offset,
+          );
+          pace = k.run;
+          b.doing = "walking";
+        } else if (d > PACK_KEEP + k.length) {
           want = Math.atan2(lead.x - b.x, lead.z - b.z);
           pace = Math.max(pace, Math.min(k.run, k.walk * (d > 15 ? 1.8 : 1.1)));
           b.doing = "walking";

@@ -1,15 +1,19 @@
+import type { Outpost } from "../rules/index.ts";
 // Live a Line's civilization (S7, 2026-11-28): what came of the land a line's band was led in, read off the world as it
 // stands. Its people, whether it sows, its first village and when it was founded, its market town, the realm that holds it.
 // A pure reading, asked only by Live a Line (host/line.ts ask) and fetched with it.
 import type { FightSide, Portrait, VillagePlan } from "../bridge/index.ts";
 import { YEAR, hashString, type Ref, type World } from "../kernel/index.ts";
 import { why } from "../causal/index.ts";
-import { cellRef } from "../gen/index.ts";
-import { SEXES, STAR_DRIVES, crossingClocks } from "../rules/index.ts";
+import { cellRef, type ForeignPlanet } from "../gen/index.ts";
+import { remadeWorld, SEXES, STAR_DRIVES, crossingClocks } from "../rules/index.ts";
 import {
   ASKED_REASON,
   homePlanet,
   askedStar,
+  worldsOf,
+  lateOf,
+  remakeKey,
   clusterOf,
   landingWorld,
   lifeOf,
@@ -205,6 +209,8 @@ export type LineStars = {
   /** Its ships: the land each is, bound where, arriving or come. */
   readonly ships: readonly {
     /** The land it is (none: a ship sailed with no kept land left for it, its people a number, `far`). */
+    readonly surface?: Outpost;
+    readonly terraformed?: number;
     readonly land: string;
     readonly far?: boolean;
     readonly star: string;
@@ -256,25 +262,50 @@ const ORDINALS = [
 ];
 
 /** A star's world a ship would come down on, as the voyage chooses it: in words, and its picture. */
+function currentPlanet(world: World, star: string, body: ForeignPlanet) {
+  const cell = starSitesOf(world)
+    ?.all()
+    .find(([, s]) => s.star === star && s.arrived && s.planet === body.index)?.[0];
+  const share = cell === undefined ? 0 : (lateOf(world)?.share(remakeKey(-1, cell)) ?? 0);
+  const home = homePlanet(world).generated.system.bodies[0]!;
+  return {
+    ...body,
+    ...(share
+      ? remadeWorld(
+          {
+            ...body,
+            icy: /ice/.test(body.water),
+            home: { temperature: home.temperature, pressure: home.pressure },
+          },
+          share,
+        )
+      : {}),
+    share,
+  };
+}
 function landingOf(
   ctx: ReturnType<typeof populationContext>,
   star: string,
   planet?: number,
 ): LineLanding | null {
   const w = landingWorld(ctx, star),
-    p = w && (planet === undefined || w.planet.index === planet) ? w.planet : null;
-  if (!p) return null;
+    base = w && (planet === undefined || w.planet.index === planet) ? w.planet : null;
+  if (!base) return null;
+  const p = currentPlanet(ctx.world, star, base),
+    share = p.share;
   return {
-    words: `its ${ORDINALS[p.index] ?? `${p.index + 1}th`} world out, ${p.gravity.toFixed(1)} g, ${Math.round(p.temperature)} °C${p.water === "seas" ? ", with seas" : /ice/.test(p.water) ? ", its water ice" : ""}`,
+    words:
+      (share ? Math.round(100 * share) + "% terraformed · " : "") +
+      `its ${ORDINALS[p.index] ?? `${p.index + 1}th`} world out, ${p.gravity.toFixed(1)} g, ${Math.round(p.temperature)} °C${p.water === "seas" ? ", with seas" : /ice/.test(p.water) ? ", its water ice" : ""}`,
     portrait: {
       kind: "world",
       look: (p.kind === "moon" || p.kind === "giant" || p.kind === "ice giant"
         ? p.kind
         : "rocky") as "rocky",
-      sea: p.water === "seas" ? 0.55 : 0,
-      ice: /ice/.test(p.water) ? 0.7 : p.temperature < -30 ? 0.35 : 0,
-      green: 0,
-      air: p.pressure > 0.05,
+      sea: p.water === "seas" ? 0.55 : share * 0.38,
+      ice: (1 - share) * (/ice/.test(p.water) ? 0.7 : p.temperature < -30 ? 0.35 : 0),
+      green: share * 0.85,
+      air: share > 0 || p.pressure > 0.05,
       key: hashString(`${star}:${p.index}`),
     },
   };
@@ -357,17 +388,23 @@ export function starsOf(world: World, at: unknown): LineStars | null {
       asked && star ? { ref: asked, words: starText(star), taken: starTaken(world, asked) } : null,
     ships: (starSitesOf(world)?.all() ?? [])
       .filter(([, s]) => s.realm === realm.ref)
-      .map(([c, s]) => {
+      .map<LineStars["ships"][number]>(([c, s]) => {
         const to = clusterOf(world).find((x) => x.ref === s.star),
           why = world.events.get(s.voyage)?.causes[0]?.ref,
           decision = why ? world.decisions.get(why) : undefined;
         // (From home, or from the world of its realm's it sailed from.)
         const was = sites?.get(s.from);
         return {
+          surface: s.surface,
+          terraformed: lateOf(world)?.share(remakeKey(-1, c)) ?? 0,
           land: ctx.provinces.get(c)?.ref ?? "",
           star: s.star,
-          departed: s.departed,
-          from: was ? placeOf(was.star) : ([0, 0] as const),
+          departed: s.course?.year ?? s.departed,
+          from: s.course
+            ? ([s.course.x, s.course.y] as const)
+            : was
+              ? placeOf(was.star)
+              : ([0, 0] as const),
           to: placeOf(s.star),
           people: Math.round(ctx.provinces.get(c)?.total() ?? 0),
           lands: landingOf(ctx, s.star, s.planet),
@@ -540,18 +577,20 @@ export function voyageOf(world: World, args: unknown): LineVoyage | null {
   let young = 0;
   if (land) for (let x = 0; x < SEXES; x++) young += land.counts.rowSum(row(x, 0));
   const drive = STAR_DRIVES.find((d) => d.id === s.drive),
-    clocks = s.lane ? null : crossingClocks(s.distance, s.arrives - s.departed);
+    clocks = s.lane
+      ? null
+      : crossingClocks(s.course?.length ?? s.distance, s.arrives - (s.course?.year ?? s.departed));
   return {
     land: ref,
     realm: realmName(realm),
     side: realmShips(world, realm.ref, s.departed),
     year,
-    departed: s.departed,
+    departed: s.course?.year ?? s.departed,
     arrives: s.arrives,
     arrived: !!s.arrived,
     star: s.star,
     words: to ? starText(to) : `a star ${s.distance.toFixed(1)} light-years out`,
-    distance: Math.round(s.distance * 10) / 10,
+    distance: Math.round((s.course?.length ?? s.distance) * 10) / 10,
     drive: drive?.words ?? "its drive",
     aboardYears: clocks ? Math.round(clocks.aboard * 10) / 10 : null,
     lanes: s.lane ? { hops: s.lane.hops, thrown: s.lane.thrown } : null,
@@ -566,7 +605,7 @@ export function voyageOf(world: World, args: unknown): LineVoyage | null {
     told,
     crew: a.once ? sailedIn(world, s.from, s.departed, hashString(`ride ${ref}`)) : null,
     lands: a.once ? landingOf(ctx, s.star, s.planet) : null,
-    from: was ? placeOf(was.star) : [0, 0],
+    from: s.course ? ([s.course.x, s.course.y] as const) : was ? placeOf(was.star) : [0, 0],
     to: placeOf(s.star),
   };
 }
@@ -599,4 +638,27 @@ function sailedIn(
       };
   }
   return null;
+}
+
+export function scoutSky(world: World, args: unknown) {
+  const ref = (args as { star?: string })?.star;
+  if (!ref)
+    return clusterOf(world).map(({ x, y, z, ref, spectral }) => ({ x, y, z, ref, spectral }));
+  const star = clusterOf(world).find((x) => x.ref === ref);
+  if (!star) return null;
+  return {
+    taken: starTaken(world, ref),
+    landing: landingWorld(populationContext(world), ref)?.planet.index ?? -1,
+    planets: worldsOf(world, star)
+      .map((body) => currentPlanet(world, ref, body))
+      .map((p) => ({
+        share: p.share,
+        air: p.air,
+        kind: p.kind,
+        index: p.index,
+        gravity: p.gravity,
+        water: p.water,
+        temperature: p.temperature,
+      })),
+  };
 }

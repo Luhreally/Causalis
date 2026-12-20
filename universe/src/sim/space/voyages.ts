@@ -11,6 +11,7 @@ import {
   YEAR,
   defineEventType,
   defineStream,
+  dmath,
   yearOfMoment,
   type CauseRef,
   type Factor,
@@ -536,6 +537,7 @@ export function voyageYear(ctx: PopulationContext, t: SimTime): void {
       subjects: [s.realm, cellRef(0, cell), s.star],
       causes: [
         { ref: s.voyage, role: "trigger", weight: 1 },
+        ...(s.course ? [{ ref: s.course.command, role: "agent" as const, weight: 1 }] : []),
         { ref: s.star, role: "enabler", weight: 0.5 },
       ],
       data: {
@@ -691,7 +693,10 @@ export function sailOnWord(ctx: PopulationContext, p: Polity, cause: Ref): void 
 /** A ship's crossing by its own clock and home's, for its arrival's telling (none by a lane's throw: no speed kept). */
 function arrivalClocks(s: StarSite): { home?: number; aboard?: number; word?: number } {
   if (s.lane) return {};
-  const c = crossingClocks(s.distance, s.arrives - s.departed);
+  const c = crossingClocks(
+    s.course?.length ?? s.distance,
+    s.arrives - (s.course?.year ?? s.departed),
+  );
   return { home: c.home, aboard: Math.round(c.aboard * 10) / 10, word: s.arrives + c.word };
 }
 
@@ -918,6 +923,56 @@ export function noteFirstJump(
 
 export function installVoyages(world: World, ctx: () => PopulationContext): StarSiteStore {
   const store = world.register(new StarSiteStore());
+  function route(args: unknown) {
+    const a = args as { land: string; realm: string; star: string; target: string };
+    const row = store
+      .all()
+      .find(
+        ([cell, s]) =>
+          !s.arrived && s.realm === a?.realm && s.star === a.star && cellRef(0, cell) === a.land,
+      );
+    if (!row || starTaken(world, a.target)) return null;
+    const [cell, s] = row,
+      stars = clusterOf(world),
+      to = stars.find((x) => x.ref === a.target),
+      old = stars.find((x) => x.ref === s.star),
+      drive = STAR_DRIVES.find((d) => d.id === s.drive),
+      w = to && landingWorld(ctx(), to.ref);
+    return to && old && w && drive ? { cell, s, to, old, drive, w } : null;
+  }
+  world.defineCommand({
+    type: "space.divert",
+    validate: (a) =>
+      route(a) ? null : "Choose an unoccupied, livable system for a ship in flight",
+    apply: (command, t) => {
+      const r = route(command.args);
+      if (!r) return;
+      const { cell, s, to, old, drive, w } = r,
+        year = yearOfMoment(t),
+        start = s.course?.year ?? s.departed,
+        f = Math.max(0, Math.min(1, (year - start) / Math.max(1, s.arrives - start))),
+        source = store.get(s.from)?.star,
+        from = s.course ?? clusterOf(world).find((x) => x.ref === source) ?? { x: 0, y: 0, z: 0 },
+        x = from.x + (old.x - from.x) * f,
+        y = from.y + (old.y - from.y) * f,
+        z = from.z + (old.z - from.z) * f,
+        length = dmath.sqrt(
+          (to.x - x) * (to.x - x) + (to.y - y) * (to.y - y) + (to.z - z) * (to.z - z),
+        );
+      const { lane, ...base } = s;
+      void lane;
+      store.set(cell, {
+        ...base,
+        course: { x, y, z, year, length, command: command.id },
+        star: to.ref,
+        planet: w.planet.index,
+        distance: to.distance,
+        arrives: year + Math.max(1, Math.ceil(crossingYears(length, drive))),
+        there: Math.min(0.9, w.upkeep / (w.upkeep + 6)),
+      });
+    },
+  });
+
   world.addPinner(() => store.pinned());
   world.system({
     key: "198.space.voyage",

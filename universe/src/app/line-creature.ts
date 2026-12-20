@@ -432,7 +432,13 @@ export class LineCreature {
   }
 
   /** A step of the time owed: the stick and the act set on the one held, the world stepped. */
-  private chase: { id: number; until: number; social?: boolean } | null = null;
+  private chase: {
+    id: number;
+    until: number;
+    social?: boolean;
+    evade?: boolean;
+    stalk?: boolean;
+  } | null = null;
   tap(x: number, y: number) {
     const m = this.meadow,
       h = m && meadowHeld(m);
@@ -440,13 +446,21 @@ export class LineCreature {
     const id = this.scene.pick(m, x, y, 30),
       q = m.beasts.find((o) => o.id === id);
     if (!q || q === h.b) return;
+    const previous = this.chase;
     this.chase = null;
     const k = m.kinds[q.kind]!,
       d = Math.round(Math.hypot(q.x - h.b.x, q.z - h.b.z)),
       offers = meadowOffers(m);
     if (prey(h.k, k) && q.doing !== "coming" && offers.some((o) => o.act === "spring")) {
-      this.chase = { id: q.id, until: m.t + 10 };
-      return "Chasing " + k.name + " · steer to cancel";
+      const stalk = previous?.id === q.id && !previous.stalk;
+      this.chase = { id: q.id, until: m.t + (stalk ? 18 : 10), stalk };
+      return (
+        (stalk ? "Stalking " : "Intercepting ") +
+        k.name +
+        " · tap to " +
+        (stalk ? "rush" : "stalk") +
+        " · steer to cancel"
+      );
     }
     if (
       !prey(k, h.k) &&
@@ -463,7 +477,11 @@ export class LineCreature {
       this.chase = { id: q.id, until: m.t + 15, social: true };
       return "Approaching " + k.name + " to call · steer to cancel";
     }
-    const act = prey(k, h.k) ? "bolt" : q.kind === h.b.kind ? "call" : null;
+    if (prey(k, h.k)) {
+      this.chase = { id: q.id, until: m.t + 3, evade: true };
+      return "Breaking away from " + k.name + " · steer to take over";
+    }
+    const act = q.kind === h.b.kind ? "call" : null;
     const index = offers.findIndex((o) => o.act === act && o.can);
     if (index >= 0) {
       this.pressed = index;
@@ -531,16 +549,29 @@ export class LineCreature {
               const dx = q.x - held.b.x,
                 dz = q.z - held.b.z,
                 d = Math.hypot(dx, dz);
-              if (
+              if (target.evade) {
+                if (target.until - m.t > 3 - MEADOW_STEP * 1.5) h.act = "bolt";
+                const side = q.id % 2 ? 0.45 : -0.45;
+                h.mx = (-dx + dz * side) / Math.max(0.01, d);
+                h.mz = (-dz - dx * side) / Math.max(0.01, d);
+                h.run = true;
+              } else if (
                 d < (target.social ? 10 : 3.8 + (held.k.length + m.kinds[q.kind]!.length) * 0.5)
               ) {
                 h.focus = q.id;
                 h.act = target.social ? "call" : "spring";
                 this.chase = null;
               } else {
-                h.mx = dx / d;
-                h.mz = dz / d;
-                h.run = !target.social;
+                const lead = target.social
+                    ? 0
+                    : Math.min(1.5, d / Math.max(1, held.k.run)) * q.speed,
+                  x = dx + Math.sin(q.heading) * lead,
+                  z = dz + Math.cos(q.heading) * lead,
+                  norm = Math.max(0.01, Math.hypot(x, z));
+                h.mx = x / norm;
+                h.mz = z / norm;
+                h.run = !target.social && (!target.stalk || d < 8 || q.doing === "fleeing");
+                if (!target.social) h.quarry = q.id;
               }
             }
           }
@@ -549,6 +580,7 @@ export class LineCreature {
         if (h) this.sideStep(h, MEADOW_STEP);
         this.kinStep(MEADOW_STEP);
         stepMeadow(m);
+        if (h?.quarry !== undefined) delete h.quarry;
         if (h?.focus !== undefined) delete h.focus;
         this.hunt(MEADOW_STEP);
         this.woo(MEADOW_STEP, had);
@@ -1417,7 +1449,7 @@ export class LineCreature {
     return {
       // (The line's own weight: the meadow keeps its beasts no lighter than its own least.)
       home: held.h.homeRests,
-      words: `${held.k.name} · ${sizeTier(this.mass).words}, ${this.mass >= 1 ? `${this.mass.toFixed(1)} kg` : this.mass >= 0.001 ? `${(this.mass * 1000).toFixed(this.mass < 0.01 ? 1 : 0)} g` : `${Math.round(this.mass * 1e6)} mg`} · ${held.b.doing}${held.h.pack.length ? ` · 🐾 pack of ${held.h.pack.length + 1}` : ""}${held.h.home ? ` · 🏠 ${Math.round(Math.hypot(held.h.home.x - held.b.x, held.h.home.z - held.b.z))} m` : ""}`,
+      words: `${held.k.name} · ${sizeTier(this.mass).words}, ${this.mass >= 1 ? `${this.mass.toFixed(1)} kg` : this.mass >= 0.001 ? `${(this.mass * 1000).toFixed(this.mass < 0.01 ? 1 : 0)} g` : `${Math.round(this.mass * 1e6)} mg`} · ${this.chase ? (this.chase.evade ? "evading" : this.chase.social ? "greeting" : this.chase.stalk ? "stalking" : "intercepting") : held.b.doing}${held.h.pack.length ? ` · 🐾 pack of ${held.h.pack.length + 1}` : ""}${held.h.home ? ` · 🏠 ${Math.round(Math.hypot(held.h.home.x - held.b.x, held.h.home.z - held.b.z))} m` : ""}`,
       fed: held.b.energy,
       x: held.b.x,
       z: held.b.z,

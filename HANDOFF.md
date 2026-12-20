@@ -1,5 +1,14 @@
 # Handoff
 
+## Player raids, flight and colonies on preview
+
+This supersedes the limitations in the next entry. Neighbours opens a paused tactical raid. The band spends flank food once, and raid state is in SagaData. A defeated friendly unit can cost one adult except in stealth. Regular game checkpoints save the saga. The 2D battle represents each side with up to eight weighted units. Creature taps intercept prey, tap again to stalk, and tapping a predator initiates evasion. Steering cancels. Hunting packmates flank.
+
+Its stars opens Free flight. The scout moves independently through a projection of the seed's three-dimensional cluster. Inspect any star and divert a colony ship in transit to a vacant system with a viable landing. The space.divert command updates the colony ship and arrival year using its drive from its interpolated position. A diversion leaves the lane. Land on an arrived ship's Surface expedition. The space.surface command validates survey tiles and resource costs and stores the board on StarSite. Previously local constructions can be connected. Each new air plant, grove and habitat adds 6, 8 and 4 percentage points respectively to the same LateStore remaking used by farming, life support and colony climate. The original generated system remains immutable. No new continuous world systems.
+
+Run node tools/outpost-mobile.mjs --shots for raid, landing and trade, node tools/journey-mobile.mjs --flight --council for the mobile journey, and node --test tests/sim/space-asks.test.ts for redirection and surface effects. The last fixture sets arrival directly. Physical iPhone and a natural full voyage still need field testing.
+
+
 ## Lineage expansion · cell through space
 
 Cell division offers a chemistry-compatible part for one spark. Generation records replay grafts in lineAt. Tapping a compatible animal approaches and calls it with priority for available pack slots. Tribal Food includes two-day species taming. Placement uses the normal construction checks and costs. Neighbour raids have rush, flank and stealth options, still resolved immediately.

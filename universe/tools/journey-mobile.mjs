@@ -159,6 +159,32 @@ try {
       const stars = await p.evaluate(() => globalThis.causalis.lineMode.storyStars());
       console.log(engine.name(), stars.realm, stars.wants, stars.path.done, stars.path.of);
       assert.ok(stars.realm);
+      if (process.argv.includes("--flight")) {
+        await tap("[data-chart] summary");
+        await p
+          .getByText(/Scout · .* ly/)
+          .first()
+          .waitFor();
+        await p.getByText("Next star", { exact: true }).tap();
+        await p
+          .getByText(/Occupied system|No viable colony site|Colony site · world/)
+          .first()
+          .waitFor();
+        await p
+          .getByRole("button", { name: /Fly to / })
+          .first()
+          .tap();
+        await p.waitForTimeout(700);
+        await p.locator("[data-chart]").getByText("Stop", { exact: true }).tap();
+        console.log(
+          engine.name(),
+          await p
+            .locator("[data-chart]")
+            .innerText()
+            .then((t) => t.slice(0, 115)),
+        );
+        await tap("[data-chart] summary");
+      }
       if (process.argv.includes("--council")) {
         await p.getByText("Open the council ›", { exact: true }).tap();
         const select = p.locator(".line-council select").first();
