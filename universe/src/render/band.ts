@@ -104,6 +104,9 @@ export class BandLayer {
   /** What they carry: an armful gathered, meat, the camp packed. */
   private readonly loads: Record<"food" | "meat" | "bundle", InstancedBatch>;
   private readonly spears: InstancedBatch;
+  private readonly awnings: InstancedBatch;
+  private readonly flaps: InstancedBatch;
+  private readonly poles: InstancedBatch;
   private readonly shelters: InstancedBatch;
   private readonly logs: InstancedBatch;
   private readonly flames: InstancedBatch;
@@ -154,7 +157,10 @@ export class BandLayer {
       bundle: batch(box, [0.56, 0.44, 0.32], MOST),
     };
     this.spears = batch(cyl, [0.48, 0.36, 0.22], MOST);
-    this.shelters = batch(cone, [0.6, 0.47, 0.33], 12);
+    this.shelters = batch(cone, [0.76, 0.55, 0.32], 12);
+    this.awnings = batch(cone, [0.63, 0.22, 0.13], 12);
+    this.flaps = batch(cone, [0.18, 0.105, 0.08], 12);
+    this.poles = batch(box, [0.36, 0.19, 0.12], 36);
     this.logs = batch(box, [0.3, 0.2, 0.12], 4);
     const fire = new pc.StandardMaterial();
     fire.useLighting = false;
@@ -378,6 +384,38 @@ export class BandLayer {
       out[4] = 0.8 * big;
       out[5] = 0.76 * big;
       out[6] = h.yaw;
+    });
+    this.awnings.set(b.shelters.length, (i, o) => {
+      const h = b.shelters[i]!,
+        r = fig.f.scale;
+      o[0] = h.x * M;
+      o[2] = h.z * M;
+      o[1] = 0.62 * r;
+      o[3] = o[5] = 0.46 * r;
+      o[4] = 0.45 * r;
+      o[6] = h.yaw;
+    });
+    this.flaps.set(b.shelters.length, (i, o) => {
+      const h = b.shelters[i]!,
+        r = fig.f.scale,
+        a = Math.atan2(b.camp.x - h.x, b.camp.z - h.z);
+      o[0] = h.x * M + Math.sin(a) * 0.28 * r;
+      o[2] = h.z * M + Math.cos(a) * 0.28 * r;
+      o[1] = 0.22 * r;
+      o[3] = o[5] = 0.29 * r;
+      o[4] = 0.44 * r;
+      o[6] = a;
+    });
+    this.poles.set(b.shelters.length * 3, (i, o) => {
+      const h = b.shelters[Math.floor(i / 3)]!,
+        r = fig.f.scale;
+      o[0] = h.x * M;
+      o[2] = h.z * M;
+      o[1] = 0.85 * r;
+      o[3] = o[5] = 0.032 * r;
+      o[4] = 0.34 * r;
+      o[6] = i * 2.09;
+      o[7] = 0.35;
     });
     this.logs.set(pitched ? 3 : 0, (j, out) => {
       out[0] = pitched!.x * M;

@@ -160,7 +160,8 @@ try {
       console.log(engine.name(), stars.realm, stars.wants, stars.path.done, stars.path.of);
       assert.ok(stars.realm);
       if (process.argv.includes("--flight")) {
-        await tap("[data-chart] summary");
+        if (!(await p.locator("[data-chart]").evaluate((b) => b.open)))
+          await tap("[data-chart] summary");
         await p
           .getByText(/Scout · .* ly/)
           .first()
@@ -174,7 +175,8 @@ try {
           .getByRole("button", { name: /Fly to / })
           .first()
           .tap();
-        await p.waitForTimeout(700);
+        await p.getByText(/In orbit ·/).first().waitFor();
+        await p.locator("[data-chart] canvas").tap();
         await p.locator("[data-chart]").getByText("Stop", { exact: true }).tap();
         console.log(
           engine.name(),
@@ -187,6 +189,8 @@ try {
       }
       if (process.argv.includes("--council")) {
         await p.getByText("Open the council ›", { exact: true }).tap();
+        await tap('[data-district="court"]');
+        assert.equal(await p.locator('[data-district="court"]').getAttribute("aria-pressed"),"true");
         const select = p.locator(".line-council select").first();
         await select.waitFor();
         await select.selectOption({ index: 1 });

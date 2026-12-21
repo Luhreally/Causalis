@@ -47,6 +47,7 @@ import {
   gap,
   newDrop,
   roundDrop,
+  moteDepth,
   roundOf,
   worth,
   type DropState,
@@ -1343,7 +1344,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     offered = null;
     if (micro) micro.visible = false;
     band ??= new LineBand(d.stage);
-    band.begin(info, land.grain);
+    // Open a fresh camp during gathering hours. Restored camps keep their own clock.
+    band.begin({...info,hour:8}, land.grain);
     applyBetter();
     bandLand = land;
     leading = true;
@@ -4443,7 +4445,121 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
 
   // —— Each frame ——————————————————————————————————————————————————————————————————————————————————————————————————————
 
+
+  const fieldMarks = Array.from({ length: 3 }, () => {
+    const b = el("button", "line-field-mark");
+    b.hidden = true;
+    hud.foot.append(b);
+    return b;
+  });
+  const campKeys = el("div", "line-camp-keys");
+  const huntKey = el("button", "", "Hunt"),
+    meetKey = el("button", "", "Neighbours");
+  const trackGame = () => {
+    if (!band?.band || !band.meadow) return;
+    const r = band.hunt();
+    hud.say(r.words, r.good);
+    if (r.good) guide.did("hunt");
+  };
+  huntKey.onclick = trackGame;
+  meetKey.onclick = () => openPage("band:neighbours");
+  campKeys.append(huntKey, meetKey);
+  campKeys.hidden = true;
+  hud.foot.append(campKeys);
+  let markAt = 0,
+    swim: { owner: DropHand; x: number; y: number; until: number } | null = null;
+  function updateField() {
+    const mode =
+      ride.on || farAt === "story:stars"
+        ? "flight"
+        : farAt === "story:year"
+          ? "realm"
+          : leading
+            ? settled
+              ? "village"
+              : "camp"
+            : living
+              ? "body"
+              : "cell";
+    if (hud.element.dataset.play !== mode) hud.element.dataset.play = mode;
+    campKeys.hidden = !leading || !!ride.on || !!placement || !!band?.worker() || !!risen;
+    if (!campKeys.hidden && band) {
+      huntKey.disabled = band.hour() < 7.5 || band.hour() >= 18;
+      huntKey.title = huntKey.disabled ? "Hunt in daylight" : "Send hunters";
+    }
+    if (
+      hud.modal ||
+      ended ||
+      ride.on ||
+      risen ||
+      !clock.scale ||
+      (!living && !leading && hand?.dividing)
+    ) {
+      for (const b of fieldMarks) b.hidden = true;
+      return;
+    }
+    if (performance.now() < markAt) return;
+    markAt = performance.now() + 110;
+    const placed: { x: number; y: number }[] = [];
+    const top = hud.top.getBoundingClientRect().bottom;
+    const mark = (x: number, y: number, label: string, kind: string, act: () => void) => {
+      if (
+        x < 42 ||
+        x > innerWidth - 42 ||
+        y < top + 22 ||
+        y > innerHeight - (leading ? 195 : 115) ||
+        placed.some((p) => Math.abs(p.x - x) < 94 && Math.abs(p.y - y) < 47)
+      )
+        return;
+      const b = fieldMarks[placed.length];
+      if (!b) return;
+      placed.push({ x, y });
+      b.hidden = false;
+      b.dataset.kind = kind;
+      if (b.textContent !== label) b.textContent = label;
+      b.style.transform =
+        "translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,-50%)";
+      b.onclick = act;
+    };
+    if (
+      leading &&
+      band?.band &&
+      band.meadow &&
+      !placement &&
+      !band.worker() &&
+      band.hour() >= 7.5 &&
+      band.hour() < 18
+    ) {
+      const q = band.trackGame();
+      if (q) mark(q.x, q.y - 32, band.band.quarry >= 0 ? "Track" : "Hunt", "hunt", trackGame);
+    } else if (living && beast) {
+      for (const p of beast.encounters()) {
+        mark(p.x, p.y - 33, p.label, p.kind, () => {
+          const msg = beast?.tap(p.x, p.y, p.id);
+          if (msg) hud.say(msg, true);
+        });
+        if (placed.length === 3) break;
+      }
+    } else if (hand && drop && micro) {
+      const c = heldCell(drop, hand),
+        food = c && freeFoodOf(drop, c, hand.speed);
+      if (c && food && food.d > 2) {
+        const x = c.x + food.dx,
+          y = c.y + food.dy,
+          owner = hand;
+        const pos = roundOf({ id: c.id, x: FIELD_W / 2 + food.dx, y });
+        pos.z = moteDepth(FIELD_W / 2 + food.dx, y);
+        const a = micro.onScreen(pos);
+        if (a)
+          mark(a.x, a.y - 29, "Feed", "food", () => {
+            if (drop) swim = { owner, x, y, until: drop.t + 5 };
+          });
+      }
+    }
+    for (let i = placed.length; i < fieldMarks.length; i++) fieldMarks[i]!.hidden = true;
+  }
   const frame = (dt: number) => {
+    updateField()
     keepAway();
     if (ride.on) return ride.frame(dt);
     if (leading) return bandFrame(dt);
@@ -4466,6 +4582,21 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         const s = hud.stick();
         hand.mx = s.x;
         hand.my = s.y;
+        if (swim) {
+          const c = heldCell(drop, hand);
+          if (!c || swim.owner !== hand || s.x || s.y || drop.t > swim.until || press !== undefined)
+            swim = null;
+          else {
+            const dx = gap(c.x, swim.x, FIELD_W),
+              dy = swim.y - c.y,
+              d = Math.hypot(dx, dy);
+            if (d < 0.45) swim = null;
+            else {
+              hand.mx = dx / d;
+              hand.my = dy / d;
+            }
+          }
+        }
         stepHeld(drop, hand);
         owed -= STEP;
         n++;
@@ -4553,8 +4684,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       // (As the line grows the eye eases out: it shows some twenty-four of the cell held across, never less than 48 µm nor
       // more than the drop, eased over a second and a half: growth is felt, nothing leaps.)
       want = Math.max(
-        48,
-        Math.min(170, 24 * (traits?.size ?? 2) * (traits ? partEffects(traits).sight : 1)),
+        39,
+        Math.min(170, 20 * (traits?.size ?? 2) * (traits ? partEffects(traits).sight : 1)),
       ),
       k0 = across ? 1 - Math.exp(-Math.min(0.1, dt) / 1.5) : 1,
       wide = (across += (want - across) * k0) * (12 / 180),
@@ -4882,6 +5013,22 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     );
   hud.onSceneTap = (x, y) => {
     if (hud.modal || ended || !clock.scale) return;
+    if (!living && !leading && !ride.on && micro && drop && hand) {
+      const c = heldCell(drop, hand);
+      if (!c) return;
+      const p = micro.onScreen(roundOf({ id: c.id, x: FIELD_W / 2, y: c.y })),
+        q = micro.onScreen(roundOf({ id: c.id, x: FIELD_W / 2 + 1, y: c.y }));
+      if (p && q && q.x > p.x) {
+        const k = q.x - p.x;
+        swim = {
+          owner: hand,
+          x: c.x + (x - p.x) / k,
+          y: Math.max(0, Math.min(FIELD_H, c.y + (y - p.y) / k)),
+          until: drop.t + 8,
+        };
+      }
+      return;
+    }
     if (living && !leading) {
       const info = beast?.tap(x, y);
       if (info) hud.say(info, true);

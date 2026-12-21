@@ -439,11 +439,49 @@ export class LineCreature {
     evade?: boolean;
     stalk?: boolean;
   } | null = null;
-  tap(x: number, y: number) {
+  // A short list of in-world interactions, projected through the active follow camera.
+  encounters() {
+    const m = this.meadow,
+      held = m && meadowHeld(m);
+    if (!m || !held) return [];
+    const found: { id: number; x: number; y: number; label: string; kind: string; d: number }[] =
+      [];
+    for (const b of m.beasts) {
+      if (b === held.b || b.doing === "coming" || held.h.pack.includes(b.id)) continue;
+      const d = Math.hypot(b.x - held.b.x, b.z - held.b.z);
+      if (d > 55 || d < Math.max(0.6, held.k.length * 0.65)) continue;
+      const p = this.scene.onScreen(m, b.id);
+      if (
+        !p ||
+        (Math.abs(p.x - innerWidth / 2) < 65 &&
+          p.y > innerHeight * 0.44 &&
+          p.y < innerHeight * 0.74) ||
+        p.x < 38 ||
+        p.x > innerWidth - 38 ||
+        p.y < 40 ||
+        p.y > innerHeight - 100
+      )
+        continue;
+      const k = m.kinds[b.kind]!,
+        kind = prey(held.k, k) ? "hunt" : prey(k, held.k) ? "danger" : "social";
+      const verb =
+        kind === "danger"
+          ? "Evade"
+          : kind === "hunt"
+            ? this.chase?.id === b.id && !this.chase.stalk
+              ? "Stalk"
+              : "Hunt"
+            : "Call";
+      if (kind === "social" && !meadowOffers(m).some((o) => o.act === "call")) continue;
+      found.push({ id: b.id, ...p, label: verb + " · " + Math.round(d) + "m", kind, d });
+    }
+    return found.sort((a, b) => a.d - b.d);
+  }
+  tap(x: number, y: number, chosen?: number) {
     const m = this.meadow,
       h = m && meadowHeld(m);
     if (!m || !h) return;
-    const id = this.scene.pick(m, x, y, 30),
+    const id = chosen ?? this.scene.pick(m, x, y, 30),
       q = m.beasts.find((o) => o.id === id);
     if (!q || q === h.b) return;
     const previous = this.chase;
@@ -601,7 +639,7 @@ export class LineCreature {
       // (Drawn near no closer than half again the body's own length; stood off farther than the zoom alone, to see a pack.)
       this.eye.distance =
         BEAST_EYE.distance *
-        (this.stage.phone ? 0.93 : 0.85) *
+        (this.stage.phone ? 1.48 : 1.05) *
         (this.zoom < 1 ? 0.5 + 0.5 * this.zoom : this.zoom ** 1.5);
       this.eye.update(held.b.x, held.b.z, null, dt, this.lift);
       // (The lens to the body's scale, in the meadow's units (0.1 a metre): its near plane a twentieth of the way to the
@@ -626,6 +664,9 @@ export class LineCreature {
       MEADOW_W * 2,
       reach * 0.6,
       reach * 6,
+      held
+        ? { x: held.b.x, z: held.b.z, t: m.t, unit: Math.max(0.14, this.eye.height) }
+        : undefined,
     );
     const c = this.court,
       mate = c && held ? m.beasts.find((x) => x.id === c.mate) : null;

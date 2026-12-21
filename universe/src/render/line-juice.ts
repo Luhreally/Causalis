@@ -25,6 +25,7 @@ const BURSTS_MOST = 48,
 
 export class CellJuice {
   readonly root = new pc.Entity("line-juice");
+  private readonly flecks: InstancedBatch;
   private readonly whites: InstancedBatch;
   private readonly pupils: InstancedBatch;
   private readonly pale: InstancedBatch;
@@ -59,6 +60,7 @@ export class CellJuice {
         );
     this.wake = batch([0.53, 0.97, 1], 36, 0.46);
     this.membrane = batch([0.43, 0.92, 1], 1, 0.21);
+    this.flecks = batch([0.95, 0.91, 0.36], 96, 0.75);
     this.whites = batch([0.97, 0.98, 1], 2);
     this.pupils = batch([0.05, 0.06, 0.12], 2);
     this.pale = batch([0.88, 0.95, 1], 64, 0.85);
@@ -145,6 +147,17 @@ export class CellJuice {
       o[2] = at.z - d * 0.1;
       o[3] = o[4] = o[5] = d * (1 - u) * 0.093;
     });
+    this.flecks.set(Math.min(drop.motes.length, 96), (i, o) => {
+      const m = drop.motes[i]!,
+        a = this.t * 1.9 + i * 1.86;
+      o[0] = m.x + Math.cos(a) * 0.014;
+      o[1] = m.y + Math.sin(a) * 0.014;
+      o[2] = m.z + 0.012;
+      o[3] = 0.064;
+      o[4] = 0.037;
+      o[5] = 0.05;
+      o[6] = a;
+    });
     this.membrane.set(1, (_, o) => {
       o[0] = at.x;
       o[1] = at.y;
@@ -177,8 +190,8 @@ export class CellJuice {
     this.look.y += (want.y / l - this.look.y) * k;
     const px = -ay,
       py = ax,
-      eyeR = d * 0.26,
-      front = d * 0.32,
+      eyeR = d * 0.32,
+      front = d * 0.31,
       eye = (side: number) => ({
         x: at.x + ax * front + px * side * d * 0.2,
         y: at.y + ay * front + py * side * d * 0.2,

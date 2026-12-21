@@ -643,6 +643,9 @@ const K = ROUND_W / FIELD_W;
 const LOOK = 1.7;
 /** How deep the water's slab is, before and behind (the scene's units). */
 const DEPTH = 2.4;
+export function moteDepth(x: number, y: number) {
+  return Math.sin(x * 0.37 + y * 0.11) * Math.cos(y * 0.29) * DEPTH * 0.45;
+}
 
 const unit = (id: number, salt: number) => {
   let h = Math.imul(id ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(salt + 0x7f4a7c15, 0xc2b2ae35);
@@ -729,7 +732,7 @@ export function roundDrop(s: DropState, chosen: number | null = null): RoundDrop
   }
   for (const m of s.motes) {
     // (Before or behind as it lies, smoothly: a mote drifting does not leap to and fro.)
-    const z = Math.sin(m.x * 0.37 + m.y * 0.11) * Math.cos(m.y * 0.29) * DEPTH * 0.45;
+    const z = moteDepth(m.x, m.y);
     (m.taken ? taken : motes).push(
       part((m.x - FIELD_W / 2) * K, (FIELD_H / 2 - m.y) * K, z, 0.05, 0.05, 0.05),
     );

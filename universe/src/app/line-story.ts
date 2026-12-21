@@ -1,3 +1,4 @@
+import { districts } from "./line-districts.ts";
 // Live a Line's civilization (S7, 2026-11-28): the line's story as six pages, walked with Back and Forward as every page of
 // the mode is (ui/line-pages.ts): its cell, its body, its band, then what came of the band's land in the world: its first
 // village, its market town, the realm that holds it (host/line-story.ts). A step not reached yet says so, and what brings
@@ -341,7 +342,7 @@ export function storyPage(
         ]);
       const t = c.tally,
         parts: HTMLElement[] = [
-          skyline(w, t.people, !!w.town, t.unrest),
+          districts(c, w.year, !s.year.said || (s.year.more ?? 0) > 0, rule),
           fact("Ruled by", `${c.ruler}, ${c.title}`),
           fact(
             "Its people",

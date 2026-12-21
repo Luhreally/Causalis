@@ -341,7 +341,7 @@ export class LineBand {
     });
     const cam = this.stage.camera;
     this.distance +=
-      ((this.following >= 0 ? 0.72 : 0.94) * this.zoom - this.distance) * (1 - Math.exp(-5 * dt));
+      ((this.following >= 0 ? 0.69 : 0.84) * this.zoom - this.distance) * (1 - Math.exp(-5 * dt));
     cam.setPosition(
       this.look.x * M,
       UP * this.distance,
@@ -445,6 +445,11 @@ export class LineBand {
     );
   }
 
+  trackGame() {
+    if (!this.band || !this.meadow) return null;
+    const q = this.target();
+    return q ? this.scene.onScreen(this.meadow, q.id) : null;
+  }
   hunt() {
     const b = this.band!,
       m = this.meadow!,

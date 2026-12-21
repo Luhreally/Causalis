@@ -40,9 +40,9 @@ export function flightDeck(
   const hint = document.createElement("p");
   hint.textContent =
     "Tap a star to inspect it, or empty space to steer. Drag for continuous thrust. Your scout flies independently of the colony ships and world clock.";
-  panel.append(head, c, read, controls, hint, info);
+  panel.append(head, c, read, controls, info, hint);
   let stars: Star[] = [],
-    zoom = 1,
+    zoom = 4,
     radius = 1,
     selected: Star | null = null,
     target: Position | null = null,
@@ -60,6 +60,92 @@ export function flightDeck(
     b.onclick = click;
     box.append(b);
     return b;
+  }
+
+  let system: SystemInfo | null = null,
+    orbit = false,
+    planet = 0;
+  const orbitKey = key(controls, "Orbit", () => {
+    if (!system || !selected) return;
+    if (orbit) {
+      orbit = false;
+      paint();
+    } else if (range(position, selected) < 0.01) {
+      orbit = true;
+      paint();
+    } else fly(selected);
+  });
+  orbitKey.hidden = true;
+  function orbitalView(sys: SystemInfo) {
+    const sun = g.createRadialGradient(14, 126, 10, 14, 126, 120);
+    sun.addColorStop(0, "#fff7ad");
+    sun.addColorStop(0.24, "#ff9e45");
+    sun.addColorStop(0.31, "#ff7c3540");
+    sun.addColorStop(1, "#ff7c3500");
+    g.fillStyle = sun;
+    g.fillRect(0, 0, 320, 250);
+    const n = sys.planets.length;
+    g.fillStyle = "#eefaff";
+    g.font = "bold 13px sans-serif";
+    g.fillText((selected?.spectral ?? "") + " system · " + n + " worlds", 12, 21);
+    sys.planets.forEach((p, i) => {
+      const r = 55 + (240 * (i + 0.5)) / n;
+      g.beginPath();
+      g.ellipse(12, 126, r, r * 0.68, 0, 0, 7);
+      g.strokeStyle = i === planet ? "#80fff5" : "#7fa3c34a";
+      g.lineWidth = 1;
+      g.stroke();
+      const x = 12 + r,
+        y = 126;
+      const size = Math.min(17, 93 / n) * (p.kind.includes("giant") ? 1.3 : 0.9);
+      const ball = g.createRadialGradient(x - size * 0.6, y - size * 0.35, 1, x, y, size * 1.2);
+      ball.addColorStop(0, "#faffdf");
+      ball.addColorStop(
+        0.5,
+        p.share > 0.2
+          ? "#57cb88"
+          : p.water === "seas"
+            ? "#449cef"
+            : p.temperature < 0
+              ? "#a8c8ea"
+              : "#d4865b",
+      );
+      ball.addColorStop(1, "#070c23");
+      g.fillStyle = ball;
+      g.beginPath();
+      g.arc(x, y, size, 0, 7);
+      g.fill();
+      g.fillStyle = i === planet ? "#81ffcf" : "#fff";
+      g.fillText(String(p.index + 1), x - 4, 155);
+    });
+    const p = sys.planets[planet];
+    if (p) {
+      g.fillStyle = "#0a182deb";
+      g.fillRect(7, 188, 306, 54);
+      g.fillStyle = "#9affe9";
+      g.fillText(
+        "World " +
+          (p.index + 1) +
+          " · " +
+          p.kind +
+          (sys.landing === p.index ? " · Colony site" : ""),
+        16,
+        208,
+      );
+      g.fillStyle = "#fff";
+      g.fillText(
+        Math.round(p.temperature) +
+          " °C · " +
+          p.gravity.toFixed(1) +
+          " g · " +
+          p.water +
+          " · " +
+          p.air,
+        16,
+        228,
+      );
+    }
+    read.textContent = "In orbit · Tap a world to scan it";
   }
   function paint() {
     const k = scale();
@@ -79,6 +165,11 @@ export function flightDeck(
         0.9,
       );
     }
+    orbitKey.textContent = orbit ? "Star chart" : "Orbit";
+    if (orbit && system) {
+      orbitalView(system);
+      return;
+    }
     function mark(p: Position, color: string, size: number) {
       const x = 160 + (p.x - position.x) * k,
         y = 125 + (p.y - position.y) * k;
@@ -95,7 +186,10 @@ export function flightDeck(
         : /^M/.test(s.spectral)
           ? "#ff886b"
           : "#fff1bd";
-      mark(s, color, Math.max(1.2, 3 - Math.abs(s.z - position.z) / radius));
+      const depth = Math.abs(s.z - position.z) / radius;
+      const size = Math.max(0.56, Math.min(1.95, zoom * 0.45) - depth * 1.55);
+      if (size > 1.2) mark(s, color + "29", size * 2.5);
+      mark(s, depth > 0.5 ? color + "85" : color, size);
     }
     if (selected) mark(selected, "#68ffe97a", 10);
     if (target) {
@@ -110,12 +204,23 @@ export function flightDeck(
     g.save();
     g.translate(160, 125);
     g.rotate(angle);
+    g.fillStyle = "#82bdff";
+    g.beginPath();
+    g.moveTo(-9, -10);
+    g.lineTo(3, 0);
+    g.lineTo(-9, 10);
+    g.lineTo(-5, 0);
+    g.fill();
     g.fillStyle = "#fff";
     g.beginPath();
-    g.moveTo(11, 0);
+    g.moveTo(14, 0);
     g.lineTo(-7, 7);
     g.lineTo(-3, 0);
     g.lineTo(-7, -7);
+    g.fill();
+    g.fillStyle = "#239bba";
+    g.beginPath();
+    g.ellipse(3, 0, 4, 2, 0, 0, 7);
     g.fill();
     if (target || drag) {
       g.fillStyle = "#58fff2";
@@ -148,6 +253,7 @@ export function flightDeck(
       for (const axis of ["x", "y", "z"] as const)
         position[axis] += (to[axis] - position[axis]) * f;
       if (target && f === 1) {
+        orbit = target === selected && !!system;
         target = null;
         save();
       }
@@ -156,11 +262,15 @@ export function flightDeck(
     if (target || drag) anim = requestAnimationFrame(frame);
   }
   function fly(p: Position) {
+    orbit = false;
     target = p;
     drag = null;
     if (!anim) anim = requestAnimationFrame(frame);
   }
   async function inspect(s: Star) {
+    orbit = false;
+    system = null;
+    orbitKey.hidden = true;
     selected = s;
     paint();
     info.replaceChildren();
@@ -171,6 +281,13 @@ export function flightDeck(
       info.append(" Chart unavailable");
       return;
     }
+    system = sys;
+    if(range(position,s)<.01){orbit=true;paint()}
+    orbitKey.hidden = false;
+    planet = Math.max(
+      0,
+      sys.planets.findIndex((p) => p.index === sys.landing),
+    );
     const label = document.createElement("p");
     label.textContent = sys.taken
       ? "Occupied system"
@@ -223,6 +340,7 @@ export function flightDeck(
   c.onpointermove = (e) => {
     if (!down || !c.hasPointerCapture(e.pointerId)) return;
     const p = point(e);
+    if (orbit) return;
     if (range(down, p) * scale() > 6 || drag) {
       drag = p;
       target = null;
@@ -232,6 +350,16 @@ export function flightDeck(
   c.onpointerup = (e) => {
     if (!down || !c.hasPointerCapture(e.pointerId)) return;
     down = null;
+    if (orbit && system) {
+      const x =
+        ((e.clientX - c.getBoundingClientRect().left) * 320) / c.getBoundingClientRect().width;
+      planet = Math.min(
+        system.planets.length - 1,
+        Math.max(0, Math.floor(((x - 67) * system.planets.length) / 240)),
+      );
+      paint();
+      return;
+    }
     if (drag) {
       drag = null;
       save();
@@ -242,9 +370,9 @@ export function flightDeck(
     p.y += position.y;
     p.z = position.z;
     let best: Star | null = null,
-      d = 14;
+      d = 11;
     for (const s of stars) {
-      const v = Math.hypot(p.x - s.x, p.y - s.y) * scale();
+      const v = Math.hypot(p.x - s.x, p.y - s.y) * scale() + (Math.abs(p.z - s.z) / radius) * 3;
       if (v < d) {
         best = s;
         d = v;
@@ -258,10 +386,12 @@ export function flightDeck(
     save();
   };
   key(controls, "−", () => {
+    orbit = false;
     zoom = Math.max(0.33, zoom / 2);
     paint();
   });
   key(controls, "+", () => {
+    orbit = false;
     zoom = Math.min(64, zoom * 2);
     paint();
   });
@@ -300,5 +430,6 @@ export function flightDeck(
     }
     paint();
   };
+  panel.open = true;
   return panel;
 }

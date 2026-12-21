@@ -1,5 +1,10 @@
 # Handoff
 
+## Stage views and touch controls
+
+Cell taps set a swimming destination and Feed points at a nearby drifting nutrient. The stick cancels the route. Creature encounters have up to three camera-projected action labels. The shallows render local kelp and reef clusters. New bands start at 08:00 for daylight hunting, saved bands keep their time. Hunt and Neighbours are on the field. The capital scene is a schematic district selector for real yearly orders. Its roads and walkers are illustrative. Its stars opens the scout immediately. Fly to a star to inspect the system and tap planets. The orbital layout is schematic and uses real generated and remade planet records. Test via node tools/journey-mobile.mjs --flight --council and node tools/cell-mobile.mjs.
+
+
 ## Player raids, flight and colonies on preview
 
 This supersedes the limitations in the next entry. Neighbours opens a paused tactical raid. The band spends flank food once, and raid state is in SagaData. A defeated friendly unit can cost one adult except in stealth. Regular game checkpoints save the saga. The 2D battle represents each side with up to eight weighted units. Creature taps intercept prey, tap again to stalk, and tapping a predator initiates evasion. Steering cancels. Hunting packmates flank.
