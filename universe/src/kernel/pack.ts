@@ -615,7 +615,7 @@ function* packSteps(
     else if (typeof v === "string") k = STR;
     else if (typeof v === "object" && v !== null)
       // (A store's long column of numbers may be kept in an array of numbers made for it: read as the list it would be.)
-      if (Array.isArray(v) || v instanceof Float64Array) k = ARR;
+      if (Array.isArray(v) || v instanceof Float64Array || v instanceof Int32Array) k = ARR;
       else {
         const keys = plainKeys(v);
         if (keys) {
@@ -731,8 +731,22 @@ function* packArrays(
   if (most > TUPLE) {
     // (One array is its own items: a store's long column, not copied.)
     // (An array of numbers made for it has none: asking of each place in one whether it is there is slow.)
-    if (arrays.length === 1 && (arrays[0] instanceof Float64Array || !hasHoles(arrays[0]!))) {
+    if (arrays.length === 1 && (arrays[0] instanceof Int32Array || arrays[0] instanceof Float64Array || !hasHoles(arrays[0]!))) {
       out.e = yield* packSteps(arrays[0]!, words, every);
+      return;
+    }
+    // Town runs and buildings arrive as parallel integer columns. Avoid expanding
+    // millions of them into a boxed array and checking their type a second time.
+    if (arrays.every((a) => a instanceof Int32Array)) {
+      const flat = new Int32Array(total);
+      let offset = 0;
+      for (const a of arrays) {
+        flat.set(a as unknown as Int32Array, offset);
+        offset += a.length;
+      }
+      const ints = { n: total };
+      packInts(flat, ints);
+      out.e = ints;
       return;
     }
     const items = new Array<unknown>(total);

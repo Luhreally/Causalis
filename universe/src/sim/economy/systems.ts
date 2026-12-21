@@ -201,6 +201,8 @@ export function canMake(ctx: PopulationContext, p: Province, m: Market, r: Recip
   return true;
 }
 
+const indexedRecipes = RECIPES.map((r, i) => ({ r, i }));
+
 /**
  * canMake of the recipe `i`th of RECIPES, as the economy's year asks it: once a land and recipe in a moment. (Asked three times
  * of each, its home-made, its crafts open and its prices; nothing the year does between reaches what it reads: what a land
@@ -210,7 +212,11 @@ function canMakeNow(ctx: PopulationContext, p: Province, m: Market, i: number): 
   const t = ctx.world.now,
     all = marketsOf(ctx.world).canMakeKept;
   let kept = all.get(p.cell);
-  if (!kept || kept.t !== t) all.set(p.cell, (kept = { t, can: new Int8Array(RECIPES.length) }));
+  if (!kept) all.set(p.cell, (kept = { t, can: new Int8Array(RECIPES.length) }));
+  else if (kept.t !== t) {
+    kept.can.fill(0);
+    kept.t = t;
+  }
   const was = kept.can[i]!;
   if (was !== 0) return was > 0;
   const can = canMake(ctx, p, m, RECIPES[i]!);
@@ -432,7 +438,7 @@ function makeAndUse(
   const hands = p.occupation(OCC.crafter),
     struck = strikeIn(world, p.cell, yearOfMoment(t)),
     crafters = struck > 0 ? Math.round(hands * (1 - struck)) : hands,
-    open = RECIPES.map((r, i) => ({ r, i })).filter(
+    open = indexedRecipes.filter(
       ({ r, i }) => canMakeNow(ctx, p, m, i) && room(r.output[0]) > 0,
     ),
     // The tools its crafters made this year, by the metal they were headed with.

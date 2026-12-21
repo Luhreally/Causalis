@@ -271,33 +271,39 @@ export function councilsYear(ctx: PopulationContext, t: SimTime): void {
   // 3. Realms join: bound to half its members or more, two at the least.
   // (Asked only of those a realm is bound to at all, which nothing here changes: every realm in no council was asked its bond
   // to every member of every council, a pair's key spelt and looked for each time, and nearly none of them is bound to any.)
-  const free: Member[] = [
-      ...realms.living().map((p) => memberOf(p.ref)!),
-      ...[...peoples.keys()].filter((r) => alive(r as Ref)).map((r) => memberOf(r as Ref)!),
-    ].filter((p) => !store.councilOf(p.ref)),
-    partners = store.partners();
-  for (const c of store.sitting())
-    for (const p of free) {
-      const mine = partners.get(p.ref);
-      if (!mine || store.councilOf(p.ref)) continue;
-      const to = c.members.filter((m) => mine.has(m) && bondOf(p.ref, m) >= 1).length;
+  const sitting = store.sitting(),
+    seated = new Set(sitting.flatMap((c) => c.members)),
+    partners = store.partners(),
+    free = [
+      ...realms.living().map((p) => p.ref),
+      ...[...peoples.keys()].filter((r) => alive(r as Ref)) as Ref[],
+    ].filter((r) => partners.has(r) && !seated.has(r));
+  let count = sitting.length;
+  for (const c of sitting)
+    for (const r of free) {
+      if (seated.has(r)) continue;
+      const mine = partners.get(r)!;
+      let to = 0;
+      for (const m of c.members) if (mine.has(m) && bondOf(r, m) >= 1) to++;
       if (to >= 2 && to * 2 >= c.members.length) {
-        c.members.push(p.ref);
+        seated.add(r);
+        const p = memberOf(r)!;
+        c.members.push(r);
         c.members.sort(order);
         tell(c, "joined", p);
       }
     }
   // 4. Founded: three realms in none, each bound to the other two by more than COUNCILS.bound.
-  if (store.sitting().length >= COUNCILS.most) return;
+  if (count >= COUNCILS.most) return;
   const strong = new Map<Ref, Ref[]>();
   for (const [a, b] of store.pairs()) {
-    if (store.councilOf(a) || store.councilOf(b) || bondOf(a, b) <= COUNCILS.bound) continue;
+    if (seated.has(a) || seated.has(b) || bondOf(a, b) <= COUNCILS.bound) continue;
     (strong.get(a) ?? strong.set(a, []).get(a)!).push(b);
     (strong.get(b) ?? strong.set(b, []).get(b)!).push(a);
   }
   for (const a of [...strong.keys()].sort(order)) {
-    if (store.councilOf(a) || store.sitting().length >= COUNCILS.most) continue;
-    const near = (strong.get(a) ?? []).filter((x) => !store.councilOf(x)).sort(order);
+    if (seated.has(a) || count >= COUNCILS.most) continue;
+    const near = (strong.get(a) ?? []).filter((x) => !seated.has(x)).sort(order);
     let three: Ref[] | null = null;
     for (let i = 0; i < near.length && !three; i++)
       for (let j = i + 1; j < near.length && !three; j++)
@@ -331,6 +337,8 @@ export function councilsYear(ctx: PopulationContext, t: SimTime): void {
         },
       });
     store.found(name, year, event, [...three].sort(order));
+    count++;
+    for (const r of three) seated.add(r);
   }
 }
 

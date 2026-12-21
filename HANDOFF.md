@@ -1,5 +1,9 @@
 # Handoff
 
+## Fast phone playback through year 2000
+
+See docs/iphone-safari.md for reproduction and measurements. Use a production build and run node tools/phone-centuries.mjs --years=2000 from universe. This checks for a page restart and verifies a forced reload after the target. Keep measuring WebKit process memory separately from Node heap. The 100 years/s option is a requested rate. The simulation still runs every year. No physical iOS result yet.
+
 ## Raids on the tribal meadow
 
 The old raid canvas has been removed. Raid on the tribal HUD rushes the first neutral group. Neighbours still offers specific targets, flank and stealth. Active battles use the same MeadowScene, camera and BandLayer, with temporary squad poses, up to eight groups per side, coloured rings, health bars and loot markers. Tap ground or a guard to command. Camp chores and the local day are suspended. The rival encampment is staged nearby and uses the local tribe's figure. Attackers can now appear at night. Save state includes the encounter, ground transform and last processed camp day. Run node tools/journey-mobile.mjs --raid --shots and node --test tests/view/band-led.test.ts. This supersedes earlier raid notes.

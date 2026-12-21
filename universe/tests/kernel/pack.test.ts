@@ -176,3 +176,13 @@ test("a damaged packing is refused, not read wrong", () => {
   assert.throws(() => unpackList({ n: 2, i: "C" } as Packed), /do not add up/);
   assert.throws(() => unpackList({ n: 1, i: "g" } as Packed), /ends inside a number/);
 });
+
+test("town checkpoint columns keep the existing packed representation", () => {
+  for (const n of [0, 3, 80, 65537]) {
+    const a = Int32Array.from({ length: n }, (_, i) => i % 2 ? -2147483648 : 2147483647);
+    const b = new Int32Array([1, 0, -1]);
+    const plain = [Array.from(a), Array.from(b)];
+    assert.deepEqual(packList([a, b]), packList(plain));
+    assert.deepEqual(through([a, b]), plain);
+  }
+});

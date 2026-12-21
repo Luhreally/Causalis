@@ -340,7 +340,10 @@ export class SimHost {
 
   /** Only repost immediately when simulation work is actually backlogged. */
   get behind(): boolean {
-    return this.fastPlayback && !this.jumping && !this.saving && !this.compressing &&
+    // Yield via the worker task queue between checkpoint slices too. A timer per
+    // slice adds up to seconds of frozen simulation on a long-running phone world.
+    if (this.options.phone && !this.away && this.saving) return true;
+    return this.fastPlayback && !this.jumping && !this.compressing &&
       this.world!.now < Math.floor(this.simTarget);
   }
 

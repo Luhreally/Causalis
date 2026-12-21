@@ -45,7 +45,6 @@ import {
   OCC,
   adultHazard,
   civicsHeld,
-  civicsPaying,
   keptFixed,
   keptPeople,
   keptPeopleBy,
@@ -554,9 +553,9 @@ export class TownStore implements StateStore {
         // (As lists, as JSON reads them: the save's packing reads its long columns as they are, below.)
         const out = r.value as { towns: Record<string, unknown> };
         for (const [k, v] of Object.entries(out.towns))
-          if (v instanceof Float64Array) out.towns[k] = Array.from(v);
-          else if (Array.isArray(v) && v[0] instanceof Float64Array)
-            out.towns[k] = v.map((c: Float64Array) => Array.from(c));
+          if (v instanceof Int32Array) out.towns[k] = Array.from(v);
+          else if (Array.isArray(v) && v[0] instanceof Int32Array)
+            out.towns[k] = v.map((c: Int32Array) => Array.from(c));
         return out;
       }
     }
@@ -654,7 +653,7 @@ const HEADS = 13,
 const LAST_OF = new Float64Array(CIVICS.length);
 
 /** A long column written into an array of numbers as long as it may come to, and how far it is written. */
-type Laid = { a: Float64Array; n: number };
+type Laid = { a: Int32Array; n: number };
 
 type Columns = {
   heads: unknown[][];
@@ -672,7 +671,9 @@ type Columns = {
 
 /** The columns of towns of so many runs and buildings in all (a town's designs no more than its runs, its fallen two a building). */
 function newColumns(runs: number, civics: number): Columns {
-  const laid = (n: number): Laid => ({ a: new Float64Array(n), n: 0 });
+  // Runs and Civics store signed integers. Lot offsets and year differences
+  // are differences of nonnegative indices, so also fit in a signed word.
+  const laid = (n: number): Laid => ({ a: new Int32Array(n), n: 0 });
   return {
     heads: Array.from({ length: HEADS }, () => []),
     designs: laid(runs),
@@ -2743,20 +2744,16 @@ export class TownBuilder {
     // empty, and were weighed kind by kind.)
     if (people < LEAST_ANY) return;
     let begun = 0;
-    for (let i = 0; i < CIVICS.length && begun < (city ? 2 : 1); i++) {
-      const def = CIVICS[i]!;
-      if ((def.market && !s.market) || (def.city && !city) || RISING[i] || people < LEAST_EVER[i]!)
-        continue;
+    const eligible = ELIGIBLE[(city ? 2 : 0) | (s.market ? 1 : 0)]!;
+    for (let j = 0; j < eligible.length && begun < (city ? 2 : 1); j++) {
+      const i = eligible[j]!, def = CIVICS[i]!;
+      if (RISING[i] || people < LEAST_EVER[i]!) continue;
       // (As many as its people hold, where a first pays in this town: rules/civicworth.ts. What it needs known, and its use, read
       // only where it holds fewer.)
       if (HAVE[i]! >= civicsHeld(def, people)) continue;
       if (!((met ??= this.metOf(k))[i] ??= needsMet(def, k))) continue;
       use ??= townUseOf(this.ctx, s, this.landOf(s.cell));
-      const want =
-        people >= payingPeople(def, CIVIC_LOTS[def.kind], use)
-          ? civicsPaying(def, CIVIC_LOTS[def.kind], use)
-          : 0;
-      if (want < 1 || HAVE[i]! >= want) continue;
+      if (!(people >= payingPeople(def, CIVIC_LOTS[def.kind], use))) continue;
       if ((def.faith && !faith()) || (def.water && !water())) continue;
       // (A prison only where its land's court holds people.)
       if (def.held && !(courtIn(this.ctx.world, s.cell).held > 0)) continue;
@@ -3096,6 +3093,10 @@ const USE_OCCS = Object.keys(OCC).length;
 
 /** Scratch for a town's buildings by kind: how many stand, whether one is rising. */
 const HAVE = new Int32Array(CIVICS.length),
+  // Keep the original priority order within each city/market combination.
+  ELIGIBLE = Array.from({ length: 4 }, (_, mask) =>
+    CIVICS.flatMap((def, i) => (!def.city || mask & 2) && (!def.market || mask & 1) ? [i] : []),
+  ),
   /** Each kind's fewest people to pay in any town, and what keeps it where that rests on its people alone (rules/civicworth.ts). */
   LEAST_EVER = Float64Array.from(CIVICS, (d) => leastEver(d, CIVIC_LOTS[d.kind])),
   /** (The least of those: a town of fewer people begins none. NaN, where one is, begins nothing being skipped.) */
@@ -3267,8 +3268,6 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
     }
     const cell = s.cell,
       k = knowers.get(cell) ?? knowerOf(cell),
-      // (Whether it is a city, asked only where its year builds: most towns' years ask nothing of it.)
-      isCity = () => !!cities.get(s.ref),
       people = s.population,
       weighs =
         f.next === 0 || ((year + f.phase) % CIVIC_EVERY === 0 && !sparseOff(f, year, people));
@@ -3287,7 +3286,7 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
         f,
         people,
         top,
-        edgeLevel(top, isCity()),
+        edgeLevel(top, !!cities.get(s.ref)),
         designIn(cell),
         dry && f.next < DRY_MOST,
       );
@@ -3301,7 +3300,7 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
         f,
         s,
         k,
-        isCity(),
+        !!cities.get(s.ref),
         () => !!beliefs.of(cell).faith,
         () => watersOf(ctx.generated, cell),
       );
@@ -3337,7 +3336,7 @@ export function townYear(ctx: PopulationContext, t: SimTime): void {
           f,
           people,
           top,
-          edgeLevel(top, isCity()),
+          edgeLevel(top, !!cities.get(s.ref)),
           designIn(cell),
           dry && f.next < DRY_MOST,
           Math.max(1, every),

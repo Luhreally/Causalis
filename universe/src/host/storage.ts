@@ -329,7 +329,18 @@ export class SlotStream {
   private readonly out = gzipped();
   private readonly names: Record<string, null> = Object.create(null);
   private pending: [string, SaveDocument["stores"][string]] | null = null;
-  private started = false;
+  // Batch small records and wrappers, without copying large store payloads.
+  private buffer = SPLIT_HEAD;
+
+  private async append(text: string): Promise<void> {
+    const limit = 64 * 1024;
+    if (this.buffer.length + text.length > limit && this.buffer) {
+      await this.out.write(this.buffer);
+      this.buffer = "";
+    }
+    if (text.length > limit) await this.out.write(text);
+    else this.buffer += text;
+  }
   private packed: { prefix: string; data: string; suffix: string } | null = null;
 
   takePacked = (name: string, schema: number, data: string, hash: string, outside: boolean): boolean => {
@@ -358,27 +369,25 @@ export class SlotStream {
   }
 
   async drain(): Promise<void> {
-    if (!this.started) {
-      await this.out.write(SPLIT_HEAD);
-      this.started = true;
-    }
     if (this.packed) {
       const { prefix, data, suffix } = this.packed;
       this.packed = null;
-      await this.out.write(prefix);
-      await this.out.write(data);
-      await this.out.write(suffix);
+      await this.append(prefix);
+      await this.append(data);
+      await this.append(suffix);
       return;
     }
     if (!this.pending) return;
     const [name, value] = this.pending;
     this.pending = null;
-    await this.out.write(JSON.stringify({ p: ["stores"], k: [name], v: [value] }));
-    await this.out.write("\n");
+    await this.append(JSON.stringify({ p: ["stores"], k: [name], v: [value] }));
+    await this.append("\n");
   }
 
   async finish(doc: SaveDocument): Promise<Uint8Array> {
     await this.drain();
+    if (this.buffer) await this.out.write(this.buffer);
+    this.buffer = "";
     await this.out.write(JSON.stringify({ ...doc, stores: { ...this.names, ...doc.stores } }) + "\n");
     return this.out.done();
   }

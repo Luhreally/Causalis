@@ -6,6 +6,7 @@ import { YEAR, type Ref, type World } from "../kernel/index.ts";
 import type { PeoplesSky, Visitor } from "../bridge/index.ts";
 import { figureBody, starFolk } from "./folk.ts";
 import {
+  civilizationOf,
   civilizationsNear,
   holdWorld,
   homePlanet,
@@ -131,8 +132,8 @@ const RAID_SEEN = 1;
 export function visitorsAt(world: World, cell: number, year: number): Visitor[] | undefined {
   const store = peoplesOf(world);
   if (!store) return undefined;
-  // (The far peoples read only once one of them is at this land: reading them all is some 3 s the first time, and at
-  // nearly every land none is.)
+  // Use the current roster for colour order. Resolve only actual visitors in full,
+  // so drawing one marker never generates every future civilization's planet.
   let civs: ReturnType<typeof civilizationsNear> | null = null;
   const home = homePlanet(world).generated.star.ref,
     found = new Map<string, Visitor>(),
@@ -144,9 +145,9 @@ export function visitorsAt(world: World, cell: number, year: number): Visitor[] 
     event: string,
     count: number,
   ) => {
-    civs ??= civilizationsNear(world);
+    civs ??= civilizationsNear(world, year);
     const i = civs.findIndex((c) => c.ref === civRef),
-      civ = civs[i];
+      civ = i < 0 ? null : civilizationOf(world, civRef);
     const body = civ ? civBody(civ) : undefined;
     if (!civ || !body) return;
     const known = found.get(civRef);
