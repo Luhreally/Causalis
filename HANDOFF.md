@@ -4856,3 +4856,6 @@ measurement, and put the number in.
 
 ## Tribal wildlife scale
 Both Live a Line and the world camp view call MeadowScene.reset(true) for 0.1 scene units per metre. This matches villagers, animal shadows and picking. Solo creature scale remains unchanged. Run node tools/journey-mobile.mjs --raid --shots --headed for visible phone-sized camp and raid captures.
+
+## Mobile recovery follow-up
+See docs/iphone-safari.md for the December 21 changes. Test node tools/phone-centuries.mjs and node tools/stability-check.ts with the built site. The user's iPhone still needs real device verification.

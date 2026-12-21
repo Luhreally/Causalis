@@ -653,6 +653,7 @@ export class SimHost {
       this.lineage,
       this.options.phone,
       stream?.take,
+      stream?.takePacked,
     );
     this.saving = { id, steps, done, stream, held: false };
   }
@@ -868,7 +869,7 @@ export class SimHost {
             this.steps = world.advance(target);
             this.stepsTarget = target;
           }
-          const deadline = start + (this.fastPlayback ? 14 : this.options.budgetMs);
+          const deadline = start + (this.fastPlayback ? 9 : this.options.budgetMs);
           while (clock() < deadline) {
             if (this.steps.next().done) {
               this.steps = null;
@@ -882,7 +883,7 @@ export class SimHost {
       // but not while the viewer is asking for things (an answer must not wait behind it).
       if (
         !this.away &&
-        !this.fastPlayback &&
+        !this.options.phone && // Avoid populating unused province and off-world caches on phones.
         !this.saving &&
         !this.compressing &&
         this.universe?.idle &&
@@ -894,7 +895,9 @@ export class SimHost {
       this.stepMs = clock() - start;
       const now = clock();
       this.achievedWindow.push({ at: now, t: world.now });
-      if (now - this.lastFrame >= this.options.frameEveryMs) this.sendFrame(now);
+      const frameInterval = this.fastPlayback && this.interest?.view === "globe"
+        ? Math.max(220, this.options.frameEveryMs) : this.options.frameEveryMs;
+      if (now - this.lastFrame >= frameInterval) this.sendFrame(now);
       this.sendUpdates(now);
       if (now - this.lastStatus >= this.options.statusEveryMs) this.sendStatus(now);
     } finally {

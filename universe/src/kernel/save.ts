@@ -251,6 +251,8 @@ export function* saveSteps(
   // A streaming slot can take ownership of each completed chunk and drain it
   // at the next yield. Only chunks the receiver declines remain in the document.
   consume?: (name: string, chunk: StoreChunk) => boolean,
+  // Stream already packed JSON without parsing it into another tree for the slot writer.
+  consumePacked?: (name: string, schema: number, text: string, hash: string, outside: boolean) => boolean,
 ): Generator<SaveStep, SaveDocument, void> {
   if (world.scheduler.midMoment) throw new Error("a world is saved between moments");
   type Reading = {
@@ -269,7 +271,20 @@ export function* saveSteps(
     // (Packed straight from the store: packList keeps what JSON keeps, and the copy through
     // JSON is then of the packed lists, a fraction of the size.)
     // (A column at a time, a step after each: one store's packing was one step of 0.3 s and more.)
-    let { data, text } = yield* throughJsonSteps(asked ? yield* packListSteps([saved]) : saved),
+    const source = asked ? yield* packListSteps([saved]) : saved;
+    if (compact && asked && consumePacked) {
+      let json: string | undefined;
+      try {
+        json = JSON.stringify(source);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+      }
+      if (json !== undefined && consumePacked(r.name, r.schema, json, chunkHash(null, json), r.outside)) {
+        yield;
+        return;
+      }
+    }
+    let { data, text } = yield* throughJsonSteps(source),
       packed = asked;
     // (A store that says nothing of it is kept packed all the same where that is the smaller and gives back, letter for
     // letter, what its JSON does: some hundred and fifty small stores of rows were 1.9 MB of a save at year 1,500

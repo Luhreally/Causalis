@@ -118,9 +118,7 @@ try {
       page.on("crash", () => errors.push("page crashed"));
       await page.clock.install();
       await page.goto(`${base}?seed=stability&year=2&hold&tier=phone`);
-      // A phone's starting quality, read in the frame the world is first drawn: from then the automatic quality counts the
-      // frames, and ninety too slow for a phone step it down to Low (main.ts AutoQuality), as it should on a slow machine.
-      // Read after the first save, on CI's webkit (ci/release-16) the step had already come, and Low was read.
+      // Low from the first frame, before any larger buffers are allocated.
       const started = await page.waitForFunction(
         () =>
           typeof causalis !== "undefined" &&
@@ -134,8 +132,8 @@ try {
       const initial = (await started.jsonValue()) as { quality: string; pixels: number };
       await page.waitForURL(/load=/);
       const saves = await page.evaluate(() => causalis.client.saves());
-      assert.equal(initial.quality, "balanced");
-      assert.equal(initial.pixels, 1.25);
+      assert.equal(initial.quality, "low");
+      assert.equal(initial.pixels, 1);
       const ultraPixels = await page.evaluate(() => {
         causalis.setQuality("ultra");
         const ratio = causalis.stage.device.maxPixelRatio;

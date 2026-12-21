@@ -113,7 +113,7 @@ export class Stage {
   constructor(canvas: HTMLCanvasElement, tier: DeviceTier, sky: Rgb) {
     this.phone = tier.name === "phone";
     this.pixelLimit = tier.maxPixelRatio;
-    this.quality = tier.name === "phone" ? QUALITIES.balanced : QUALITIES.high;
+    this.quality = tier.name === "phone" ? QUALITIES.low : QUALITIES.high;
     this.app = new pc.Application(canvas, {
       graphicsDeviceOptions: {
         antialias: tier.antialias,

@@ -1760,6 +1760,7 @@ async function connect(): Promise<{ client: HostClient; mode: string }> {
   const host = new SimHost(hostEnd, UNIVERSES, {
     clock: () => performance.now(),
     budgetMs: 6,
+    phone: deviceTier().name === "phone",
     ...(storage ? { storage } : {}),
   });
   const loop = async () => {
@@ -2359,7 +2360,7 @@ async function runPlanetPage(): Promise<void> {
    * quality has stepped down past High (M197: a phone of today builds them as a desktop does).
    */
   const fieldDetail = (): 1 | 2 => (stage.quality.detail >= 2 ? 2 : 1);
-  const autoCeiling: QualityName = tier.name === "phone" ? "balanced" : "ultra";
+  const autoCeiling: QualityName = tier.name === "phone" ? "low" : "ultra";
   let choice = readChoice(),
     auto: AutoQuality | null = null,
     loweredAwayFromGlobe = false,
@@ -2373,9 +2374,9 @@ async function runPlanetPage(): Promise<void> {
     } catch {
       // Nothing to keep it in: it holds for this visit.
     }
-    // A phone's automatic budget stays at Balanced or below. Frame rate alone cannot tell
+    // Keep automatic phone quality on Low. Frame rate alone cannot tell
     // whether a finer setting is about to exhaust Safari's graphics memory.
-    const start: QualityName = c === "auto" ? (tier.name === "phone" ? "balanced" : "ultra") : c;
+    const start: QualityName = c === "auto" ? autoCeiling : c;
     auto = c === "auto" ? new AutoQuality(start, autoCeiling, 22, 12, stage.phone ? 45 : 90) : null;
     stage.setQuality(QUALITIES[start], c === "auto");
   };
@@ -4930,10 +4931,17 @@ async function runPlanetPage(): Promise<void> {
   saveWarning.append(saveWarningWords, saveWarningClose);
   hud.append(saveWarning);
   let activeLine: LineFlow | null = null;
+  let lastPhoneSave = performance.now(), savedThrough = loaded?.t ?? 0;
   const checkpoint = new Checkpoint(
     async () => {
+      // Back off automatic retries even if storage is full or unavailable.
+      lastPhoneSave = performance.now();
       if (activeLine?.on) await activeLine.flush();
-      return client.save(`${saveName}:auto`);
+      const at = client.status?.t ?? 0;
+      const result = await client.save(`${saveName}:auto`);
+      lastPhoneSave = performance.now();
+      savedThrough = at;
+      return result;
     },
     (error) => {
       if (error === null) saveWarningShut = false;
@@ -5024,15 +5032,18 @@ async function runPlanetPage(): Promise<void> {
     if (brushes.button.hidden === usable) brushes.button.hidden = !usable;
     if (!usable && brushes.armed) brushes.close();
   });
-  // A minute at top speed can cost a player centuries. Check halfway through
-  // each minute on phones, keeping the normal cadence at slower speeds.
-  let halfMinute = false;
+  // During fast playback checkpoint after a century, with a cooldown after each
+  // completed write. Keep the slower cadence when advancing ordinary days.
   setInterval(() => {
-    halfMinute = !halfMinute;
     if (document.hidden) return;
-    if (stage.phone && halfMinute && (client.status?.speed ?? 0) < 10 * YEAR) return;
+    if (stage.phone) {
+      const fast = (client.status?.speed ?? 0) >= 10 * YEAR;
+      const advanced = (client.status?.t ?? 0) - savedThrough;
+      const interval = fast ? (advanced >= 100 * YEAR ? 12_000 : 30_000) : 60_000;
+      if (performance.now() - lastPhoneSave < interval) return;
+    }
     void checkpoint.save();
-  }, stage.phone ? 30_000 : 60_000);
+  }, stage.phone ? 2000 : 60_000);
   // (A page away keeps itself whole at once, the save under way included: no frame waits on it,
   // and a phone may stop a hidden page before a save a slice a frame is done.)
   document.addEventListener("visibilitychange", () => {

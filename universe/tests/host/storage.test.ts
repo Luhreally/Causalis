@@ -31,13 +31,18 @@ test("streamed phone checkpoints preserve store order, town data and fallback", 
   for (const year of [3, 5]) {
     w.runTo(year * YEAR);
     const stream = new SlotStream();
-    const steps = saveSteps(w, rules, {}, undefined, true, stream.take);
+    let streamed = 0;
+    const steps = saveSteps(w, rules, {}, undefined, true, stream.take, (...args) => {
+      streamed++;
+      return stream.takePacked(...args);
+    });
     const town = { schema: 1, data: { name: "雪" }, hash: "town" };
     let part = steps.next();
     while (!part.done) {
       if (stream.ready) await stream.drain();
       part = steps.next();
     }
+    assert.ok(streamed > 0);
     assert.equal(stream.take("readings.places", town), false);
     assert.deepEqual(Object.keys(part.value.stores), []);
     await slots.write({ ...part.value, stores: { "readings.places": town } }, stream);

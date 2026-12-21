@@ -330,23 +330,45 @@ export class SlotStream {
   private readonly names: Record<string, null> = Object.create(null);
   private pending: [string, SaveDocument["stores"][string]] | null = null;
   private started = false;
+  private packed: { prefix: string; data: string; suffix: string } | null = null;
+
+  takePacked = (name: string, schema: number, data: string, hash: string, outside: boolean): boolean => {
+    if (name === APART) return false;
+    if (this.ready) throw new Error("previous store is still pending");
+    this.names[name] = null;
+    // Same field order as StoreChunk. Keep the large payload separate from both wrappers.
+    this.packed = {
+      prefix:'{"p":["stores"],"k":['+JSON.stringify(name)+'],"v":[{"schema":'+schema+',"data":',
+      data,
+      suffix:',"hash":'+JSON.stringify(hash)+',"packed":true'+(outside?',"outside":true':'')+'}]}\n'
+    };
+    return true;
+  };
 
   take = (name: string, chunk: SaveDocument["stores"][string]): boolean => {
     this.names[name] = null;
     if (name === APART) return false;
-    if (this.pending) throw new Error("previous store is still pending");
+    if (this.ready) throw new Error("previous store is still pending");
     this.pending = [name, chunk];
     return true;
   };
 
   get ready(): boolean {
-    return this.pending !== null;
+    return this.pending !== null || this.packed !== null;
   }
 
   async drain(): Promise<void> {
     if (!this.started) {
       await this.out.write(SPLIT_HEAD);
       this.started = true;
+    }
+    if (this.packed) {
+      const { prefix, data, suffix } = this.packed;
+      this.packed = null;
+      await this.out.write(prefix);
+      await this.out.write(data);
+      await this.out.write(suffix);
+      return;
     }
     if (!this.pending) return;
     const [name, value] = this.pending;
