@@ -534,7 +534,10 @@ export class MeadowScene {
       if (this.drawn.has(k.ref)) continue;
       const plan = bodies[k.lineage],
         look = (plan as { look?: Parameters<typeof coatOf>[2] } | null)?.look,
-        coat = coatOf(k.name, false, look),
+        coat = k.feed==="swim" && !look
+          ? {coat:(k.ref==="line:held"?[0.13,0.77,0.76]:k.ref==="line:hunter"?[0.69,0.25,0.19]:[0.22,0.49,0.74]) as Rgb,
+             dark:[0.04,0.17,0.26] as Rgb,horn:[0.9,0.89,0.56] as Rgb,pattern:"stripes" as const}
+          : coatOf(k.name, false, look),
         body = buildBody(
           (plan ?? { size: k.size }) as Parameters<typeof buildBody>[0],
           this.detail,

@@ -248,7 +248,7 @@ export function flightDeck(
     if (target || drag) {
       const to = target ?? { x: position.x + drag!.x, y: position.y + drag!.y, z: position.z },
         d = range(position, to),
-        f = Math.min(1, (radius * 0.43 * dt) / (drag ? zoom : 1) / Math.max(d, 0.00001));
+        f = Math.min(1, (radius * 0.43 * pace * dt) / (drag ? zoom : 1) / Math.max(d, 0.00001));
       angle = Math.atan2(to.y - position.y, to.x - position.x);
       for (const axis of ["x", "y", "z"] as const)
         position[axis] += (to[axis] - position[axis]) * f;
@@ -282,7 +282,10 @@ export function flightDeck(
       return;
     }
     system = sys;
-    if(range(position,s)<.01){orbit=true;paint()}
+    if (range(position, s) < 0.01) {
+      orbit = true;
+      paint();
+    }
     orbitKey.hidden = false;
     planet = Math.max(
       0,
@@ -405,6 +408,17 @@ export function flightDeck(
     key(controls, dir < 0 ? "Dive" : "Climb", () =>
       fly({ ...position, z: position.z + (dir * radius * 0.25) / zoom }),
     );
+  key(controls, "Home", () => fly({ ...origin }));
+  key(controls, "Stop", () => {
+    drag = target = down = null;
+    save();
+    paint();
+  });
+  let pace = 1;
+  const speed = key(controls, "1× speed", () => {
+    pace = pace === 1 ? 3 : pace === 3 ? 0.35 : 1;
+    speed.textContent = pace + "× speed";
+  });
   key(controls, "Next star", () => {
     if (stars.length)
       void inspect(stars[(stars.findIndex((x) => x === selected) + 1) % stars.length]!);

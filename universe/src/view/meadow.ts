@@ -211,6 +211,10 @@ export type MeadowHand = {
    * nor are hunted by it keep together for the eyes many bring, as mixed herds do. How many, under this hand.
    */
   friends: number;
+  /** Live a Line requires a mutual display before other species join. */
+  displayRequired?: boolean;
+  display?: { id:number; cue:number; score:number; misses:number; until:number; response?:number };
+
   /**
    * The patch of grass it is going to (its cell; null: none), 2026-12-02: once it heads for a marked patch, that mark is
    * kept until it is reached, eaten out, or worse than the best by AIM_WORSE. Before, the marks were the best six each
@@ -648,7 +652,11 @@ export function stepMeadow(s: MeadowState): void {
       pace = 0;
     const hand = s.hand && s.hand.id === b.id && !s.hand.ended ? s.hand : null;
     if (hand) ({ want, pace } = handStep(s, b, k, hand, dt, dead, counted));
-    else if (b.doing === "coming") {
+    else if (s.hand?.display?.id===b.id && !s.hand.ended) {
+      const partner=byId.get(s.hand.id);
+      if(partner)want=Math.atan2(partner.x-b.x,partner.z-b.z);
+      pace=0;
+    } else if (b.doing === "coming") {
       // Walking in from the edge until it is in the meadow.
       want = Math.atan2(-b.x, -b.z);
       pace = k.walk;
@@ -1263,7 +1271,32 @@ function handStep(
   h.act = null;
   b.target = -1;
   b.chase = 0;
-  if (act === "eat") {
+  if(h.display){
+    const show=h.display, other=s.beasts.find(q=>q.id===show.id);
+    if(!other||dead.has(show.id)||s.t>=show.until||Math.hypot(h.mx,h.mz)>0.1||Math.hypot(other.x-b.x,other.z-b.z)>14){
+      delete h.display;
+      told("The encounter ended. Approach again to try another display.",false);
+    }else if(show.response!==undefined){
+      const answer=show.response;
+      delete show.response;
+      if(answer===3){delete h.display;told("You left the encounter");}
+      else if(answer===show.cue){
+        if(++show.score===3){
+          h.pack.push(other.id);h.friends++;h.packMost=Math.max(h.packMost,h.pack.length);
+          other.think=4;
+          told("The "+s.kinds[other.kind]!.name+" trusts you and joins your pack");
+          delete h.display;
+        }else{
+          show.cue=(show.cue+1+(other.id+show.score)%2)%3;
+          show.until=s.t+12;
+          told("They answered · "+show.score+"/3");
+        }
+      }else if(++show.misses>=2){
+        delete h.display;
+        told("They lost interest. Try again when ready.",false);
+      }else told("They hesitate · match their gesture",false);
+    }
+  }else if (act === "eat") {
     const food = foodAt(s, b, k);
     if (!food)
       told(
@@ -1342,7 +1375,7 @@ function handStep(
         return !!o && (o.kind === b.kind) === same;
       }).length;
     const joined = own
-      .filter((o) => !h.pack.includes(o.id))
+      .filter((o) => !h.pack.includes(o.id) && (!h.displayRequired || h.focus===undefined || h.focus===o.id))
       .sort(
         (a, c) =>
           Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z) || a.id - c.id,
@@ -1351,10 +1384,16 @@ function handStep(
       .slice(0, Math.max(0, PACK_MOST - kindIn(true)));
     for (const o of joined) h.pack.push(o.id);
     // (And of other kinds that neither hunt it nor are hunted by it, the nearest keep with it too, beside its own.)
-    const friends = friendsNear(s, b)
+    const friends = (h.displayRequired ? [] : friendsNear(s, b))
       .filter((o) => !h.pack.includes(o.id))
       .sort((a, b) => Number(b.id === h.focus) - Number(a.id === h.focus))
       .slice(0, Math.max(0, FRIENDS_MOST - kindIn(false)));
+    if(h.displayRequired&&kindIn(false)<FRIENDS_MOST){
+      const other=friendsNear(s,b).find(o=>!h.pack.includes(o.id)&&s.kinds[o.kind]!.ref!=="line:hunter"&&(h.focus===undefined?!own.length:o.id===h.focus));
+      if(other && Math.hypot(other.x-b.x,other.z-b.z)<=14){
+        h.display={id:other.id,cue:(other.id+other.kind)%3,score:0,misses:0,until:s.t+12};
+      }
+    }
     for (const o of friends) {
       h.pack.push(o.id);
       o.heading = Math.atan2(b.x - o.x, b.z - o.z);
@@ -1363,7 +1402,9 @@ function handStep(
     h.friends += friends.length;
     h.packMost = Math.max(h.packMost, h.pack.length);
     const named = friends[0] ? s.kinds[friends[0].kind]!.name : "";
-    told(
+    if(h.display)told("Match three gestures to earn trust");
+    else if(h.displayRequired&&h.focus!==undefined&&kindIn(false)>=FRIENDS_MOST&&!joined.length)told("Your pack already has two friends",false);
+    else told(
       own.length || friends.length
         ? `It calls: ${own.length ? `${own.length} of its own come` : "none of its own near"}${friends.length ? `; ${friends.length === 1 ? `a ${named}` : `${friends.length} of other kinds`} keeps with it too, for the eyes` : ""}${h.pack.length ? ` (${h.pack.length} with it)` : ""}`
         : "None near to hear it, of its kind or any that would keep with it",
@@ -1901,6 +1942,11 @@ export function beastPose(
   b: Beast,
 ): { gait: 0 | 1 | 2; phase: number; head: number; crouch: number } {
   const k = s.kinds[b.kind]!;
+  const display=s.hand?.display;
+  if(display && (display.id===b.id||s.hand?.id===b.id)){
+    const t=s.t*6, cue=display.cue;
+    return {gait:cue===1?1:0,phase:t,head:cue===0?0.75*Math.sin(t):0.25,crouch:cue===2?0.5+0.45*Math.sin(t):0};
+  }
   return {
     gait: b.speed <= 0.05 ? 0 : b.speed > k.walk * 1.5 ? 2 : 1,
     phase: b.phase * 2 * Math.PI,

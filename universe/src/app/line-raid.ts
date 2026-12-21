@@ -50,11 +50,26 @@ export function muster(id: string, plan: Plan, ours: number, theirs: number, pow
 }
 export type Raid = ReturnType<typeof muster> & {
   defending?: boolean;
+  returned?: boolean;
+  march?: { path: Ground[]; distance: number; length: number; back?: string; scout?: boolean };
+
   site?: { x: number; z: number; dx: number; dz: number };
 };
 export function advance(r: Raid, dt: number) {
   if (r.end) return;
   r.t += dt;
+  if (r.march) {
+    const m = r.march;
+    m.distance = Math.min(m.length, m.distance + dt * 10);
+    if (m.distance >= m.length) {
+      if (m.back) {
+        r.end = m.back;
+        r.returned = true;
+      }
+      if (!m.scout) delete r.march;
+    }
+    return;
+  }
   const alive = r.units.filter((u) => u.hp > 0),
     friends = alive.filter((u) => u.ours),
     guards = alive.filter((u) => !u.ours);
@@ -170,6 +185,7 @@ export function onGround(site: NonNullable<Raid["site"]>, p: Point) {
   };
 }
 export function direct(r: Raid, at: { x: number; z: number }) {
+  if (r.march) return;
   const s = r.site!;
   const dx = at.x - s.x,
     dz = at.z - s.z;
@@ -189,6 +205,19 @@ export function direct(r: Raid, at: { x: number; z: number }) {
   r.order = r.focus >= 0 ? "attack" : "move";
 }
 export function commandRaid(r: Raid, slot: number) {
+  if (r.march?.back) return;
+  if (r.march && slot === 3) {
+    const m = r.march;
+    m.path.reverse();
+    m.distance = m.length - m.distance;
+    m.back = "cancel";
+    m.scout = false;
+    return;
+  }
+  if (r.march?.scout) {
+    if (metresLeft(r) > 0) return;
+    delete r.march;
+  }
   r.focus = -1;
   r.order = slot === 0 ? "attack" : slot === 1 ? "guard" : "move";
   if (slot === 2) r.goal = { ...(r.loot || r.defending ? home : cache) };
@@ -199,7 +228,7 @@ export function raidScene(r: Raid, b: BandState, party: number[]) {
     point = (p: Point) => onGround(site, p),
     leader = r.units.find((u) => u.ours && u.hp > 0);
   const fighters = r.units.map((u, i) => ({
-    ...point(u),
+    ...(r.march && u.ours ? marching(r, i) : point(u)),
     ours: u.ours,
     life: u.hp / u.max,
     focus: r.focus === i,
@@ -213,7 +242,7 @@ export function raidScene(r: Raid, b: BandState, party: number[]) {
     const base = adults[i] ?? adults[0] ?? b.people[0]!;
     const a = u.aim ?? (u.ours ? 0 : Math.PI),
       thrust = Math.max(0, (u.cool - 0.59) / 0.19) * 0.36;
-    const heading = Math.atan2(site.dx, site.dz) - a,
+    const heading = r.march && u.ours ? marching(r, i).heading : Math.atan2(site.dx, site.dz) - a,
       at = fighters[i]!;
     people.push({
       ...base,
@@ -221,8 +250,8 @@ export function raidScene(r: Raid, b: BandState, party: number[]) {
       kin: "grown",
       hunter: true,
       doing: u.cool > 0.48 ? "chasing" : "stalking",
-      speed: u.moving ? 3 : 0,
-      phase: u.walk,
+      speed: r.march && u.ours ? (metresLeft(r) ? 3 : 0) : u.moving ? 3 : 0,
+      phase: r.march && u.ours ? r.march.distance + i : u.walk,
       heading,
       x: at.x + Math.sin(heading) * thrust,
       z: at.z + Math.cos(heading) * thrust,
@@ -237,10 +266,162 @@ export function raidScene(r: Raid, b: BandState, party: number[]) {
     cache: point(r.defending ? home : cache),
     loot: r.loot,
     goal: r.order === "move" ? point(r.goal) : null,
-    huts: r.defending
-      ? []
-      : [point({ x: 279, y: 61 }), point({ x: 295, y: 210 }), point({ x: 246, y: 42 })],
+    huts: r.defending ? [] : tents(site),
     carrier: r.loot && leader ? point(leader) : null,
   };
-  return { band: { ...b, people }, marks, centre: point({ x: 156, y: 139 }) };
+  return {
+    band: { ...b, people },
+    marks,
+    centre: r.march ? marchCamera(r) : point({ x: 156, y: 139 }),
+  };
+}
+
+type Ground = { x: number; z: number };
+export type Settlement = {
+  site: NonNullable<Raid["site"]>;
+  food: number;
+  guards: number;
+  day: number;
+};
+export function settlement(
+  b: BandState,
+  m: MeadowState,
+  others: Settlement[],
+  size: number,
+): Settlement {
+  let best = -Infinity,
+    site = siteFor(b, m);
+  for (let x = -54; x <= 54; x += 9)
+    for (let z = -30; z <= 30; z += 10) {
+      const d = Math.hypot(x - b.camp.x, z - b.camp.z);
+      const near = Math.min(
+        60,
+        ...others.map((o) => {
+          const p = onGround(o.site, cache);
+          return Math.hypot(x - p.x, z - p.z);
+        }),
+      );
+      const water = m.pond ? Math.hypot(x - m.pond.x, z - m.pond.z) - m.pond.r : 100;
+      const score =
+        Math.min(40, near) -
+        Math.abs(52 - d) * 0.35 -
+        10 * Math.max(0, 38 - d, 30 - near, 14 - water);
+      if (score <= best) continue;
+      const angle = Math.atan2(z - b.camp.z, x - b.camp.x);
+      for (const offset of [0, 0.55, -0.55, 1, -1]) {
+        const dx = Math.cos(angle + offset),
+          dz = Math.sin(angle + offset);
+        const s = { dx, dz, x: x - dx * 34.83 - dz * 0.22, z: z - dz * 34.83 + dx * 0.22 };
+        if (
+          [0, 8, 17, 26, 34].some(
+            (t) =>
+              Math.abs(s.x + t * dx) > 58 ||
+              Math.abs(s.z + t * dz) > 34 ||
+              (m.pond &&
+                Math.hypot(s.x + t * dx - m.pond.x, s.z + t * dz - m.pond.z) < m.pond.r + 6),
+          )
+        )
+          continue;
+        best = score;
+        site = s;
+        break;
+      }
+    }
+  return {
+    site,
+    food: Math.min(4, Math.max(1, size * 0.3)),
+    guards: Math.max(1, Math.round(size * 0.6)),
+    day: b.day,
+  };
+}
+export function resolveCamp(c: Settlement, r: Raid) {
+  const taken = !r.defending && r.end === "won" ? c.food * (r.plan === "steal" ? 0.5 : 1) : 0;
+  c.food = Math.max(0, c.food - taken);
+  const guards = r.units.filter((u) => !u.ours);
+  c.guards = Math.max(
+    1,
+    Math.round((c.guards * guards.filter((u) => u.hp > 0).length) / Math.max(1, guards.length)),
+  );
+  return taken;
+}
+export function recoverCamp(c: Settlement, size: number, day: number) {
+  const days = Math.max(0, day - c.day);
+  c.food = Math.min(Math.min(4, Math.max(1, size * 0.3)), c.food + days * 0.5);
+  c.guards = Math.min(Math.max(1, Math.round(size * 0.6)), c.guards + days);
+  c.day = day;
+}
+export function campCentre(c: Settlement) {
+  return onGround(c.site, cache);
+}
+export function tents(site: NonNullable<Raid["site"]>) {
+  return [
+    { x: 279, y: 61 },
+    { x: 295, y: 210 },
+    { x: 246, y: 42 },
+  ].map((p) => onGround(site, p));
+}
+export function depart(
+  r: Raid,
+  base: Ground,
+  pond: MeadowState["pond"],
+  back?: string,
+  scout = false,
+) {
+  const end = onGround(r.site!, back ? (r.units.find((u) => u.ours && u.hp > 0) ?? home) : home),
+    path = [{ x: base.x, z: base.z }, end];
+  if (pond) {
+    const dx = end.x - base.x,
+      dz = end.z - base.z,
+      d = Math.hypot(dx, dz) || 1;
+    const along = ((pond.x - base.x) * dx + (pond.z - base.z) * dz) / d;
+    const side = ((pond.z - base.z) * dx - (pond.x - base.x) * dz) / d;
+    if (along > 0 && along < d && Math.abs(side) < pond.r + 4) {
+      const off = (side > 0 ? -1 : 1) * (pond.r + 6);
+      for (const t of [-1, 1])
+        path.splice(path.length - 1, 0, {
+          x: Math.min(66, Math.max(-66, pond.x + (t * dx * (pond.r + 3) - dz * off) / d)),
+          z: Math.min(41, Math.max(-41, pond.z + (t * dz * (pond.r + 3) + dx * off) / d)),
+        });
+    }
+  }
+  if (back) {
+    path.reverse();
+    r.loot = back === "won";
+  }
+  const length = path
+    .slice(1)
+    .reduce((n, p, i) => n + Math.hypot(p.x - path[i]!.x, p.z - path[i]!.z), 0);
+  r.march = { path, length, distance: 0, back, scout };
+  r.end = "";
+}
+export function metresLeft(r: Raid) {
+  return r.march ? Math.ceil(r.march.length - r.march.distance) : 0;
+}
+function marching(r: Raid, i: number) {
+  const m = r.march!;
+  let distance = m.distance;
+  for (let j = 1; ; j++) {
+    const a = m.path[j - 1]!,
+      b = m.path[j]!,
+      dx = b.x - a.x,
+      dz = b.z - a.z,
+      len = Math.hypot(dx, dz);
+    if (distance <= len || j === m.path.length - 1) {
+      const heading = Math.atan2(dx, dz),
+        side = ((i % 3) - 1) * 1.9,
+        forward = distance - Math.floor(i / 3) * 1.8;
+      return {
+        x: a.x + Math.sin(heading) * forward + Math.cos(heading) * side,
+        z: a.z + Math.cos(heading) * forward - Math.sin(heading) * side,
+        heading,
+      };
+    }
+    distance -= len;
+  }
+}
+function marchCamera(r: Raid) {
+  const p = marching(r, 1),
+    target = onGround(r.site!, { x: 156, y: 139 }),
+    ease = r.march!.back ? 0 : Math.max(0, 1 - (r.march!.length - r.march!.distance) / 16);
+  return { x: p.x + (target.x - p.x) * ease, z: p.z + (target.z - p.z) * ease };
 }

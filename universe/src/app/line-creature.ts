@@ -1,3 +1,4 @@
+import { habitatBody } from "./line-habitat.ts";
 // A line lived as a beast (Live a Line, S3): one of its age's living world (view/meadow.ts) held by the stick, the land
 // and its beasts as the genesis plays them, the line's own lineage among them in the body its genome grows. It does what
 // its way of life allows (the meadow's acts: eat, spring, court, bolt, call); when it has young, the player chooses which
@@ -326,6 +327,7 @@ export class LineCreature {
     sea: readonly MeadowPlan["lineages"][number][] | null,
     /** Which generation of the line this is in its age: each its own meadow of that age, never the same twice. */
     gen = 0,
+    firstShore = false,
   ): string | null {
     this.mass = line.genome.mass;
     this.shallows = !!sea;
@@ -333,7 +335,7 @@ export class LineCreature {
       lineage = {
         ref: LINE_REF,
         name: "your line",
-        niche: nicheOf(line.way, line.genome.diet, line.genome.neck),
+        niche: sea ? "swimmer" : nicheOf(line.way, line.genome.diet, line.genome.neck),
         arose: age,
         died: null,
         size: line.genome.mass,
@@ -364,14 +366,36 @@ export class LineCreature {
           ]
         : [],
       others = sea
-        ? [...sea.map((l) => ({ ...l, arose: age, died: null })), ...hunter]
+        ? [
+            ...(sea.length
+              ? sea
+              : [
+                  {
+                    ...lineage,
+                    ref: "line:drifter",
+                    name: "shoal drifter",
+                    size: lineage.size * 0.7,
+                    body: { ...line.body, size: lineage.size * 0.7 },
+                  },
+                ]),
+            ...hunter,
+          ]
         : plan.lineages,
-      lineages = [lineage, ...others],
+      lineages = [lineage, ...others].map((l, i) => ({
+        ...l,
+        body: l.body
+          ? habitatBody(
+              l.body,
+              !!sea || l.niche === "swimmer",
+              !sea && i === 0 && (firstShore || line.way === "land crawler"),
+            )
+          : null,
+      })),
       look = plan.lifeLook ? { lifeLook: plan.lifeLook } : {},
       p: MeadowPlan = { seed: plan.seed, ages: plan.ages, lineages, ...look },
       seed = `${plan.seed} line ${Math.round(my * 10)}${gen ? ` ${gen}` : ""}`;
     this.bodies = lineages.map((l) => l.body);
-    const m = newMeadow(sea ? { ...p, lineages: [lineage] } : p, age, seed, !sea);
+    const m = newMeadow(sea ? { ...p, lineages: [lineages[0]!] } : p, age, seed, !sea);
     if (sea) {
       // (The shallows: the water over the whole of its ground, nothing growing on the land; the sea's own lines about it,
       // each brought in as the meadow brings a lineage, laid into this one.)
@@ -385,7 +409,7 @@ export class LineCreature {
       };
       for (const b of m.beasts) spread(b, was);
       others.forEach((l, i) => {
-        const o = newMeadow({ ...p, lineages: [l] }, age, `${seed} ${i}`, false),
+        const o = newMeadow({ ...p, lineages: [lineages[i + 1]!] }, age, `${seed} ${i}`, false),
           at = m.kinds.length;
         for (const k of o.kinds) m.kinds.push({ ...k, lineage: 1 + i });
         for (const b of o.beasts) {
@@ -404,6 +428,7 @@ export class LineCreature {
     if (k < 0 || !b) return "your line's beast is not to be had in this age's land";
     const h = holdMeadow(m, b.id);
     if (!h) return "your line's beast is not to be had";
+    h.displayRequired = true;
     this.deeds = { fed: 0, flesh: 0, reach: 0, n: 0 };
     this.side = null;
     this.young = 0;
@@ -421,6 +446,24 @@ export class LineCreature {
       if (of[0]) this.hunter.id = of[0].id;
     }
     const held = meadowHeld(m)!;
+    if (firstShore && m.pond && !sea) {
+      held.b.x = m.pond.x - m.pond.r - 3;
+      held.b.z = m.pond.z;
+      held.b.heading = 0.55;
+    }
+    if (sea) {
+      for (const q of m.beasts) q.doing = "swimming";
+      const other = m.beasts.find((q) => q.kind !== held.b.kind && q.id !== this.hunter.id);
+      if (other) {
+        // A nearby shoal on entry gives the player a social encounter at the scale of this body.
+        const a = held.b.heading + 0.51,
+          d = Math.min(8, Math.max(2, held.k.length * 2.2));
+        other.x = held.b.x + Math.sin(a) * d;
+        other.z = held.b.z + Math.cos(a) * d;
+        other.heading = held.b.heading;
+        other.think = 5;
+      }
+    }
     // (The eye stands off by the body's own drawn size, however small: a worm of grams is seen as a worm is, close to it,
     // and the lens's near and far planes are set to that scale each frame: frame().)
     this.eye.height = Math.max(0.004, this.scene.sizeOf(LINE_REF) ?? held.k.length * 0.6);
@@ -443,7 +486,7 @@ export class LineCreature {
   encounters() {
     const m = this.meadow,
       held = m && meadowHeld(m);
-    if (!m || !held) return [];
+    if (!m || !held || held.h.display) return [];
     const found: { id: number; x: number; y: number; label: string; kind: string; d: number }[] =
       [];
     for (const b of m.beasts) {
@@ -463,7 +506,7 @@ export class LineCreature {
       )
         continue;
       const k = m.kinds[b.kind]!,
-        kind = prey(held.k, k) ? "hunt" : prey(k, held.k) ? "danger" : "social";
+        kind = prey(held.k, k) ? "hunt" : huntsIt(k, held.k) ? "danger" : "social";
       const verb =
         kind === "danger"
           ? "Evade"
@@ -471,11 +514,22 @@ export class LineCreature {
             ? this.chase?.id === b.id && !this.chase.stalk
               ? "Stalk"
               : "Hunt"
-            : "Call";
-      if (kind === "social" && !meadowOffers(m).some((o) => o.act === "call")) continue;
+            : b.kind === held.b.kind
+              ? "Call"
+              : "Impress";
+      if (
+        kind === "social" &&
+        (b.kind === held.b.kind
+          ? !meadowOffers(m).some((o) => o.act === "call")
+          : b.age <= k.grown || (k.feed === "swim") !== (held.k.feed === "swim"))
+      )
+        continue;
       found.push({ id: b.id, ...p, label: verb + " · " + Math.round(d) + "m", kind, d });
     }
-    return found.sort((a, b) => a.d - b.d);
+    return found.sort(
+      (a, b) =>
+        Number(b.label.startsWith("Impress")) - Number(a.label.startsWith("Impress")) || a.d - b.d,
+    );
   }
   tap(x: number, y: number, chosen?: number) {
     const m = this.meadow,
@@ -483,7 +537,7 @@ export class LineCreature {
     if (!m || !h) return;
     const id = chosen ?? this.scene.pick(m, x, y, 30),
       q = m.beasts.find((o) => o.id === id);
-    if (!q || q === h.b) return;
+    if (!q || q === h.b || h.h.display) return;
     const previous = this.chase;
     this.chase = null;
     const k = m.kinds[q.kind]!,
@@ -501,11 +555,11 @@ export class LineCreature {
       );
     }
     if (
-      !prey(k, h.k) &&
+      !huntsIt(k, h.k) &&
       !prey(h.k, k) &&
       !h.h.pack.includes(q.id) &&
       q.doing !== "coming" &&
-      offers.some((o) => o.act === "call")
+      (q.kind !== h.b.kind || offers.some((o) => o.act === "call"))
     ) {
       if (
         q.kind !== h.b.kind &&
@@ -513,9 +567,14 @@ export class LineCreature {
       )
         return k.name + " · cannot join this pack";
       this.chase = { id: q.id, until: m.t + 15, social: true };
-      return "Approaching " + k.name + " to call · steer to cancel";
+      return (
+        "Approaching " +
+        k.name +
+        (q.kind === h.b.kind ? " to call" : " to impress") +
+        " · steer to cancel"
+      );
     }
-    if (prey(k, h.k)) {
+    if (huntsIt(k, h.k)) {
       this.chase = { id: q.id, until: m.t + 3, evade: true };
       return "Breaking away from " + k.name + " · steer to take over";
     }
@@ -537,7 +596,8 @@ export class LineCreature {
       while (this.owed >= MEADOW_STEP && n < 6) {
         const h = m.hand;
         if (h) {
-          if (this.pressed !== null) {
+          if (h.display && this.pressed !== null) h.display.response = this.pressed;
+          else if (this.pressed !== null) {
             this.chase = null;
             const o = meadowOffers(m)[this.pressed];
             h.act = o?.act ?? null;
@@ -662,8 +722,8 @@ export class LineCreature {
       this.shallows && !!held,
       Math.max(this.eye.stood.y * 1.8, this.eye.height * 6, 1.5),
       MEADOW_W * 2,
-      reach * 0.6,
-      reach * 6,
+      reach * 0.28,
+      reach * 3.4,
       held
         ? { x: held.b.x, z: held.b.z, t: m.t, unit: Math.max(0.14, this.eye.height) }
         : undefined,
@@ -1416,7 +1476,9 @@ export class LineCreature {
       b = youngest(m, k, was ?? null);
     if (!b) return false;
     m.hand = null;
-    if (!holdMeadow(m, b.id)) return false;
+    const held = holdMeadow(m, b.id);
+    if (!held) return false;
+    held.displayRequired = true;
     this.young = 0;
     this.eye.behind(b.heading, true);
     return true;
@@ -1451,7 +1513,31 @@ export class LineCreature {
     return h?.ended ? { how: h.ended, by: h.by } : null;
   }
 
+  display() {
+    const d = this.meadow?.hand?.display;
+    if (!d || !this.meadow) return null;
+    const cue = ["Nod", "Step", "Bow"][d.cue];
+    return {
+      words:
+        "Match " +
+        cue +
+        " · Trust " +
+        d.score +
+        "/3 · " +
+        Math.ceil(d.until - this.meadow.t) +
+        "s" +
+        (d.misses ? " · Last chance" : ""),
+      score: d.score,
+    };
+  }
   offers(): HudOffer[] {
+    if (this.display())
+      return [
+        ["↕", "Nod"],
+        ["🐾", "Step"],
+        ["↘", "Bow"],
+        ["↩", "Leave"],
+      ].map(([icon, label]) => ({ icon: icon!, label: label!, can: true, words: label! }));
     const m = this.meadow;
     return m
       ? meadowOffers(m).map((o) => {

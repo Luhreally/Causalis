@@ -1,4 +1,4 @@
-import { raidScene, type Raid } from "./line-raid.ts";
+import { campCentre, tents, type Settlement, raidScene, type Raid } from "./line-raid.ts";
 // Live a Line's tribe (S6, 2026-11-28): a band of the world's people at a camp of its most peopled land, led by the hand.
 // It lives its own day as every band seen near does (view/band.ts): out gathering and hunting, home by dusk, asleep by
 // night, its crafts by the fire. The hand looks about with the stick (the ring on the ground is where it looks) and sends
@@ -178,6 +178,11 @@ export class LineBand {
     const spot = this.ground(x, y);
     return spot ? sendWorker(b, this.meadow!, p, spot.x, spot.z) : "Tap the ground";
   }
+  camps: Record<string, Settlement> = {};
+  campScreen(c: Settlement) {
+    const p = campCentre(c);
+    return this.marks.screen(p);
+  }
   ground(x: number, y: number) {
     const cam = this.stage.camera.camera!,
       from = cam.screenToWorld(x, y, cam.nearClip),
@@ -314,6 +319,9 @@ export class LineBand {
     const party = this.led.party;
     this.marks.update({
       raid: battle?.marks,
+      camps: Object.entries(this.camps)
+        .filter(([id]) => raid?.id !== id || raid.defending)
+        .map(([, c]) => ({ huts: tents(c.site), centre: campCentre(c), food: c.food })),
       selected: this.worker(),
       prey: prey
         ? { x: prey.x, z: prey.z, r: Math.max(1.45, m.kinds[prey.kind]!.length * 0.77) }
@@ -352,7 +360,7 @@ export class LineBand {
       ((battle
         ? Math.max(
             1.15,
-            (0.66 * this.stage.app.graphicsDevice.height) / this.stage.app.graphicsDevice.width,
+            (0.83 * this.stage.app.graphicsDevice.height) / this.stage.app.graphicsDevice.width,
           )
         : this.following >= 0
           ? 0.69

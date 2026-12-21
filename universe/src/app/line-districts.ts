@@ -148,6 +148,25 @@ export function districts(
       index = (index + 1) % choices.length;
       show(kind);
     };
+    const t = c.tally;
+    const situation = {
+      build:
+        t.people.toLocaleString() +
+        " people · " +
+        t.lands +
+        " lands" +
+        (c.wealth === undefined ? "" : " · Treasury " + c.wealth.toFixed(1)),
+      law:
+        "Unrest " +
+        Math.round(t.unrest * 100) +
+        "% · Standing " +
+        Math.round(t.standing * 100) +
+        "%",
+      court: "Rank " + t.rank + " of " + t.of + " · " + (c.markets?.length ?? 0) + " neighbours",
+      fight: t.host.toLocaleString() + " troops · " + (c.fronts?.join(" · ") || "No open fronts"),
+      peace: c.fronts?.join(" · ") || "No open fronts",
+    };
+    tray.append(el("strong", "", situation[kind]));
     tray.append(row, el("p", "", selected?.v.words ?? "No proposals here this year."));
     if (selected)
       tray.append(

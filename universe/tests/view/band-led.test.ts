@@ -1,5 +1,12 @@
 import {
   advance,
+  resolveCamp,
+  depart,
+  settlement,
+  recoverCamp,
+  campCentre,
+  metresLeft,
+  type Settlement,
   commandRaid,
   direct,
   muster,
@@ -488,5 +495,39 @@ test("night attackers can breach camp or be repelled", () => {
     for (let i = 0; i < 750 && !r.end; i++) advance(r, 1 / 30);
     assert.equal(r.end, breach ? "defeat" : "won");
     assert.equal(r.loot, false);
+  }
+});
+
+test("four fixed camps survive travel, scouting, return and recovery", () => {
+  const m = newMeadow(PLAN, 2, PLAN.seed),
+    b = newBand(m, 14, "Ana", PLAN.seed);
+  const camps: Settlement[] = [];
+  for (let i = 0; i < 4; i++) {
+    const c = settlement(b, m, camps, 10),
+      p = campCentre(c);
+    assert.ok(camps.every((x) => Math.hypot(campCentre(x).x - p.x, campCentre(x).z - p.z) > 18));
+    camps.push(c);
+    const r: Raid = muster("camp", "rush", 5, c.guards, 1);
+    r.site = c.site;
+    depart(r, b.camp, m.pond, undefined, true);
+    for (let j = 0; j < 550; j++) advance(r, 1 / 30);
+    assert.equal(metresLeft(r), 0);
+    assert.ok(r.units.every((u) => u.hp === u.max));
+    const saved = structuredClone(r);
+    commandRaid(saved, 3);
+    for (let j = 0; j < 550 && !saved.end; j++) advance(saved, 1 / 30);
+    assert.equal(saved.end, "cancel");
+    commandRaid(r, 0);
+    assert.equal(r.march, undefined);
+    assert.deepEqual(raidScene(r, b, []).marks.cache, p);
+    r.end = "won";
+    for (const u of r.units) if (!u.ours) u.hp = 0;
+    assert.equal(resolveCamp(c, r), 3);
+    assert.equal(resolveCamp(c, r), 0);
+    assert.equal(c.guards, 1);
+    recoverCamp(c, 10, b.day + 2);
+    assert.equal(c.guards, 3);
+    assert.equal(c.food, 1);
+    assert.deepEqual(campCentre(c), p);
   }
 });

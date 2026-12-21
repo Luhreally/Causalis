@@ -1,5 +1,5 @@
 import {flightDeck,type Position} from "./line-flight.ts";
-import {advance,onGround,commandRaid,direct,siteFor,muster,type Raid,type Plan} from "./line-raid.ts";
+import {resolveCamp,depart,settlement,recoverCamp,metresLeft,campCentre,type Settlement,advance,onGround,commandRaid,direct,siteFor,muster,type Raid,type Plan} from "./line-raid.ts";
 // Live a Line (asked 2026-11-27, the owner's defaults approved): the world's life lived by hand from its first cell, a
 // mode of its own fetched only when it is entered (app/main.ts lineOpen). Entered from the planet's bar (Begin as a cell) or
 // from a line of the tree of life (Live this line), it holds the world's clock where it stands, puts the god game's chrome
@@ -14,7 +14,8 @@ import {advance,onGround,commandRaid,direct,siteFor,muster,type Raid,type Plan} 
 import "./line.css";
 import type { GenesisPlan, HostClient, PageModel } from "../bridge/index.ts";
 import { MicroScene, type OrbitRig, type Stage } from "../render/index.ts";
-import { LineCreature, eatsWords, type LineBody } from "./line-creature.ts";
+import { habitatBody,seaLife } from "./line-habitat.ts";
+import { ageOfMy,LineCreature, eatsWords, type LineBody } from "./line-creature.ts";
 import { LineBand, type KeptBand } from "./line-band.ts";
 import { STORY, storyPage, type StoryOf } from "./line-story.ts";
 import type { LineLands, LineRises, LineStars, LineStory } from "../host/line-story.ts";
@@ -163,6 +164,7 @@ export type LineFlow = {
 
 /** A saga as the page keeps it (host/saga.ts keeps it as it is given). */
 type SagaData = {
+  settlements?: Record<string,Settlement>;
   raid?: Raid;
   lastCampDay?:number;
   scout?:Position;
@@ -1360,7 +1362,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     }
     bandSeen = band.band!.people.length;
     neighbourDay = -1;
-    if(saga)delete saga.lastCampDay;
+    if(saga){delete saga.lastCampDay;delete saga.settlements;delete saga.raid;}
     void askNeighbours();
     // (Its way on: what a band that settles has done, before its land may be taught to sow.)
     if (saga)
@@ -3335,7 +3337,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   const bodiesAt = () => (rungAt("bodies") > 0 ? rungAt("bodies") : 600);
   const ashoreAt = () => rungAt("ashore");
   const isSea = (way: string) =>
-    ["sea swimmer", "sea crawler", "burrower", "drifter"].includes(way);
+    ["sea swimmer", "sea crawler", "burrower", "drifter", "swimmer"].includes(way);
+  function portraitBody(b:LineBody){
+    const previous=b===saga?.body?saga.bodies?.at(-2)?.way:saga?.body?.way;
+    return habitatBody(b.body,isSea(b.way),isSea(previous??"")||b.way==="land crawler");
+  }
   /** The body's chapters on its world: its first bodies to now, by the dawn's last steps and its deep ages. */
   const chaptersNow = (): Chapter[] => bodyChapters(rungs, bodiesAt(), plan?.ages ?? []);
   const bodyCtx = (sea: boolean) => {
@@ -3484,7 +3490,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         row = el("button", `line-daughter line-body${fitter ? " took" : ""}`);
       row.dataset.body = String(i);
       row.append(
-        beastPicture(b.body, help === "help:young" ? (saga?.body?.body ?? null) : null),
+        beastPicture(portraitBody(b), help === "help:young" && saga?.body ? portraitBody(saga.body) : null),
         el("strong", "", `${fitter ? "✨ " : ""}${b.name[0]!.toUpperCase()}${b.name.slice(1)}`),
         el(
           "span",
@@ -3555,16 +3561,18 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     const t0 = performance.now(),
       b = saga.body,
       sea = isSea(b.way) || (ashoreAt() > 0 && my > ashoreAt()),
-      // (The sea's own lines about it: those of the plan that swim.)
+      // The local sea contains only lineages alive at this time.
       swimmers = sea
-        ? plan.lineages.filter((l) => l.niche === "swimmer" && l.body).slice(0, 3)
+        ? seaLife(plan.lineages,ageOfMy(my))
         : null;
     beast ??= new LineCreature(d.stage);
     if (micro) micro.visible = false;
     // (The sea's ages seen from within the water: the drop's own backdrop, blue-green.)
     document.body.dataset.scale = sea ? "micro" : "ground";
     // (Each generation its own meadow of its age: the same land and its kinds, never the same day twice.)
-    const why = beast.begin(plan, b, my, swimmers, Math.max(0, (saga.bodies?.length ?? 1) - 1));
+    const firstShore=!sea && isSea(saga.bodies?.at(-2)?.way??"");
+    const why = beast.begin(plan, b, my, swimmers, Math.max(0, (saga.bodies?.length ?? 1) - 1),firstShore);
+    if(firstShore&&!why)hud.say("First steps ashore · Find food on the bank and stay close to your kin");
     ateSeen = 0;
     wasFull = false;
     living = !why;
@@ -3730,7 +3738,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       ],
       "help:young",
     );
-    box.querySelector(".line-card-head")?.after(beastPicture(y.body, saga.body?.body ?? null));
+    box.querySelector(".line-card-head")?.after(beastPicture(portraitBody(y), saga.body ? portraitBody(saga.body) : null));
     layer(box);
   };
   /**
@@ -3802,7 +3810,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         stepPayoff(
           "now",
           "Your line has come to now",
-          beastPicture(next.body, null),
+          beastPicture(portraitBody(next), null),
           [
             ["Bodies lived", `${saga.bodies.length}, from ${first.name}, ${myWords(first.my)}`],
             ["It weighs", `${massText(first.mass)} then, ${massText(next.genome.mass)} now`],
@@ -3920,7 +3928,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     const offers = beast.offers(),
       court = offers.find((o) => /court/i.test(o.label)),
       ready = !!court && (court.can || /None of its kind near/.test(court.words));
-    if (st) hud.cell(st.words, ready ? 1 : Math.min(0.97, st.fed / 0.7));
+    const display=beast.display();
+    if(display)hud.cell(display.words,display.score/3);
+    else if (st) hud.cell(st.words, ready ? 1 : Math.min(0.97, st.fed / 0.7));
     if (st && st.ate > ateSeen) noises.play("chomp");
     if (st) ateSeen = st.ate;
     if (ready && !wasFull) {
@@ -4489,7 +4499,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               : "cell";
     if (hud.element.dataset.play !== mode) hud.element.dataset.play = mode;
     campKeys.hidden = !leading || !!ride.on || !!placement || !!band?.worker() || !!risen;
-    raidKey.hidden=campKeys.hidden||!neighbours.some(n=>!n.met)
+    raidKey.hidden=campKeys.hidden||!neighbours.some(n=>n.met!=="feast")
     if (!campKeys.hidden && band) {
       huntKey.disabled = band.hour() < 7.5 || band.hour() >= 18;
       huntKey.title = huntKey.disabled ? "Hunt in daylight" : "Send hunters";
@@ -4505,7 +4515,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       for (const b of fieldMarks) b.hidden = true;
       return;
     }
-    if (performance.now() < markAt) return;
+    if (performance.now() < markAt || fieldMarks.some(b=>b.matches(":active"))) return;
     markAt = performance.now() + 110;
     const placed: { x: number; y: number }[] = [];
     const top = hud.top.getBoundingClientRect().bottom;
@@ -4524,8 +4534,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       b.hidden = false;
       b.dataset.kind = kind;
       if (b.textContent !== label) b.textContent = label;
-      b.style.transform =
-        "translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,-50%)";
+      const priorX=Number(b.dataset.x),priorY=Number(b.dataset.y);
+      if(!Number.isFinite(priorX)||Math.hypot(priorX-x,priorY-y)>14){
+        b.dataset.x=String(x);b.dataset.y=String(y);
+        b.style.transform =
+          "translate(" + Math.round(x) + "px," + Math.round(y) + "px) translate(-50%,-50%)";
+      }
       b.onclick = act;
     };
     if (
@@ -4539,6 +4553,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     ) {
       const q = band.trackGame();
       if (q) mark(q.x, q.y - 32, band.band.quarry >= 0 ? "Track" : "Hunt", "hunt", trackGame);
+    }
+    if(leading&&band?.band&&!placement&&!band.worker()){
+      neighbours.forEach((n,i)=>{
+        const c=band?.camps[n.cell+"."+n.id], p=c&&band?.campScreen(c);
+        if(p&&n.met!=="feast")mark(p.x,p.y-27,"Visit · "+(i+1),"danger",()=>raid(i,"rush",false,true));
+      });
     } else if (living && beast) {
       for (const p of beast.encounters()) {
         mark(p.x, p.y - 33, p.label, p.kind, () => {
@@ -4547,9 +4567,18 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         });
         if (placed.length === 3) break;
       }
-    } else if (hand && drop && micro) {
+    } else if (!leading && hand && drop && micro) {
       const c = heldCell(drop, hand),
         food = c && freeFoodOf(drop, c, hand.speed);
+      if(c&&threatOf(drop,c)!==null){
+        const away=lookOf(drop,c),owner=hand;
+        if(away){
+          const d=Math.max(0.01,Math.hypot(away.dx,away.dy));
+          mark(innerWidth/2,innerHeight*0.64,"Evade","danger",()=>{
+            if(drop)swim={owner,x:c.x-32*away.dx/d,y:Math.max(1,Math.min(FIELD_H-1,c.y-32*away.dy/d)),until:drop.t+2};
+          });
+        }
+      }
       if (c && food && food.d > 2) {
         const x = c.x + food.dx,
           y = c.y + food.dy,
@@ -4909,7 +4938,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       "help:makeso",
     );
     if (saga.body)
-      made1.querySelector(".line-card-head")?.after(beastPicture(saga.body.body, null));
+      made1.querySelector(".line-card-head")?.after(beastPicture(portraitBody(saga.body), null));
     layer(made1);
     // (Your world kept as the game keeps it, its own save: app/main.ts's checkpoint, by the same name; and what rose in the
     // new world read meanwhile: your line's people, named for it, where its clade can rise there.)
@@ -4978,7 +5007,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       "help:makeso",
     );
     // (Risen: one of them drawn as the god game draws a world's people, beside the forebear the hand lived; else the forebear.)
-    const forebear = beastPicture(saga.body.body, null),
+    const forebear = beastPicture(portraitBody(saga.body), null),
       pictures = el("div", "line-rises-pictures");
     if (rises.risen) {
       const one = document.createElement("canvas");
@@ -5477,7 +5506,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   const askNeighbours = async () => {
     neighbours = [];
     neighboursAsked = false;
-    if (!bandLand) return;
+    if (!bandLand || !band || !saga) return;
+    const owner=saga, map=band, land=bandLand;
+    map.camps={};
+    const collected:Neighbour[]=[];
     const near = await d.client
       .query<{ cell: number; id: number }[]>({
         type: "line.neighbours",
@@ -5488,8 +5520,18 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       const c = await d.client
         .query<CampNear | null>({ type: "camp.near", args: { cell: n.cell, id: n.id } })
         .catch(() => null);
-      if (c) neighbours.push({ ...n, people: c.people, land: c.land, size: c.size, met: "" });
+      if (c) collected.push({ ...n, people: c.people, land: c.land, size: c.size, met: "" });
     }
+    if(owner!==saga||bandLand!==land||map!==band||!map.band||!map.meadow)return;
+    neighbours=collected;
+    const saved=owner.settlements??{};
+    for(const n of neighbours){
+      const id=n.cell+"."+n.id;
+      const c=saved[id]??settlement(map.band,map.meadow,Object.values(map.camps),n.size);
+      if(!saved[id]&&owner.raid?.id===id&&!owner.raid.defending&&owner.raid.site)c.site=owner.raid.site;
+      map.camps[id]=c;
+    }
+    if(neighbours.length)owner.settlements=map.camps;
     neighboursAsked = true;
   };
   /** The band's grown, who would go to a feast or a raid. */
@@ -5540,9 +5582,10 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   const raidKey = el("button", "line-quick-raid", "Raid");
   raidKey.title = "Rush the first unmet camp. Choose another target or plan in Neighbours.";
   raidKey.onclick = () => {
-    const i = neighbours.findIndex((n) => !n.met);
+    let i = neighbours.findIndex((n) => !n.met);
+    if(i<0)i=neighbours.findIndex(n=>n.met==="raid"&&(band?.camps[n.cell+"."+n.id]?.food??0)>0);
     if (i >= 0) raid(i);
-    else hud.say("No neutral camps nearby", false);
+    else hud.say("No rival supplies left · Try tomorrow", false);
   };
   hud.foot.append(raidKey);
   raidKey.hidden = true;
@@ -5563,7 +5606,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (!game || !r || !band?.band) return;
     const slot = hud.takePressed()[0];
     if (hud.modal || document.hidden) return;
-    if (slot !== undefined) commandRaid(r, slot);
+    if (slot !== undefined) {
+      const empty=band.camps[r.id]?.food===0;
+      if(empty&&r.march?.scout&&slot!==3)hud.say("Their stores are empty. Return to camp.",false);
+      else commandRaid(r, slot);
+    }
     const stick = hud.stick();
     if (dt > 0 && Math.hypot(stick.x, stick.y) > 0.15 && r.site) {
       const lead = r.units.find((u) => u.ours && u.hp > 0);
@@ -5572,11 +5619,16 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         direct(r, { x: p.x + stick.x * 5, z: p.z - stick.y * 5 });
       }
     }
+    const walking=!!r.march;
     let left = Math.min(0.2, dt) * 0.67;
     while (left > 0 && !r.end) {
       const step = Math.min(left, 1 / 30);
       advance(r, step);
       left -= step;
+    }
+    if (r.end && !r.returned && !r.defending && (r.end==="won"||r.end==="retreat") && band.meadow) {
+      depart(r,band.band.camp,band.meadow.pond,r.end);
+      saveOrder();
     }
     if (r.end) {
       game.finish();
@@ -5585,12 +5637,21 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     }
     band.zoom = hud.zoom;
     band.frame(dt, true, r);
-    if (r.t - game.saved > 6) {
+    if (walking!==!!r.march || slot!==undefined || r.t - game.saved > 6) {
       game.saved = r.t;
       saveOrder();
     }
-    if (dt > 0 && r.t - game.painted < 0.12) return;
+    if (slot===undefined && r.t - game.painted < 0.12) return;
     game.painted = r.t;
+    if(r.march){
+      const m=r.march, left=metresLeft(r), arrived=!left&&m.scout;
+      hud.head((m.back?"Returning · ":arrived?"Visiting · ":"Marching · ")+game.name,left+" m",m.distance/Math.max(0.01,m.length),arrived?"Choose a tactic or leave peacefully":m.back?"Following the trail home":"Following the trail to the rival camp");
+      hud.cell("Squad · "+r.units.filter(u=>u.ours&&u.hp>0).length+"   Guards · "+r.units.filter(u=>!u.ours&&u.hp>0).length,1);
+      status.textContent=arrived?"Attack or leave without starting a feud":m.back?"Returning home":m.scout?"Scouting · Return to turn back":"Choose an opening order";
+      hud.offers([["⚔️","Attack"],["🛡️","Brace"],["📦","Loot"],["↩","Return"]].map(([icon,label],i)=>({icon:icon!,label:label!,can:!m.back&&(!m.scout||!!arrived||i===3),words:label!})));
+      for(const [i,b] of hud.acts.entries())b.classList.toggle("raid-selected",!m.back&&!m.scout&&i===(r.order==="attack"?0:r.order==="guard"?1:2));
+      return;
+    }
     const ours = r.units.filter((u) => u.ours),
       alive = ours.filter((u) => u.hp > 0).length,
       guards = r.units.filter((u) => !u.ours && u.hp > 0).length;
@@ -5641,20 +5702,23 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         i === (r.order === "attack" ? 0 : r.order === "guard" ? 1 : 2),
       );
   }
-  const raid = (i: number, plan: Plan = "rush", defending = false) => {
+  const raid = (i: number, plan: Plan = "rush", defending = false, scout=false) => {
     const n = neighbours[i],
       b = band?.band,
       data = saga;
-    if (!n || !b || !data || (defending ? n.met !== "raid" : !!n.met) || !band?.meadow || risen) return;
+    if (!n || !b || !data || (defending ? n.met !== "raid" : n.met==="feast") || !band?.meadow || risen) return;
     const available = () =>
       b.people.filter((p) => p.kin === "grown" && !p.order && !band?.led?.party?.ids.includes(p.id));
     const id = n.cell + "." + n.id;
+    const camp=band.camps[id];
+    if(!camp)return;
     if (data.raid && !neighbours.some((x) => data.raid?.id === x.cell + "." + x.id)) delete data.raid;
     if (data.raid && data.raid.id !== id) {
       hud.say("Finish your active raid first", false);
       return;
     }
     if (!data.raid) {
+      if(!defending&&!scout&&camp.food<=0){hud.say("Their stores are empty until morning",false);return;}
       if (!available().length) {
         hud.say("Recall a free adult to raid", false);
         return;
@@ -5667,13 +5731,16 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         id,
         plan,
         available().length,
-        Math.max(1, Math.round(n.size * 0.6)),
+        camp.guards,
         (lineWay() === "hunters" ? 1.5 : 1) * (plan === "flank" ? 1.4 : plan === "steal" ? 0.8 : 1),
       );
       if (defending) {
         data.raid.defending = true;
         data.raid.alarm = true;
         data.raid.order = "guard";
+      }else{
+        data.raid.site=camp.site;
+        depart(data.raid,b.camp,band.meadow.pond,undefined,scout);
       }
     }
     const r = data.raid;
@@ -5697,11 +5764,11 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       finish: () => {
         if (data !== saga || data.raid !== r) return;
         delete data.raid;
-        const food = defending
-          ? 0
-          : r.end === "won"
-            ? Math.min(4, Math.max(1, n.size * 0.3)) * (r.plan === "steal" ? 0.5 : 1)
-            : 0;
+        if(r.end==="cancel"){
+          if(plan==="flank")b.food++;
+          closeRaidControls();band?.returnToCamp();bandChrome();saveOrder();return;
+        }
+        const food = resolveCamp(camp,r);
         const lost = defending && r.end !== "won" ? Math.min(b.food, lineHome() ? 0.75 : 1.5) : 0;
         b.food += food - lost;
         const fell =
@@ -5731,7 +5798,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         hud.say(
           (food
             ? "Captured " + food.toFixed(1) + " days of food"
-            : r.end === "retreat"
+            : r.end === "won" ? "Camp taken · stores empty" : r.end === "retreat"
               ? "Withdrew"
               : "Driven back") +
             (fell ? " · One fell" : "") +
@@ -5749,6 +5816,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     neighbourDay = b.day;
     if(saga)saga.lastCampDay=b.day;
     neighbours.forEach((n, i) => {
+      const camp=band?.camps[n.cell+"."+n.id];
+      if(camp)recoverCamp(camp,n.size,b.day);
       if (n.met === "feast" && b.food < 1) {
         b.food += 1.5;
         hud.say(`The ${n.people}, your friends, share their meat: 1.5 days of food`);
@@ -5795,7 +5864,13 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
         if(saga.raid.id===n.cell+"."+n.id)parts.push(key("Resume raid",()=>raid(i)))
         return
       }
-      if (!n.met) {
+      const camp=band?.camps[n.cell+"."+n.id];
+      if(camp&&b){
+        const p=campCentre(camp);
+        parts.push(para("Camp "+(i+1)+" · "+Math.round(Math.hypot(p.x-b.camp.x,p.z-b.camp.z))+" m · "+camp.guards+" defenders · "+camp.food.toFixed(1)+" days of supplies"));
+        if(n.met!=="feast")parts.push(key("Visit camp "+(i+1),()=>raid(i,"rush",false,true)));
+      }
+      if (n.met!=="feast") {
         const row = el("div", "line-card-row");
         const f = el("button", "line-card-go line-feast", "🍖 Feast with them");
         f.disabled = (b?.food ?? 0) < feastNeed();
@@ -5804,7 +5879,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           : `Spend ${feastCost()} of food: friends`;
         f.onclick = () => feast(i);
         const r = el("button", "line-card-other line-raid", "⚔️ Raid their camp");
-        r.title = `Your ${ours} grown${lineWay() === "hunters" ? " (hunters: each stands for one and a half)" : ""} against some ${Math.max(1, Math.round(n.size * 0.6))} of theirs`;
+        r.title = `Your ${ours} grown${lineWay() === "hunters" ? " (hunters: each stands for one and a half)" : ""} against ${camp?.guards??1} of theirs`;
         r.onclick = () => raid(i);
         const flank = key("Flank · 1 day of food", () => raid(i, "flank")),
           steal = key("Steal supplies", () => raid(i, "steal"));
@@ -5813,9 +5888,9 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
           b?.people.filter(
             (p) => p.kin === "grown" && !p.order && !band?.led?.party?.ids.includes(p.id),
           ).length ?? 0;
-        if (!available) flank.disabled = r.disabled = steal.disabled = true;
+        if (!available||camp?.food===0) flank.disabled = r.disabled = steal.disabled = true;
         const power = available * (lineWay() === "hunters" ? 1.5 : 1),
-          def = Math.max(1, Math.round(n.size * 0.6));
+          def = camp?.guards??Math.max(1, Math.round(n.size * 0.6));
         parts.push(
           para(
             "Defenders " +
@@ -5829,7 +5904,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               ". Tap to command your squad. Take the crate home or defeat the guards. Brace to reduce damage. Stealth takes half the loot but risks no deaths. All raids make enemies.",
           ),
         );
-        row.append(f, r, flank, steal);
+        if(!n.met)row.append(f);
+        row.append(r, flank, steal);
         parts.push(row);
       }
     });
@@ -7000,6 +7076,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     [
       "Other bands of your world's people camp about yours: the other camps of its land, and the nearest of the lands beside it, each as many as the world camps there.",
       "🍖 Feast with one: it costs two days of your band's food (three needed to give it), and they are your friends: when your band is down to its last day of food, they share their meat.",
+      "Tap a Visit marker or choose a camp here to scout. Your squad walks there. Return before fighting to avoid a feud. Camps regain one guard and half a day of supplies each morning.",
       "⚔️ A rush uses your available adults. Flanking costs one day of food and adds 40% strength. Stealth reduces strength by 20% and takes half the food, with no deaths. If a squad falls during a rush or flank, one adult dies. Enemies may retaliate at night. Hold your gold crate until the timer runs out or defeat the attackers.",
       "What your line's bodies were carries over: a line that kept together (a pack, friends of other kinds) feasts for one day of food, not two; a line that hunted (two kills or more) raids with each grown standing for one and a half. The neighbours' page says which.",
       "What your band did with its neighbours is kept in your line's story.",
@@ -7062,6 +7139,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
   "help:young": [
     "How your young differ",
     [
+      "Tap Impress near a compatible adult and match its gestures three times. A friend joins the pack and your descendants remember the alliance. Move away to break off.",
       "Each young one is one change from its mother: a little larger or smaller, a skin or a limb unlike hers. Only what its world's physics allow is offered.",
       "Fitter means it suits its way of life better here, by the same measure your world's own lines were bred by. You need not choose the fittest.",
       "Once this age's goals are met (the bar at the top), the young you choose carries your line into the next age: the years between pass by themselves, your line bred on, the fittest of each generation kept. A line outdone by its kin may die out; you go on as the nearest of them. Before the goals are met, the young you choose is the next generation in the same age, in a land of its own.",

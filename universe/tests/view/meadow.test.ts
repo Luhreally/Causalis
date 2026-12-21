@@ -391,3 +391,57 @@ test("a held beast back at its home and still spends half as much", async () => 
     `at home it spends less (${home.toFixed(4)} against ${away.toFixed(4)})`,
   );
 });
+
+test("a line earns a mixed pack through gestures, including refusal and retry", async () => {
+  const { holdMeadow, kinWalkIn } = await import("../../src/view/index.ts");
+  const m = newMeadow(PLAN, 2, "friends");
+  const ox = m.beasts.find((x) => m.kinds[x.kind]!.niche === "grazer")!;
+  const hare = kinWalkIn(
+    m,
+    m.kinds.findIndex((k) => k.niche === "seed-eater"),
+    ox.x + 3,
+    ox.z,
+  );
+  const h = holdMeadow(m, ox.id)!;
+  h.displayRequired = true;
+  Object.assign(hare, {
+    x: ox.x + 3,
+    z: ox.z,
+    age: m.kinds[hare.kind]!.grown + 1,
+    doing: "walking",
+  });
+  for (const fail of [true, false]) {
+    h.focus = hare.id;
+    h.act = "call";
+    stepMeadow(m);
+    assert.equal(h.display?.id, hare.id);
+    assert.equal(h.friends, 0);
+    for (let i = 0; i < (fail ? 2 : 3); i++) {
+      const show = h.display!;
+      show.response = (show.cue + Number(fail)) % 3;
+      stepMeadow(m);
+    }
+    assert.equal(h.display, undefined);
+    assert.equal(h.pack.includes(hare.id), !fail);
+  }
+  assert.equal(h.friends, 1);
+});
+test("sea habitat excludes future species and suppresses terrestrial parts", async () => {
+  const { habitatBody, seaLife } = await import("../../src/app/line-habitat.ts");
+  const lines = [
+    lineage("early", "swimmer", 1, 0, 1),
+    lineage("late", "swimmer", 1, 2, null),
+    lineage("bird", "hunter", 1, 0, null),
+  ];
+  assert.deepEqual(seaLife(lines, 0), [lines[0]]);
+  assert.deepEqual(seaLife(lines, 3), [lines[1]]);
+  const parent = { ...body(3, "fly"), wings: 2, features: ["beak", "horn"] };
+  const fish = habitatBody(parent, true),
+    shore = habitatBody(parent, false, true);
+  assert.equal(fish.moves, "swim");
+  assert.equal(fish.legs + fish.wings, 0);
+  assert.ok(fish.fins);
+  assert.equal(shore.moves, "walk");
+  assert.equal(shore.wings + shore.fins, 0);
+  assert.equal(parent.wings, 2);
+});

@@ -30,9 +30,48 @@ try {
       await menu("begin-cell");
       await tap(".line-welcome-at");
 
+      if (process.argv.includes("--ocean")) {
+        await tap('[data-start="body"]');
+        await p
+          .getByText(/Live as it/)
+          .last()
+          .tap();
+        await p.waitForTimeout(400);
+        await p
+          .getByText(/swimming/)
+          .first()
+          .waitFor();
+
+        await p.screenshot({ path: "vis-shots/ocean-" + engine.name() + ".png", scale: "css" });
+        const impress = p.locator(".line-field-mark").filter({ hasText: "Impress" }).first();
+        await impress.waitFor({ timeout: 9000 });
+        const rect = await impress.boundingBox();
+        await p.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        for (let i = 0; i < 3; i++) {
+          const cue = p.getByText(new RegExp("Match (Nod|Step|Bow).*Trust " + i + "/3")).first();
+          await cue.waitFor({ timeout: 9000 });
+          const label = (await cue.textContent()).match(/Match (Nod|Step|Bow)/)[1];
+          await p.locator(".line-act-" + ["Nod", "Step", "Bow"].indexOf(label)).tap();
+        }
+        await p
+          .getByText(/joins your pack|pack of/)
+          .first()
+          .waitFor({ timeout: 9000 });
+        assert.deepEqual(errors, []);
+        console.log(engine.name(), "ocean gestures passed");
+        continue;
+      }
       if (process.argv.includes("--raid")) {
         await tap('[data-start="band"]');
         await p.getByText(/Lead them/).tap();
+        await tap(".line-camp-keys button:last-child");
+        await p.getByText("Visit camp 1", { exact: true }).tap();
+        await p
+          .getByText(/Visiting ·/)
+          .first()
+          .waitFor();
+        await tap(".line-act-3");
+        await p.locator(".line-food").waitFor();
         await tap(".line-quick-raid");
         await p.locator(".raiding .line-raid-note").waitFor();
         await tap(".line-act-1");
@@ -56,11 +95,19 @@ try {
           .waitFor();
         await tap(".line-act-2");
         await p.locator('.line-orders[data-saved="yes"]').waitFor({ state: "attached" });
+        const getSave = () =>
+          p.evaluate(
+            async () => (await globalThis.causalis.client.query({ type: "saga.list" }))[0].data,
+          );
+        const prior = await getSave();
+        assert.ok(prior.raid && !prior.raid.march);
+        assert.ok(prior.settlements[prior.raid.id]);
         await p.reload();
         await p.waitForFunction(() => globalThis.causalis?.drawn?.() > 0);
         await menu("begin-cell");
         await p.getByText("Go on with it", { exact: true }).tap();
         await p.locator(".raiding .line-raid-note").waitFor();
+        assert.deepEqual((await getSave()).settlements, prior.settlements);
         await tap(".line-act-3");
         await p.locator(".line-food").waitFor();
         await tap(".line-camp-keys button:last-child");

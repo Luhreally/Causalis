@@ -18,6 +18,7 @@ const M = 0.1,
 
 type GroundPoint = { x: number; z: number };
 export type BandMarks = {
+  camps?: { huts: GroundPoint[]; centre: GroundPoint; food: number }[];
   raid?: {
     fighters: (GroundPoint & { ours: boolean; life: number; focus: boolean; hit: boolean })[];
     cache: GroundPoint;
@@ -56,6 +57,8 @@ export type BandMarks = {
 };
 
 export class LineBandMarks {
+  private readonly roofs: InstancedBatch;
+  private readonly stores: InstancedBatch;
   private readonly raidBatches: InstancedBatch[] = [];
   private readonly parent: pc.Entity;
   private readonly stage: Stage;
@@ -76,6 +79,14 @@ export class LineBandMarks {
     const ball = ballMesh(stage, 0.5, 6),
       rod = cylinderMesh(stage, 0.5, 1, 5);
     const rim = ringMesh(stage, 0.85, 1, 28);
+    this.roofs = new InstancedBatch(
+      stage,
+      coneMesh(stage, 0.5, 1, 9),
+      [0.78, 0.28, 0.15],
+      12,
+      parent,
+    );
+    this.stores = new InstancedBatch(stage, boxMesh(stage), [1, 0.71, 0.09], 4, parent);
     this.hunt = new InstancedBatch(stage, rim, [1, 0.33, 0.08], 1, parent);
     this.worker = new InstancedBatch(stage, rim, [1, 0.88, 0.24], 2, parent);
     this.gathering = new InstancedBatch(stage, rim, [0.21, 0.98, 0.88], 2, parent);
@@ -112,6 +123,10 @@ export class LineBandMarks {
     );
   }
 
+  screen(p: GroundPoint) {
+    const at = this.stage.camera.camera!.worldToScreen(new pc.Vec3(p.x * M, 0.28, p.z * M));
+    return at.z > 0 ? at : null;
+  }
   private battle(r: BandMarks["raid"]) {
     const batches = this.raidBatches;
     if (!r) {
@@ -183,6 +198,24 @@ export class LineBandMarks {
   }
   private inRaid = false;
   update(d: BandMarks): void {
+    const huts = d.camps?.flatMap((c) => c.huts) ?? [],
+      stores = d.camps?.filter((c) => c.food > 0) ?? [];
+    this.roofs.set(huts.length, (i, o) => {
+      const p = huts[i]!;
+      o[0] = p.x * M;
+      o[1] = 0.151;
+      o[2] = p.z * M;
+      o[3] = o[5] = 0.36;
+      o[4] = 0.302;
+    });
+    this.stores.set(stores.length, (i, o) => {
+      const c = stores[i]!;
+      o[0] = c.centre.x * M;
+      o[1] = 0.132;
+      o[2] = c.centre.z * M;
+      o[3] = o[5] = 0.156;
+      o[4] = 0.07 + c.food * 0.014;
+    });
     this.battle(d.raid);
     this.hunt.set(d.prey && !d.raid ? 1 : 0, (_, o) => {
       const q = d.prey!;

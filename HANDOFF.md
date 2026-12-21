@@ -4846,3 +4846,10 @@ words, concrete nouns, the reason before the mechanism. "The road got its stone,
 and every town in famine now gets its bread the same way." Match it. Explain in
 a comment *why* a thing is the way it is, especially when the reason is a
 measurement, and put the number in.
+
+
+## Preview • persistent tribal camps and habitat pass
+- Live a Line saves up to four world neighbours by cell and camp ID in saga.settlements. Their local coordinates, supplies and guards survive re-entry. The settlement stock is local to the lineage. It does not rewrite world populations. Camps gain half a day of food and one guard per day to their original cap.
+- Neighbours → Visit camp or tap its marker to watch the party approach, choose an order on arrival or return without a feud. Raid orders, route and return are in saga.raid. The meadow continues to draw both sides. Chores and the camp clock wait during tactical travel. Old saves get sites on entry.
+- Live a Line holds require a three-gesture display for a mixed pack. Ordinary meadow possession retains the original call. Sea species are age filtered. Habitat-specific bodies and portraits preserve inherited genes. The first generation ashore starts on the bank. Cell evasion, district readings and scout controls also changed.
+- Test with npm run typecheck and node --test tests/view/band*.test.ts tests/view/meadow*.test.ts tests/app/line*.test.ts tests/view/drop*.test.ts tests/host/line*.test.ts. After building use node tools/journey-mobile.mjs --raid --shots and --ocean separately. Add --public-preview for Pages. Touch emulation does not verify physical iPhone rendering or memory limits.
