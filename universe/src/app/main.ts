@@ -8329,7 +8329,7 @@ async function runPlanetPage(): Promise<void> {
     client.setInterest(
       info.native ? { view: "globe", focus: null } : { view: "region", focus: `cell:0:${cell}` },
     );
-    meadowScene.reset();
+    meadowScene.reset(true);
     // (A land of now: green, its woods standing.)
     const meadow = newMeadow(info.plan, 0, info.plan.seed, true);
     // (Their own flock grazes among the land's beasts: the hunters leave it be.)

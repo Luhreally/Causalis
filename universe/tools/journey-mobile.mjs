@@ -7,7 +7,8 @@ const server = live ? null : await preview({ preview: { port: 5491, strictPort: 
 const base = server?.resolvedUrls.local[0] ?? "https://luhreally.github.io/Causalis/preview/";
 try {
   for (const engine of [chromium, webkit]) {
-    const browser = await engine.launch();
+    const headed = process.argv.includes("--headed");
+    const browser = await engine.launch({headless: !headed});
     try {
       const p = await browser.newPage({
         viewport: { width: 430, height: 932 },
@@ -64,6 +65,10 @@ try {
       if (process.argv.includes("--raid")) {
         await tap('[data-start="band"]');
         await p.getByText(/Lead them/).tap();
+        if (process.argv.includes("--shots")) {
+          await p.locator(".line-quick-raid").waitFor();
+          await p.screenshot({path:"vis-shots/tribal-scale-"+engine.name()+".png",scale:"css"});
+        }
         await tap(".line-camp-keys button:last-child");
         await p.getByText("Visit camp 1", { exact: true }).tap();
         await p

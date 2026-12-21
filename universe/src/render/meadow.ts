@@ -501,8 +501,10 @@ export class MeadowScene {
     this.detail = detail;
   }
 
-  /** A new meadow: its lineages drawn afresh. */
-  reset(): void {
+  private campScale = false;
+  /** Camps share the band's metres. Solo creature views keep their close-up scale. */
+  reset(campScale = false): void {
+    this.campScale = campScale;
     for (const d of this.drawn.values())
       for (const t of [...d.tones, ...(d.ghosts ?? []).flat()]) t.batch.destroy();
     this.clear.clear();
@@ -538,12 +540,13 @@ export class MeadowScene {
           ? {coat:(k.ref==="line:held"?[0.13,0.77,0.76]:k.ref==="line:hunter"?[0.69,0.25,0.19]:[0.22,0.49,0.74]) as Rgb,
              dark:[0.04,0.17,0.26] as Rgb,horn:[0.9,0.89,0.56] as Rgb,pattern:"stripes" as const}
           : coatOf(k.name, false, look),
-        body = buildBody(
+        built = buildBody(
           (plan ?? { size: k.size }) as Parameters<typeof buildBody>[0],
           this.detail,
           coat.pattern,
           k.ref.length,
         ),
+        body = this.campScale ? { ...built, k: M } : built,
         most = k.most + 4,
         meshes = beastMeshes(this.stage, this.box),
         at = new Int8Array(3 * SHAPES).fill(-1),

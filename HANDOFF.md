@@ -4853,3 +4853,6 @@ measurement, and put the number in.
 - Neighbours → Visit camp or tap its marker to watch the party approach, choose an order on arrival or return without a feud. Raid orders, route and return are in saga.raid. The meadow continues to draw both sides. Chores and the camp clock wait during tactical travel. Old saves get sites on entry.
 - Live a Line holds require a three-gesture display for a mixed pack. Ordinary meadow possession retains the original call. Sea species are age filtered. Habitat-specific bodies and portraits preserve inherited genes. The first generation ashore starts on the bank. Cell evasion, district readings and scout controls also changed.
 - Test with npm run typecheck and node --test tests/view/band*.test.ts tests/view/meadow*.test.ts tests/app/line*.test.ts tests/view/drop*.test.ts tests/host/line*.test.ts. After building use node tools/journey-mobile.mjs --raid --shots and --ocean separately. Add --public-preview for Pages. Touch emulation does not verify physical iPhone rendering or memory limits.
+
+## Tribal wildlife scale
+Both Live a Line and the world camp view call MeadowScene.reset(true) for 0.1 scene units per metre. This matches villagers, animal shadows and picking. Solo creature scale remains unchanged. Run node tools/journey-mobile.mjs --raid --shots --headed for visible phone-sized camp and raid captures.

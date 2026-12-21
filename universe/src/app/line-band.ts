@@ -226,7 +226,7 @@ export class LineBand {
   /** The band of a land's camp put under the hand: whether a wild grain grows there (its seed comes up). */
   begin(info: CampNear, grain: boolean): void {
     this.info = info;
-    this.scene.reset();
+    this.scene.reset(true);
     const meadow = newMeadow(info.plan, 0, info.plan.seed, true);
     // (Their own flock grazes among the land's beasts: the hunters leave it be.)
     for (const k of meadow.kinds) if (info.flocks.includes(k.lineage)) k.tame = true;
