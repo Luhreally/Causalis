@@ -1,5 +1,10 @@
 # Handoff
 
+## Raids on the tribal meadow
+
+The old raid canvas has been removed. Raid on the tribal HUD rushes the first neutral group. Neighbours still offers specific targets, flank and stealth. Active battles use the same MeadowScene, camera and BandLayer, with temporary squad poses, up to eight groups per side, coloured rings, health bars and loot markers. Tap ground or a guard to command. Camp chores and the local day are suspended. The rival encampment is staged nearby and uses the local tribe's figure. Attackers can now appear at night. Save state includes the encounter, ground transform and last processed camp day. Run node tools/journey-mobile.mjs --raid --shots and node --test tests/view/band-led.test.ts. This supersedes earlier raid notes.
+
+
 ## Stage views and touch controls
 
 Cell taps set a swimming destination and Feed points at a nearby drifting nutrient. The stick cancels the route. Creature encounters have up to three camera-projected action labels. The shallows render local kelp and reef clusters. New bands start at 08:00 for daylight hunting, saved bands keep their time. Hunt and Neighbours are on the field. The capital scene is a schematic district selector for real yearly orders. Its roads and walkers are illustrative. Its stars opens the scout immediately. Fly to a star to inspect the system and tap planets. The orbital layout is schematic and uses real generated and remade planet records. Test via node tools/journey-mobile.mjs --flight --council and node tools/cell-mobile.mjs.

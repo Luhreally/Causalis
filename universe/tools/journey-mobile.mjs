@@ -29,6 +29,49 @@ try {
       await p.waitForURL(/load=/);
       await menu("begin-cell");
       await tap(".line-welcome-at");
+
+      if (process.argv.includes("--raid")) {
+        await tap('[data-start="band"]');
+        await p.getByText(/Lead them/).tap();
+        await tap(".line-quick-raid");
+        await p.locator(".raiding .line-raid-note").waitFor();
+        await tap(".line-act-1");
+        await p
+          .getByText(/Bracing/)
+          .first()
+          .waitFor();
+        await tap(".line-tempo");
+        assert.equal(await p.locator(".line-hud .line-layer").isVisible(), false);
+        assert.equal(await p.locator(".line-hud canvas").count(), 0);
+        if (process.argv.includes("--shots"))
+          await p.screenshot({
+            path: "vis-shots/meadow-raid-" + engine.name() + ".png",
+            scale: "css",
+          });
+        await tap(".line-tempo");
+        await p.touchscreen.tap(180, 470);
+        await p
+          .getByText(/Moving/)
+          .first()
+          .waitFor();
+        await tap(".line-act-2");
+        await p.locator('.line-orders[data-saved="yes"]').waitFor({ state: "attached" });
+        await p.reload();
+        await p.waitForFunction(() => globalThis.causalis?.drawn?.() > 0);
+        await menu("begin-cell");
+        await p.getByText("Go on with it", { exact: true }).tap();
+        await p.locator(".raiding .line-raid-note").waitFor();
+        await tap(".line-act-3");
+        await p.locator(".line-food").waitFor();
+        await tap(".line-camp-keys button:last-child");
+        await p
+          .getByText(/your foes/)
+          .first()
+          .waitFor();
+        assert.deepEqual(errors, []);
+        console.log(engine.name(), "meadow raid, resume and retreat passed");
+        continue;
+      }
       if (process.argv.includes("--worker")) {
         await tap('[data-start="band"]');
         await p.getByText(/Lead them/).tap();
@@ -175,7 +218,10 @@ try {
           .getByRole("button", { name: /Fly to / })
           .first()
           .tap();
-        await p.getByText(/In orbit ·/).first().waitFor();
+        await p
+          .getByText(/In orbit ·/)
+          .first()
+          .waitFor();
         await p.locator("[data-chart] canvas").tap();
         await p.locator("[data-chart]").getByText("Stop", { exact: true }).tap();
         console.log(
@@ -190,7 +236,10 @@ try {
       if (process.argv.includes("--council")) {
         await p.getByText("Open the council ›", { exact: true }).tap();
         await tap('[data-district="court"]');
-        assert.equal(await p.locator('[data-district="court"]').getAttribute("aria-pressed"),"true");
+        assert.equal(
+          await p.locator('[data-district="court"]').getAttribute("aria-pressed"),
+          "true",
+        );
         const select = p.locator(".line-council select").first();
         await select.waitFor();
         await select.selectOption({ index: 1 });

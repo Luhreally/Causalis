@@ -3,7 +3,7 @@
 // come up on one of them. Our own simple look, laid in the meadow's frame (render/meadow.ts: 0.1 units a metre), all of it
 // on the ground (y 0), none on water: the band camps on dry ground only (view/band.ts campGround).
 import * as pc from "playcanvas";
-import { ringMesh, InstancedBatch, ballMesh, coneMesh, cylinderMesh } from "./batch.ts";
+import { boxMesh, ringMesh, InstancedBatch, ballMesh, coneMesh, cylinderMesh } from "./batch.ts";
 import type { Stage } from "./stage.ts";
 
 const M = 0.1,
@@ -16,7 +16,17 @@ const M = 0.1,
   FIELDS = 3,
   HOMES = 10;
 
+type GroundPoint = { x: number; z: number };
 export type BandMarks = {
+  raid?: {
+    fighters: (GroundPoint & { ours: boolean; life: number; focus: boolean; hit: boolean })[];
+    cache: GroundPoint;
+    home: GroundPoint;
+    goal: GroundPoint | null;
+    carrier: GroundPoint | null;
+    loot: boolean;
+    huts: GroundPoint[];
+  };
   prey: { x: number; z: number; r: number } | null;
   selected?: { x: number; z: number; order?: { x: number; z: number; back: boolean } };
   party: readonly { x: number; z: number }[];
@@ -46,6 +56,9 @@ export type BandMarks = {
 };
 
 export class LineBandMarks {
+  private readonly raidBatches: InstancedBatch[] = [];
+  private readonly parent: pc.Entity;
+  private readonly stage: Stage;
   private readonly hunt: InstancedBatch;
   private readonly worker: InstancedBatch;
   private readonly gathering: InstancedBatch;
@@ -58,6 +71,8 @@ export class LineBandMarks {
   private readonly thatch: InstancedBatch;
 
   constructor(stage: Stage, parent: pc.Entity) {
+    this.parent = parent;
+    this.stage = stage;
     const ball = ballMesh(stage, 0.5, 6),
       rod = cylinderMesh(stage, 0.5, 1, 5);
     const rim = ringMesh(stage, 0.85, 1, 28);
@@ -97,8 +112,79 @@ export class LineBandMarks {
     );
   }
 
+  private battle(r: BandMarks["raid"]) {
+    const batches = this.raidBatches;
+    if (!r) {
+      if (this.inRaid) for (const b of batches) b.set(0, () => {});
+      this.inRaid = false;
+      return;
+    }
+    this.inRaid = true;
+    if (!batches.length) {
+      const s = this.stage,
+        rim = ringMesh(s, 0.77, 1, 24),
+        box = boxMesh(s),
+        tent = coneMesh(s, 0.5, 1, 9);
+      for (const color of [
+        [0.09, 1, 0.98],
+        [1, 0.22, 0.09],
+      ] as const) {
+        batches.push(
+          new InstancedBatch(s, rim, color, 9, this.parent),
+          new InstancedBatch(s, box, color, 9, this.parent),
+        );
+      }
+      batches.push(
+        new InstancedBatch(s, tent, [0.78, 0.28, 0.15], 3, this.parent),
+        new InstancedBatch(s, box, [1, 0.71, 0.09], 2, this.parent),
+        new InstancedBatch(s, rim, [1, 0.94, 0.39], 3, this.parent),
+        new InstancedBatch(s, box, [1, 0.93, 0.68], 16, this.parent),
+        new InstancedBatch(s, box, [0.16, 0.1, 0.08], 3, this.parent),
+      );
+    }
+    const pose = (o: number[], p: GroundPoint, y: number, w: number, h: number, l: number) => {
+      o[0] = p.x * M;
+      o[1] = y;
+      o[2] = p.z * M;
+      o[3] = w;
+      o[4] = h;
+      o[5] = l;
+    };
+    for (let i = 0; i < 2; i++) {
+      const team = r.fighters.filter((u) => u.life > 0 && u.ours === (i === 0));
+      batches[i * 2]!.set(team.length + (i === 0 ? 1 : 0), (j, o) => {
+        const p = team[j],
+          size = p?.focus ? 0.13 : p?.hit ? 0.105 : p ? 0.084 : 0.27;
+        pose(o, p ?? r.home, 0.073, size, 1, size);
+      });
+      batches[i * 2 + 1]!.set(team.length, (j, o) => {
+        const p = team[j]!;
+        pose(o, p, 0.299, 0.13 * p.life, 0.015, 0.023);
+      });
+    }
+    batches[4]!.set(r.huts.length, (i, o) => pose(o, r.huts[i]!, 0.151, 0.36, 0.302, 0.36));
+    const load = r.carrier ?? r.cache;
+    batches[5]!.set(1, (_, o) => pose(o, load, r.carrier ? 0.235 : 0.132, 0.152, 0.126, 0.156));
+    const rings = [
+      ...(!r.loot ? [r.cache] : []),
+      ...(r.goal ? [r.goal] : []),
+      ...r.fighters.filter((u) => u.focus && u.life > 0),
+    ];
+    batches[6]!.set(rings.length, (i, o) => pose(o, rings[i]!, 0.082, 0.163, 1, 0.163));
+    const flashes = r.fighters.filter((u) => u.hit && u.life > 0);
+    batches[7]!.set(flashes.length, (i, o) => {
+      pose(o, flashes[i]!, 0.163, 0.155, 0.015, 0.02);
+      o[6] = 0.73;
+    });
+    batches[8]!.set(2, (i, o) => {
+      pose(o, load, r.carrier ? 0.235 : 0.132, 0.017, 0.13, 0.162);
+      o[6] = (i * Math.PI) / 2;
+    });
+  }
+  private inRaid = false;
   update(d: BandMarks): void {
-    this.hunt.set(d.prey ? 1 : 0, (_, o) => {
+    this.battle(d.raid);
+    this.hunt.set(d.prey && !d.raid ? 1 : 0, (_, o) => {
       const q = d.prey!;
       o[0] = q.x * M;
       o[1] = 0.064;
@@ -130,8 +216,8 @@ export class LineBandMarks {
         out[2] = d.look.z * M + Math.sin(a) * r;
         out[3] = out[4] = out[5] = bead;
       };
-    this.ring.set(d.look.can ? RING : 0, lay);
-    this.ringOff.set(d.look.can ? 0 : RING, lay);
+    this.ring.set(!d.raid && d.look.can ? RING : 0, lay);
+    this.ringOff.set(d.raid || d.look.can ? 0 : RING, lay);
     // A cold hearth at each camp left: a ring of fire-blackened stones, half sunk in the ground.
     const hearths = d.hearths
         .filter((h) => !d.clear.some((c) => Math.hypot(c.x - h.x, c.z - h.z) < c.r))

@@ -1,3 +1,13 @@
+import {
+  advance,
+  commandRaid,
+  direct,
+  muster,
+  onGround,
+  raidScene,
+  siteFor,
+  type Raid,
+} from "../../src/app/line-raid.ts";
 // Live a Line's tribe (S6): a band led. Fed well three days running it has a child; seed dug from the grass and eaten by
 // the fire is dropped there, and comes up where the band camps again days after, if a wild grain grows in its land. The
 // hand sends the hunters after a beast and walks the band on, and is told why where it cannot. A band not led lives as it
@@ -450,4 +460,33 @@ test("manual building refuses overlapping sites and spends seed only on success"
   }
   assert.ok(placed);
   assert.ok(b.food < 5);
+});
+
+test("raid positions use the meadow and leave camp state untouched through a reload", () => {
+  const m = newMeadow(PLAN, 2, PLAN.seed),
+    b = newBand(m, 14, "the Ana", PLAN.seed),
+    before = structuredClone(b.people);
+  const r: Raid = muster("camp", "rush", 5, 4, 1);
+  r.site = siteFor(b, m);
+  const target = r.units.findIndex((p) => !p.ours);
+  direct(r, onGround(r.site, r.units[target]!));
+  assert.equal(r.focus, target);
+  for (let i = 0; i < 60; i++) advance(r, 1 / 30);
+  const restored = structuredClone(r);
+  assert.deepEqual(raidScene(r, b, []), raidScene(restored, b, []));
+  assert.deepEqual(b.people, before);
+  commandRaid(restored, 3);
+  assert.equal(restored.end, "retreat");
+});
+test("night attackers can breach camp or be repelled", () => {
+  for (const breach of [true, false]) {
+    const r: Raid = muster("camp", "rush", 6, 2, 1);
+    r.defending = true;
+    r.alarm = true;
+    commandRaid(r, 1);
+    if (breach) Object.assign(r.units.at(-1)!, { x: 32, y: 145 });
+    for (let i = 0; i < 750 && !r.end; i++) advance(r, 1 / 30);
+    assert.equal(r.end, breach ? "defeat" : "won");
+    assert.equal(r.loot, false);
+  }
 });

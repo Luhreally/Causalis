@@ -1,3 +1,10 @@
+import {
+  MEADOW_W,
+  MEADOW_H,
+  type BandState,
+  type MeadowState,
+  type BandPerson,
+} from "../view/index.ts";
 type Point = { x: number; y: number };
 type Fighter = Point & {
   ours: boolean;
@@ -6,6 +13,8 @@ type Fighter = Point & {
   cool: number;
   face: number;
   walk: number;
+  aim?: number;
+  moving?: boolean;
 };
 export type Plan = "flank" | "rush" | "steal";
 const cache = { x: 285, y: 143 },
@@ -39,7 +48,10 @@ export function muster(id: string, plan: Plan, ours: number, theirs: number, pow
     end: "",
   };
 }
-export type Raid = ReturnType<typeof muster>;
+export type Raid = ReturnType<typeof muster> & {
+  defending?: boolean;
+  site?: { x: number; z: number; dx: number; dz: number };
+};
 export function advance(r: Raid, dt: number) {
   if (r.end) return;
   r.t += dt;
@@ -55,7 +67,17 @@ export function advance(r: Raid, dt: number) {
     return;
   }
   const lead = friends[0]!;
-  if (!r.loot && dist(lead, cache) < 19) {
+  if (r.defending) {
+    if (guards.some((g) => dist(g, home) < 13)) {
+      r.end = "defeat";
+      return;
+    }
+    if (r.t >= 22) {
+      r.end = "won";
+      return;
+    }
+  }
+  if (!r.defending && !r.loot && dist(lead, cache) < 19) {
     r.loot = true;
     r.order = "move";
     r.goal = { ...home };
@@ -67,6 +89,7 @@ export function advance(r: Raid, dt: number) {
   }
   for (const u of alive) {
     if (u.hp <= 0) continue;
+    u.moving = false;
     const foes = u.ours ? guards : friends;
     let target = foes.reduce((a, b) => (dist(u, b) < dist(u, a) ? b : a));
     const focus = r.units[r.focus];
@@ -76,8 +99,10 @@ export function advance(r: Raid, dt: number) {
     const attack = u.ours ? r.order === "attack" : r.alarm;
     let dest: Point = attack ? target : u.ours ? r.goal : u;
     if (u.ours && !attack && u !== lead) dest = lead;
+    if (r.defending && !u.ours && d > 25) dest = home;
     u.cool = Math.max(0, u.cool - dt);
-    if (d < 22 && u.cool === 0) {
+    const inReach = d < (u.ours && r.order === "guard" ? 29 : 22);
+    if (inReach && u.cool === 0) {
       target.hp = Math.max(
         0,
         target.hp - 19 * (u.max / 100) * (target.ours && r.order === "guard" ? 0.45 : 1),
@@ -87,11 +112,14 @@ export function advance(r: Raid, dt: number) {
       r.alarm = true;
     }
     const gap = dist(u, dest);
+    const facing = inReach ? target : dest;
+    if (dist(u, facing) > 1) u.aim = Math.atan2(facing.y - u.y, facing.x - u.x);
     if (gap > (attack ? 17 : 3) && (!u.ours || r.order !== "guard")) {
       const step = Math.min(gap, (u.ours ? (r.loot ? 44 : r.plan === "steal" ? 65 : 52) : 32) * dt);
       u.x += (step * (dest.x - u.x)) / gap;
       u.y += (step * (dest.y - u.y)) / gap;
       u.face = dest.x < u.x ? -1 : 1;
+      u.moving = true;
       u.walk += step * 0.27;
     }
     for (const v of alive) {
@@ -107,205 +135,112 @@ export function advance(r: Raid, dt: number) {
     u.y = Math.max(31, Math.min(248, u.y));
   }
 }
-export function battlefield(r: Raid, name: string, save: () => void, finish: () => void) {
-  const box = document.createElement("div");
-  box.className = "line-card";
-  box.style.cssText =
-    "width:min(96vw,490px);max-height:88dvh;overflow:auto;padding:12px;box-sizing:border-box";
-  const title = document.createElement("strong"),
-    note = document.createElement("div"),
-    c = document.createElement("canvas"),
-    row = document.createElement("div");
-  title.textContent = "Raid · " + name;
-  c.width = 640;
-  c.height = 520;
-  c.style.cssText =
-    "display:block;width:100%;max-height:50dvh;touch-action:none;border-radius:12px;margin:6px auto";
-  const g = c.getContext("2d")!;
-  g.scale(2, 2);
-  row.className = "line-card-row";
-  box.append(title, c, note, row);
-  let paused = true,
-    last = 0,
-    saved = r.t;
-  function key(label: string, go: () => void) {
-    const b = document.createElement("button");
-    b.className = "line-card-other";
-    b.style.cssText = "min-height:44px;padding:6px 11px";
-    b.textContent = label;
-    b.onclick = go;
-    row.append(b);
-    return b;
+
+// Saved raid coordinates are local to the approach. Keep old battles playable, including their current orders.
+export function siteFor(b: BandState, m: MeadowState) {
+  let best = -Infinity,
+    site = { x: b.camp.x, z: b.camp.z, dx: 0, dz: -1 };
+  for (let i = 0; i < 16; i++) {
+    const dx = Math.sin((i * Math.PI) / 8),
+      dz = Math.cos((i * Math.PI) / 8);
+    let score = 10 * Math.abs(dz) - dz;
+    for (const forward of [3, 14, 25, 37])
+      for (const side of [-12, 0, 12]) {
+        const x = b.camp.x + dx * forward - dz * side,
+          z = b.camp.z + dz * forward + dx * side;
+        score -= 50 * Math.max(0, Math.abs(x) - MEADOW_W / 2 + 1, Math.abs(z) - MEADOW_H / 2 + 1);
+        if (m.pond)
+          score -= 20 * Math.max(0, m.pond.r + 6 - Math.hypot(x - m.pond.x, z - m.pond.z));
+        if (forward >= 25)
+          for (const tree of m.shrubs) if (Math.hypot(tree.x - x, tree.z - z) < 5) score -= 0.4;
+      }
+    if (score > best) {
+      best = score;
+      site = { x: b.camp.x, z: b.camp.z, dx, dz };
+    }
   }
-  const play = key("Begin", () => {
-    paused = !paused;
-    play.textContent = paused ? "Resume" : "Pause";
-    save();
-  });
-  function order(mode: string) {
-    r.order = mode;
-    r.focus = -1;
-    if (mode === "move") r.goal = { ...(r.loot ? home : cache) };
-  }
-  key("Attack", () => order("attack"));
-  key("Brace", () => order("guard"));
-  const grab = key("Take food", () => order("move"));
-  key("Withdraw", () => {
-    r.end = "retreat";
-    finish();
-  });
-  c.onpointerdown = (e) => {
-    if (r.end) return;
-    const b = c.getBoundingClientRect(),
-      p = { x: (320 * (e.clientX - b.left)) / b.width, y: (260 * (e.clientY - b.top)) / b.height };
-    r.focus = r.units.findIndex((u) => !u.ours && u.hp > 0 && dist(p, { x: u.x, y: u.y - 7 }) < 15);
-    r.order = r.focus < 0 ? "move" : "attack";
-    r.goal = p;
+  return site;
+}
+export function onGround(site: NonNullable<Raid["site"]>, p: Point) {
+  const along = 7 + (p.x - home.x) * 0.11,
+    side = (p.y - home.y) * 0.11;
+  return {
+    x: site.x + site.dx * along - site.dz * side,
+    z: site.z + site.dz * along + site.dx * side,
   };
-  function oval(x: number, y: number, w: number, h: number, color: string) {
-    g.fillStyle = color;
-    g.beginPath();
-    g.ellipse(x, y, w, h, 0, 0, 7);
-    g.fill();
+}
+export function direct(r: Raid, at: { x: number; z: number }) {
+  const s = r.site!;
+  const dx = at.x - s.x,
+    dz = at.z - s.z;
+  const p = {
+    x: Math.max(10, Math.min(310, home.x + (dx * s.dx + dz * s.dz - 7) / 0.11)),
+    y: Math.max(31, Math.min(248, home.y + (dz * s.dx - dx * s.dz) / 0.11)),
+  };
+  r.focus = -1;
+  let nearest = 19;
+  for (const [i, u] of r.units.entries()) {
+    if (!u.ours && u.hp > 0 && dist(p, u) < nearest) {
+      nearest = dist(p, u);
+      r.focus = i;
+    }
   }
-  function stroke(points: number[], color: string, width: number) {
-    g.strokeStyle = color;
-    g.lineWidth = width;
-    g.lineCap = "round";
-    g.beginPath();
-    for (let i = 0; i < points.length; i += 2) g.lineTo(points[i]!, points[i + 1]!);
-    g.stroke();
+  r.goal = p;
+  r.order = r.focus >= 0 ? "attack" : "move";
+}
+export function commandRaid(r: Raid, slot: number) {
+  r.focus = -1;
+  r.order = slot === 0 ? "attack" : slot === 1 ? "guard" : "move";
+  if (slot === 2) r.goal = { ...(r.loot || r.defending ? home : cache) };
+  if (slot === 3) r.end = "retreat";
+}
+export function raidScene(r: Raid, b: BandState, party: number[]) {
+  const site = r.site!,
+    point = (p: Point) => onGround(site, p),
+    leader = r.units.find((u) => u.ours && u.hp > 0);
+  const fighters = r.units.map((u, i) => ({
+    ...point(u),
+    ours: u.ours,
+    life: u.hp / u.max,
+    focus: r.focus === i,
+    hit: u.cool > 0.59,
+  }));
+  // Render a temporary pose of the band. Its people, work and expedition records stay intact for saving.
+  const adults = b.people.filter((p) => p.kin === "grown" && !p.order && !party.includes(p.id));
+  const people: BandPerson[] = [];
+  for (const [i, u] of r.units.entries()) {
+    if (u.hp <= 0) continue;
+    const base = adults[i] ?? adults[0] ?? b.people[0]!;
+    const a = u.aim ?? (u.ours ? 0 : Math.PI),
+      thrust = Math.max(0, (u.cool - 0.59) / 0.19) * 0.36;
+    const heading = Math.atan2(site.dx, site.dz) - a,
+      at = fighters[i]!;
+    people.push({
+      ...base,
+      id: u.ours ? base.id : -100 - i,
+      kin: "grown",
+      hunter: true,
+      doing: u.cool > 0.48 ? "chasing" : "stalking",
+      speed: u.moving ? 3 : 0,
+      phase: u.walk,
+      heading,
+      x: at.x + Math.sin(heading) * thrust,
+      z: at.z + Math.cos(heading) * thrust,
+      carrying: r.loot && u === leader ? "food" : null,
+      making: null,
+    });
   }
-  function paint() {
-    const bg = g.createLinearGradient(0, 0, 320, 260);
-    bg.addColorStop(0, "#355f53");
-    bg.addColorStop(0.65, "#879457");
-    bg.addColorStop(1, "#bf8750");
-    g.fillStyle = bg;
-    g.fillRect(0, 0, 320, 260);
-    stroke([0, 147, 104, 127, 188, 160, 320, 137], "#dbc08865", 43);
-    for (let i = 0; i < 92; i++) oval((i * 73) % 320, (i * i * 11) % 260, 3, 1, "#2f48374d");
-    for (let i = 0; i < 14; i++) {
-      const x = (i * 39) % 204,
-        y = i % 2 ? 243 : 34;
-      oval(x, y, 13, 5, "#283d37");
-      oval(x, y - 10, 14, 15, "#235343");
-      oval(x - 3, y - 16, 10, 9, "#508055");
-    }
-    for (const [x, y] of [
-      [269, 63],
-      [290, 212],
-      [215, 51],
-    ] as const) {
-      oval(x, y + 5, 24, 8, "#48332266");
-      g.fillStyle = "#ba754b";
-      g.fillRect(x - 17, y - 17, 34, 19);
-      g.fillStyle = "#412639";
-      g.fillRect(x - 5, y - 12, 10, 14);
-      for (let j = -20; j <= 20; j += 3)
-        stroke([x, y - 37, x + j, y - 16], j < 1 ? "#f4b860" : "#d58b41", 4);
-    }
-    oval(home.x, home.y, 26, 19, "#33e5deb0");
-    g.font = "bold 11px sans-serif";
-    g.fillStyle = "#fff";
-    g.fillText("HOME", 15, 148);
-    if (!r.loot) {
-      oval(285, 143, 19, 17, "#ffdf7666");
-      g.fillStyle = "#693d2b";
-      g.fillRect(273, 132, 24, 21);
-      g.fillStyle = "#e59b43";
-      g.fillRect(275, 134, 20, 17);
-      stroke([276, 136, 293, 149], "#ffe7a1", 3);
-      stroke([293, 136, 276, 149], "#ffe7a1", 3);
-    }
-    if (r.order === "move") {
-      g.strokeStyle = "#fff";
-      g.lineWidth = 1.5;
-      g.beginPath();
-      g.arc(r.goal.x, r.goal.y, 9, 0, 7);
-      g.stroke();
-    }
-    for (const u of [...r.units].sort((a, b) => a.y - b.y)) {
-      const col = u.ours ? "#4ef3eb" : "#ff704e";
-      g.save();
-      g.translate(u.x, u.y);
-      g.scale(u.face, 1);
-      oval(0, 0, 9, 3, "#261f344a");
-      if (u.hp <= 0) {
-        oval(0, -2, 7, 3, col);
-        g.restore();
-        continue;
-      }
-      if (r.units[r.focus] === u) oval(0, 0, 12, 5, "#ffe562");
-      const foot = 3 * Math.sin(u.walk),
-        hit = u.cool > 0.57;
-      stroke([-4 - foot, 0, 0, -9, 4 + foot, 0], "#352b3d", 3);
-      oval(0, -10, 5, 6, col);
-      oval(0, -17, 5, 5, "#f8b887");
-      oval(-1, -20, 6, 3, "#442d35");
-      stroke([0, -17, 4, -17], "#422b2a", 1.5);
-      stroke([2, -11, hit ? 18 : 9, hit ? -11 : -21], "#563124", 2);
-      oval(hit ? 18 : 9, hit ? -11 : -21, 3, 2, hit ? "#fff391" : "#e2e9eb");
-      if (r.order === "guard" && u.ours) oval(5, -10, 4, 7, "#234268");
-      if (r.loot && u === r.units.find((v) => v.ours && v.hp > 0)) {
-        g.fillStyle = "#ffd04b";
-        g.fillRect(-10, -14, 8, 9);
-      }
-      g.fillStyle = "#402234";
-      g.fillRect(-8, -27, 16, 3);
-      g.fillStyle = col;
-      g.fillRect(-8, -27, (16 * u.hp) / u.max, 3);
-      g.restore();
-    }
-    const count = (ours: boolean) => r.units.filter((u) => u.ours === ours && u.hp > 0).length;
-    g.fillStyle = "#071832cf";
-    g.fillRect(0, 0, 320, 21);
-    g.font = "bold 12px sans-serif";
-    g.fillStyle = "#77fffa";
-    g.fillText("You " + count(true), 10, 15);
-    g.fillStyle = "#fff";
-    g.fillText(r.loot ? "Bring food home" : r.alarm ? "Alarm raised" : "Undetected", 105, 15);
-    g.fillStyle = "#ffb9ac";
-    g.fillText("Guards " + count(false), 254, 15);
-    grab.textContent = r.loot ? "Run home" : "Take food";
-    const text =
-      (paused
-        ? "Paused"
-        : r.order === "guard"
-          ? "Braced"
-          : r.order === "attack"
-            ? "Attacking"
-            : "Moving") +
-      " · Tap ground to move or a guard to focus. Defeat the guards or bring the crate home.";
-    if (note.textContent !== text) note.textContent = text;
-  }
-  function frame(now: number) {
-    if (!box.isConnected || document.hidden) {
-      last = now;
-      if (box.isConnected) requestAnimationFrame(frame);
-      return;
-    }
-    if (now - last < 32) {
-      requestAnimationFrame(frame);
-      return;
-    }
-    if (!paused) advance(r, Math.min(0.06, (now - last) / 1000));
-    last = now;
-    paint();
-    if (r.end) {
-      row.replaceChildren();
-      note.textContent =
-        r.end === "won" ? "Victory · Supplies secured" : "Your party was driven back";
-      key("Return to camp", finish);
-      save();
-      return;
-    }
-    if (r.t - saved > 5) {
-      save();
-      saved = r.t;
-    }
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-  return box;
+  people.push(...b.people.filter((p) => !adults.includes(p)).slice(0, 32 - people.length));
+  const marks = {
+    fighters,
+    home: point(home),
+    cache: point(r.defending ? home : cache),
+    loot: r.loot,
+    goal: r.order === "move" ? point(r.goal) : null,
+    huts: r.defending
+      ? []
+      : [point({ x: 279, y: 61 }), point({ x: 295, y: 210 }), point({ x: 246, y: 42 })],
+    carrier: r.loot && leader ? point(leader) : null,
+  };
+  return { band: { ...b, people }, marks, centre: point({ x: 156, y: 139 }) };
 }

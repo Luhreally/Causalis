@@ -1,3 +1,4 @@
+import { raidScene, type Raid } from "./line-raid.ts";
 // Live a Line's tribe (S6, 2026-11-28): a band of the world's people at a camp of its most peopled land, led by the hand.
 // It lives its own day as every band seen near does (view/band.ts): out gathering and hunting, home by dusk, asleep by
 // night, its crafts by the fire. The hand looks about with the stick (the ring on the ground is where it looks) and sends
@@ -257,7 +258,7 @@ export class LineBand {
   }
 
   /** A frame: the band and its land stepped at the band's pace (none while paused), the eye moved by the stick. */
-  frame(dt: number, paused: boolean): void {
+  frame(dt: number, paused: boolean, raid?: Raid): void {
     const b = this.band,
       m = this.meadow;
     if (!b || !m || !this.led) return;
@@ -301,11 +302,18 @@ export class LineBand {
       }
     }
     this.scene.update(m, this.bodies);
-    this.folk.update(b, this.time, m, this.led.party);
+    const battle = raid ? raidScene(raid, b, this.led.party?.ids ?? []) : null;
+    if (battle) {
+      this.following = -1;
+      this.look.x = battle.centre.x;
+      this.look.z = battle.centre.z;
+    }
+    this.folk.update(battle?.band ?? b, this.time + (raid?.t ?? 0), m, this.led.party);
     const here = Math.hypot(this.look.x - b.camp.x, this.look.z - b.camp.z) < 10;
     const prey = b.quarry < 0 ? undefined : m.beasts.find((q) => q.id === b.quarry);
     const party = this.led.party;
     this.marks.update({
+      raid: battle?.marks,
       selected: this.worker(),
       prey: prey
         ? { x: prey.x, z: prey.z, r: Math.max(1.45, m.kinds[prey.kind]!.length * 0.77) }
@@ -334,14 +342,24 @@ export class LineBand {
             ...b.shelters.map((h) => ({ x: h.x, z: h.z, r: 3.4 * b.spread })),
             ...this.led.homes.map((h) => ({ x: h.x, z: h.z, r: h.r })),
           ],
-      t: this.time,
+      t: this.time + (raid?.t ?? 0),
       homes: this.led.homes,
       reaped: !!this.led.field?.reaped,
       fields: this.led.fields.map((f) => ({ x: f.x, z: f.z, r: f.r, ripe: (b.day - f.sown) / 3 })),
     });
     const cam = this.stage.camera;
     this.distance +=
-      ((this.following >= 0 ? 0.69 : 0.84) * this.zoom - this.distance) * (1 - Math.exp(-5 * dt));
+      ((battle
+        ? Math.max(
+            1.15,
+            (0.66 * this.stage.app.graphicsDevice.height) / this.stage.app.graphicsDevice.width,
+          )
+        : this.following >= 0
+          ? 0.69
+          : 0.84) *
+        this.zoom -
+        this.distance) *
+      (1 - Math.exp(-5 * dt));
     cam.setPosition(
       this.look.x * M,
       UP * this.distance,
@@ -445,6 +463,12 @@ export class LineBand {
     );
   }
 
+  returnToCamp() {
+    if (this.band) {
+      this.look.x = this.band.camp.x;
+      this.look.z = this.band.camp.z;
+    }
+  }
   trackGame() {
     if (!this.band || !this.meadow) return null;
     const q = this.target();

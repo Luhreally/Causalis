@@ -1241,3 +1241,10 @@ body.line-far .line-hud::before {
 .line-hud[data-play=realm]{--accent:#f8cd87;--base:#213558}
 .line-hud[data-play=cell] .line-stick-hint{display:block}
 .line-foot:has(.line-now-said:not([hidden])) .line-stick-hint{display:none}
+
+.line-hud .line-quick-raid {position:absolute;right:calc(env(safe-area-inset-right,0px) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 126px);border-color:#ffb790;background:#813c29}
+@media(max-width:395px){.line-hud .line-quick-raid{right:calc(env(safe-area-inset-right,0px) + 174px)}}
+.line-hud.raiding :is(.line-coach,.line-now,.line-now-said,.line-chips,.line-stick-hint,.line-toward,.line-step-up,.line-goes-on){display:none}
+.line-hud.raiding .line-acts{left:0;right:0;justify-content:center;gap:clamp(5px,3vw,20px)}
+.line-hud.raiding .raid-selected{outline:3px solid #66efdb}
+.line-raid-note{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 91px);left:50%;transform:translateX(-50%);width:max-content;max-width:90%;text-align:center;padding:6px 10px;border-radius:16px;font-size:12px;background:#132434e6;color:#fff4bd}

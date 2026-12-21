@@ -26,6 +26,10 @@ export class LineClock {
     this.speed.title = "Cycle through half, normal and double speed";
     this.pause.setAttribute("aria-pressed", String(this.stopped));
   }
+  resume() {
+    this.stopped = false;
+    this.paint();
+  }
   reset() {
     this.stopped = false;
     this.rate = 1;

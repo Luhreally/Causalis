@@ -1,5 +1,5 @@
 import {flightDeck,type Position} from "./line-flight.ts";
-import {battlefield,muster,type Raid,type Plan} from "./line-raid.ts";
+import {advance,onGround,commandRaid,direct,siteFor,muster,type Raid,type Plan} from "./line-raid.ts";
 // Live a Line (asked 2026-11-27, the owner's defaults approved): the world's life lived by hand from its first cell, a
 // mode of its own fetched only when it is entered (app/main.ts lineOpen). Entered from the planet's bar (Begin as a cell) or
 // from a line of the tree of life (Live this line), it holds the world's clock where it stands, puts the god game's chrome
@@ -164,6 +164,7 @@ export type LineFlow = {
 /** A saga as the page keeps it (host/saga.ts keeps it as it is given). */
 type SagaData = {
   raid?: Raid;
+  lastCampDay?:number;
   scout?:Position;
   readonly v: 2;
   outposts?: Record<string, Outpost>;
@@ -1359,6 +1360,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     }
     bandSeen = band.band!.people.length;
     neighbourDay = -1;
+    if(saga)delete saga.lastCampDay;
     void askNeighbours();
     // (Its way on: what a band that settles has done, before its land may be taught to sow.)
     if (saga)
@@ -1488,7 +1490,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       saga.goal.goals = saga.goal.goals.map((x) => (x.id === "hunt" ? replacement : x));
     }
     bandSeen = band.band!.people.length;
-    neighbourDay = -1;
+    neighbourDay = saga.lastCampDay??band.band!.day;
     await askNeighbours();
     // (Its neighbours met before, met still.)
     for (const n of neighbours) {
@@ -1503,8 +1505,8 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     told = "";
     guide.stage = "band";
     document.body.dataset.scale = "ground";
-    const activeRaid=neighbours.findIndex(x=>!x.met&&saga?.raid?.id===x.cell+"."+x.id);
-    if(activeRaid>=0)raid(activeRaid);
+    const activeRaid=neighbours.findIndex(x=>saga?.raid?.id===x.cell+"."+x.id);
+    if(activeRaid>=0)raid(activeRaid,saga.raid?.plan,!!saga.raid?.defending);
     const where = info.land.replace(/^The /, "the "),
       day = (band.band?.day ?? 0) + 1;
     hud.say(
@@ -1899,6 +1901,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   };
   foodButton.onclick = foodCard;
   const leaveBand = () => {
+    closeRaidControls();
     foodButton.hidden = true;
     placement = null;
     orders.hidden = true;
@@ -1907,6 +1910,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     bandLand = null;
   };
   const bandFrame = (dt: number) => {
+    if(activeBattle&&activeBattle.r===saga?.raid)return fightFrame(dt);
     if (!band) return;
     const paused = hud.modal || ended;
     if (!paused) {
@@ -1939,6 +1943,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     if (band.led) band.led.pendingMeals = 0;
     if (provisions && saga?.goal?.stage === "band") count(saga.goal.tally, "hunt", provisions);
     if (!paused) neighboursDay();
+    if(activeBattle&&activeBattle.r===saga?.raid)return;
     if (!paused) earnBand();
     // (Kept as it goes, as a cell's line is: a page closed mid-day comes back to that day.)
     if (!paused && !running && (provisions || performance.now() - keptAt > KEEP_EVERY)) {
@@ -4469,6 +4474,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   let markAt = 0,
     swim: { owner: DropHand; x: number; y: number; until: number } | null = null;
   function updateField() {
+    if(activeBattle&&activeBattle.r===saga?.raid&&leading)return;
     const mode =
       ride.on || farAt === "story:stars"
         ? "flight"
@@ -4483,6 +4489,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               : "cell";
     if (hud.element.dataset.play !== mode) hud.element.dataset.play = mode;
     campKeys.hidden = !leading || !!ride.on || !!placement || !!band?.worker() || !!risen;
+    raidKey.hidden=campKeys.hidden||!neighbours.some(n=>!n.met)
     if (!campKeys.hidden && band) {
       huntKey.disabled = band.hour() < 7.5 || band.hour() >= 18;
       huntKey.title = huntKey.disabled ? "Hunt in daylight" : "Send hunters";
@@ -5012,7 +5019,12 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
               : "help:cell",
     );
   hud.onSceneTap = (x, y) => {
-    if (hud.modal || ended || !clock.scale) return;
+    if (hud.modal || ended || (!clock.scale&&!activeBattle)) return;
+    if(activeBattle&&activeBattle.r===saga?.raid&&leading){
+      const at=band?.ground(x,y)
+      if(at)direct(activeBattle.r,at)
+      return
+    }
     if (!living && !leading && !ride.on && micro && drop && hand) {
       const c = heldCell(drop, hand);
       if (!c) return;
@@ -5517,53 +5529,234 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
     guide.did("neighbours");
     pages.redraw();
   };
-  const raid = (i:number,plan:Plan="rush")=>{
-    const n=neighbours[i], b=band?.band,data=saga
-    if(!n||!b||!data||n.met)return
-    const available=()=>b.people.filter(p=>p.kin==="grown"&&!p.order&&!band?.led?.party?.ids.includes(p.id))
-    const id=n.cell+"."+n.id
-    if(data.raid&&!neighbours.some(x=>!x.met&&data.raid?.id===x.cell+"."+x.id))delete data.raid;
-    if(data.raid&&data.raid.id!==id){hud.say("Finish your active raid first",false);return}
-    if(!data.raid){
-      if(!available().length)return
-      if(plan==="flank"){if(b.food<1)return;b.food--}
-      data.raid=muster(id,plan,available().length,Math.max(1,Math.round(n.size*.6)),(lineWay()==="hunters"?1.5:1)*(plan==="flank"?1.4:plan==="steal"?.8:1))
-      saveOrder()
+
+  let activeBattle: {
+    r: Raid;
+    name: string;
+    finish: () => void;
+    saved: number;
+    painted: number;
+  } | null = null;
+  const raidKey = el("button", "line-quick-raid", "Raid");
+  raidKey.title = "Rush the first unmet camp. Choose another target or plan in Neighbours.";
+  raidKey.onclick = () => {
+    const i = neighbours.findIndex((n) => !n.met);
+    if (i >= 0) raid(i);
+    else hud.say("No neutral camps nearby", false);
+  };
+  hud.foot.append(raidKey);
+  raidKey.hidden = true;
+  const status = el("div", "line-raid-note");
+  hud.foot.append(status);
+  status.hidden = true;
+  function closeRaidControls() {
+    activeBattle = null;
+    for (const b of hud.acts) b.classList.remove("raid-selected");
+    hud.element.classList.remove("raiding");
+    status.hidden = true;
+    raidKey.hidden = true;
+    hud.takePressed();
+  }
+  function fightFrame(dt: number) {
+    const game = activeBattle,
+      r = game?.r;
+    if (!game || !r || !band?.band) return;
+    const slot = hud.takePressed()[0];
+    if (hud.modal || document.hidden) return;
+    if (slot !== undefined) commandRaid(r, slot);
+    const stick = hud.stick();
+    if (dt > 0 && Math.hypot(stick.x, stick.y) > 0.15 && r.site) {
+      const lead = r.units.find((u) => u.ours && u.hp > 0);
+      if (lead) {
+        const p = onGround(r.site, lead);
+        direct(r, { x: p.x + stick.x * 5, z: p.z - stick.y * 5 });
+      }
     }
-    const r=data.raid
-    layer(battlefield(r,n.people,()=>{void keepSaga()},()=>{
-      if(data!==saga||data.raid!==r)return
-      delete data.raid
-      const food=r.end==="won"?Math.min(4,Math.max(1,n.size*.3))*(r.plan==="steal"?.5:1):0
-      b.food+=food
-      const fell=r.plan!=="steal"&&r.units.some(u=>u.ours&&u.hp<=0)?available().pop():null
-      if(fell)b.people.splice(b.people.indexOf(fell),1)
-      n.met="raid";keepBand();keepMet();guide.did("neighbours");saveOrder()
-      openPage("band:neighbours")
-      noises.play(food?"pop":"loss")
-      hud.say((food?"Captured "+food.toFixed(1)+" days of food":r.end==="retreat"?"Withdrew":"Driven back")+(fell?" · One fell":"")+" · Expect reprisals",!!food)
-    }))
+    let left = Math.min(0.2, dt) * 0.67;
+    while (left > 0 && !r.end) {
+      const step = Math.min(left, 1 / 30);
+      advance(r, step);
+      left -= step;
+    }
+    if (r.end) {
+      game.finish();
+      band.frame(0, true);
+      return;
+    }
+    band.zoom = hud.zoom;
+    band.frame(dt, true, r);
+    if (r.t - game.saved > 6) {
+      game.saved = r.t;
+      saveOrder();
+    }
+    if (dt > 0 && r.t - game.painted < 0.12) return;
+    game.painted = r.t;
+    const ours = r.units.filter((u) => u.ours),
+      alive = ours.filter((u) => u.hp > 0).length,
+      guards = r.units.filter((u) => !u.ours && u.hp > 0).length;
+    hud.head(
+      (r.defending ? "Defend · " : "Raid · ") + game.name,
+      r.plan === "steal" ? "Stealth" : r.plan === "flank" ? "Flanking" : "Rush",
+      r.defending ? r.t / 22 : r.loot ? 1 : 0.5,
+      r.defending
+        ? "Protect your food · Hold " + Math.ceil(22 - r.t) + "s"
+        : r.loot
+          ? "Bring the gold crate to the teal ring"
+          : "Take the gold crate or defeat the guards",
+    );
+    hud.cell(
+      "Teal " +
+        alive +
+        "  ·  Red " +
+        guards +
+        "  ·  " +
+        (r.order === "guard"
+          ? "Bracing"
+          : r.order === "attack"
+            ? "Attacking"
+            : r.loot
+              ? "Carrying"
+              : "Moving"),
+      ours.reduce((sum, u) => sum + u.hp, 0) / ours.reduce((sum, u) => sum + u.max, 0),
+    );
+    const text = r.defending
+      ? "Keep raiders away from the gold crate"
+      : r.loot
+        ? "Crate taken · Run home"
+        : r.alarm
+          ? "Tap a guard to focus or ground to move"
+          : "Tap ground to move · Red guards ahead";
+    if (status.textContent !== text) status.textContent = text;
+    hud.offers(
+      [
+        ["⚔️", "Attack"],
+        ["🛡️", "Brace"],
+        ["📦", r.loot || r.defending ? "Home" : "Loot"],
+        ["↩", "Retreat"],
+      ].map(([icon, label]) => ({ icon: icon!, label: label!, can: true, words: label! })),
+    );
+    for (const [i, b] of hud.acts.entries())
+      b.classList.toggle(
+        "raid-selected",
+        i === (r.order === "attack" ? 0 : r.order === "guard" ? 1 : 2),
+      );
+  }
+  const raid = (i: number, plan: Plan = "rush", defending = false) => {
+    const n = neighbours[i],
+      b = band?.band,
+      data = saga;
+    if (!n || !b || !data || (defending ? n.met !== "raid" : !!n.met) || !band?.meadow || risen) return;
+    const available = () =>
+      b.people.filter((p) => p.kin === "grown" && !p.order && !band?.led?.party?.ids.includes(p.id));
+    const id = n.cell + "." + n.id;
+    if (data.raid && !neighbours.some((x) => data.raid?.id === x.cell + "." + x.id)) delete data.raid;
+    if (data.raid && data.raid.id !== id) {
+      hud.say("Finish your active raid first", false);
+      return;
+    }
+    if (!data.raid) {
+      if (!available().length) {
+        hud.say("Recall a free adult to raid", false);
+        return;
+      }
+      if (plan === "flank") {
+        if (b.food < 1) return;
+        b.food--;
+      }
+      data.raid = muster(
+        id,
+        plan,
+        available().length,
+        Math.max(1, Math.round(n.size * 0.6)),
+        (lineWay() === "hunters" ? 1.5 : 1) * (plan === "flank" ? 1.4 : plan === "steal" ? 0.8 : 1),
+      );
+      if (defending) {
+        data.raid.defending = true;
+        data.raid.alarm = true;
+        data.raid.order = "guard";
+      }
+    }
+    const r = data.raid;
+    r.site ??= siteFor(b, band.meadow);
+    placement = null;
+    band.selected = -1;
+    band.sleeping = false;
+    hud.say("");
+    saveOrder();
+    layer(null);
+    clock.resume();
+    hud.takePressed();
+    hud.element.classList.add("raiding");
+    for (const button of [foodButton, orders, campKeys, raidKey, ...fieldMarks]) button.hidden = true;
+    status.hidden = false;
+    activeBattle = {
+      r,
+      name: n.people,
+      saved: r.t,
+      painted: -1,
+      finish: () => {
+        if (data !== saga || data.raid !== r) return;
+        delete data.raid;
+        const food = defending
+          ? 0
+          : r.end === "won"
+            ? Math.min(4, Math.max(1, n.size * 0.3)) * (r.plan === "steal" ? 0.5 : 1)
+            : 0;
+        const lost = defending && r.end !== "won" ? Math.min(b.food, lineHome() ? 0.75 : 1.5) : 0;
+        b.food += food - lost;
+        const fell =
+          !defending && r.plan !== "steal" && r.units.some((u) => u.ours && u.hp <= 0)
+            ? available().pop()
+            : null;
+        if (fell) b.people.splice(b.people.indexOf(fell), 1);
+        n.met = "raid";
+        keepBand();
+        keepMet();
+        guide.did("neighbours");
+        saveOrder();
+        closeRaidControls();
+        band?.returnToCamp();
+        bandChrome();
+        if (defending) {
+          noises.play(r.end === "won" ? "pop" : "loss");
+          hud.say(
+            r.end === "won"
+              ? "Camp defended · food safe"
+              : "Raiders took " + lost.toFixed(1) + " days of food",
+            r.end === "won",
+          );
+          return;
+        }
+        noises.play(food ? "pop" : "loss");
+        hud.say(
+          (food
+            ? "Captured " + food.toFixed(1) + " days of food"
+            : r.end === "retreat"
+              ? "Withdrew"
+              : "Driven back") +
+            (fell ? " · One fell" : "") +
+            " · Expect reprisals",
+          !!food,
+        );
+      },
+    };
+    fightFrame(0);
   };
   /** A new day: a friend's meat shared where the band runs low; a foe's raid by night now and then (drawn by the day). */
   const neighboursDay = () => {
     const b = band?.band;
     if (!b || b.day === neighbourDay) return;
     neighbourDay = b.day;
+    if(saga)saga.lastCampDay=b.day;
     neighbours.forEach((n, i) => {
       if (n.met === "feast" && b.food < 1) {
         b.food += 1.5;
         hud.say(`The ${n.people}, your friends, share their meat: 1.5 days of food`);
       } else if (
-        n.met === "raid" &&
+        n.met === "raid" && !activeBattle && !risen && !b.going &&
         lineDraw(saga?.digest ?? "", sagaId, 1300 + b.day, i, 0) < 0.2
       ) {
-        // (A line that kept a home keeps its camp: its watchers turn half the raid back.)
-        const lost = Math.min(b.food, lineHome() ? 0.75 : 1.5);
-        b.food -= lost;
-        hud.say(
-          `The ${n.people} raided your camp in the night: ${lost.toFixed(1)} days of food gone${lineHome() ? " (your camp's watchers turned half of it back)" : ""}`,
-          false,
-        );
+        raid(i,"rush",true);
       }
     });
   };
@@ -6001,7 +6194,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
   d.stage.onUpdate((dt) => {
     if (!on) return;
     const rate = clock.scale;
-    if (!rate && !hud.modal) {
+    if (!rate && !hud.modal && !activeBattle) {
       hud.takePressed();
       return;
     }
@@ -6116,7 +6309,7 @@ export function installLine(d: LineDeps, Loading: typeof PlaceLoading): LineFlow
       if (on || entering) return;
       returning = null;
       shapedFrom = null;
-      clock.reset();
+      closeRaidControls();clock.reset();
       entering = true;
       loading.show(
         {
@@ -6807,7 +7000,7 @@ const HELP: Readonly<Record<string, readonly [string, readonly string[]]>> = {
     [
       "Other bands of your world's people camp about yours: the other camps of its land, and the nearest of the lands beside it, each as many as the world camps there.",
       "🍖 Feast with one: it costs two days of your band's food (three needed to give it), and they are your friends: when your band is down to its last day of food, they share their meat.",
-      "⚔️ A rush uses your available adults. Flanking costs one day of food and adds 40% strength. Stealth reduces strength by 20% and takes half the food, with no deaths. If a squad falls during a rush or flank, one adult dies. After any raid, enemies may retaliate at night.",
+      "⚔️ A rush uses your available adults. Flanking costs one day of food and adds 40% strength. Stealth reduces strength by 20% and takes half the food, with no deaths. If a squad falls during a rush or flank, one adult dies. Enemies may retaliate at night. Hold your gold crate until the timer runs out or defeat the attackers.",
       "What your line's bodies were carries over: a line that kept together (a pack, friends of other kinds) feasts for one day of food, not two; a line that hunted (two kills or more) raids with each grown standing for one and a half. The neighbours' page says which.",
       "What your band did with its neighbours is kept in your line's story.",
     ],

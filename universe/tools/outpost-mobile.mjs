@@ -22,7 +22,6 @@ try {
 <script type="module">
 import "./src/app/line.css";
 import {newPost,outpost} from "./src/app/line-outpost.ts";
-import {battlefield,muster} from "./src/app/line-raid.ts";
 import {tradePanel} from "./src/app/line-caravan.ts";
 const c={markets:[{short:"South",head:200}],tithe:10,wealth:100,tally:{unrest:.1}};
 const caravan={cash:8,profit:0,body:0,load:0};
@@ -33,7 +32,6 @@ const state=newPost();
 function open(data){
 hud.replaceChildren(outpost(ship,data,reward=>{if(reward)window.rewards++;window.saved=structuredClone(data)}),tradePanel(c,12,caravan,()=>{}));
 }
-window.raid=()=>{const r=window.battle=muster("a","rush",6,3,1);hud.replaceChildren(battlefield(r,"Vale",()=>{},()=>window.ended=r.end))};
 window.restore=()=>open(window.saved);open(state);
 </script>`,
         }),
@@ -72,20 +70,6 @@ window.restore=()=>open(window.saved);open(state);
       await p.getByLabel("Vehicle").selectOption({ index: 2 });
       await tap("Dispatch · 8 credits");
       assert.ok(await p.getByText("Collect", { exact: false }).last().isDisabled());
-      await p.evaluate(() => window.raid());
-      await tap("Begin");
-      await p.waitForFunction(() => window.battle.t > 0.5);
-      await tap("Pause");
-      const canvas = p.locator("canvas");
-      await canvas.tap({ position: { x: 40, y: 100 } });
-      assert.equal(await p.evaluate(() => window.battle.order), "move");
-      await tap("Attack");
-      if (process.argv.includes("--shots"))
-        await p.screenshot({ path: "vis-shots/raid-" + engine.name() + ".png" });
-      await tap("Resume");
-      await p.waitForFunction(() => window.battle.end === "won", null, { timeout: 22000 });
-      await tap("Return to camp");
-      assert.equal(await p.evaluate(() => window.ended), "won");
       assert.deepEqual(errors, []);
       console.log(engine.name(), "outpost and trade passed");
     } finally {
